@@ -256,6 +256,7 @@ function finish(e){
   if(touchPan?.id===e.pointerId){touchPan=null;unlockAt=performance.now()+500;return;}
   if(e.pointerId!==pointer)return;
   if(e.type==='pointerup'){if(strokeMode==='erase')eraseAt(point(e));else draft.paths.at(-1).push(point(e));}
+  if(strokeMode==='erase'&&strokeChanged&&prefs.eraser){prefs.eraser=false;syncEraser();savePrefs();}
   pointer=null;strokeMode='';unlockAt=performance.now()+500;persist();redraw();
   if(!storageOK)status('Kunne ikke lagre lokalt. Ikke lukk siden før utskrift.','error');
 }
