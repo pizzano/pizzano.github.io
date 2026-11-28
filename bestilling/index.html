@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:light;--dark:#102a23;--green:#18563f;--line:#dce5df;--paper:#fff;--muted:#50665b}
 *{box-sizing:border-box} [hidden]{display:none!important}
-html,body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body{margin:0;font:15px system-ui,sans-serif;background:var(--dark);color:#162922}
 main{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding-bottom:env(safe-area-inset-bottom)}
 header,footer,.tools,.dialog-head{display:flex;align-items:center;gap:6px}
@@ -48,9 +48,20 @@ main{max-width:none!important;margin:0;grid-template-rows:minmax(0,1fr) auto aut
 .dock .icon{min-width:42px}
 #print{background:#006b48;border:0;border-radius:14px;min-height:52px;font-size:18px;min-width:0;padding:6px 8px;white-space:nowrap}
 #status{margin:0 0 4px;border-radius:8px}
-dialog{touch-action:pan-y}
+dialog{touch-action:pan-y}.dock{touch-action:none}
 @media(max-width:650px){main{padding:5px 5px env(safe-area-inset-bottom)}.notebook{grid-template-columns:minmax(0,1fr) 30px;gap:4px}.dock{gap:5px;padding:5px;margin:5px 0;border-radius:14px}.tools,footer{gap:4px}.dock .icon{min-width:36px;min-height:44px}#print{min-height:48px;font-size:14px;padding:4px;gap:4px}#print svg{width:18px}.dock .icon svg{width:20px}}
 @media(max-width:350px){.dock .icon{min-width:32px}.tools,footer{gap:3px}#print{font-size:12px}#print svg{width:15px}}
+#features[aria-expanded=true]{background:#507d6e}
+#feature-dialog{background:#10392f;color:#eef8f4;border-color:#507d6e;touch-action:pan-y}
+#feature-dialog .dialog-head{background:#10392f}
+#feature-dialog button{background:#18563f;color:#fff;border-color:#507d6e}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #28564b;touch-action:pan-y}
+.setting input[type=checkbox]{width:23px;height:23px;accent-color:#68ad8e;flex-shrink:0}
+.setting input[type=range]{width:105px;touch-action:none;accent-color:#68ad8e}
+#history-list{display:grid;gap:7px;margin-top:8px}
+#history-list button{text-align:left}
+#ink.eraser{cursor:cell}
+@media(max-width:380px){.dock .icon{min-width:30px}.dock .icon svg{width:18px}#print{font-size:12px;gap:3px}}
 </style>
 </head>
 <body>
@@ -62,17 +73,38 @@ dialog{touch-action:pan-y}
 <button id="clear" class="icon" type="button" title="Tøm bestillingen" aria-label="Tøm bestillingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
 <button id="new" class="icon" type="button" title="Ny bestilling" aria-label="Ny bestilling"><svg viewBox="0 0 24 24"><path d="M13 3H5v18h9M13 3v6h6m-6-6 6 6v3m-2 3v6m-3-3h6"/></svg></button>
 </div>
-<footer><button id="preview" class="icon" type="button" title="Forhåndsvisning" aria-label="Forhåndsvisning"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<footer><button id="features" class="icon" type="button" aria-label="Innstillinger" title="Innstillinger" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="#103b31"/><circle cx="16" cy="12" r="2" fill="#103b31"/><circle cx="10" cy="18" r="2" fill="#103b31"/></svg></button><button id="preview" class="icon" type="button" title="Forhåndsvisning" aria-label="Forhåndsvisning"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <button id="print" type="button"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg><span id="print-label">Skriv ut</span></button></footer>
 <small id="order-label" hidden></small></div>
 <p id="status" role="status" aria-live="polite" hidden></p>
 </main>
 <dialog id="preview-dialog"><div class="dialog-head"><strong>Forhåndsvisning · 80 mm</strong><form method="dialog"><button type="submit">Lukk</button></form></div><img id="preview-image" alt="Forhåndsvisning av kjøkkenlappen"></dialog>
+<dialog id="feature-dialog"><div class="dialog-head"><strong>Skriveverktøy</strong><form method="dialog"><button type="submit">Lukk</button></form></div>
+<label class="setting">Viskelær <input id="opt-eraser" type="checkbox"></label>
+<label class="setting">Mykere håndskrift <input id="opt-smooth" type="checkbox"></label>
+<label class="setting">Bla med fingeren <input id="opt-touch" type="checkbox"></label>
+<label class="setting">Bla med musehjul <input id="opt-wheel" type="checkbox"></label>
+<label class="setting">Automatisk bla ned <input id="opt-autoScroll" type="checkbox"></label>
+<label class="setting">S Pen-knapp som viskelær <input id="opt-barrel" type="checkbox"></label>
+<label class="setting">Pennetykkelse <output id="width-value"></output><input id="opt-width" type="range" min="2" max="8" step=".5"></label>
+<label class="setting">Linjehøyde <output id="grid-value"></output><input id="opt-grid" type="range" min="24" max="80" step="4"></label>
+<label class="setting">Ny bestilling etter utskrift (krever historikk) <input id="opt-autoNew" type="checkbox"></label>
+<label class="setting">Lagre utskriftshistorikk <input id="opt-history" type="checkbox"></label>
+<div class="setting"><span>Fullskjerm</span><button id="fullscreen" type="button">På / av</button></div>
+<div class="setting"><span>Tidligere bestillinger</span><button id="history-toggle" type="button" aria-expanded="false">Vis</button></div>
+<div id="history-list" hidden></div><p id="feature-message" role="status"></p></dialog>
 <script>
 'use strict';
 const byId=id=>document.getElementById(id);
 const ink=byId('ink'), pen=ink.getContext('2d');
-const WIDTH=560, MAX_Y=18000, GRID=40;
+const WIDTH=560, MAX_Y=18000;
+const PREF_KEY='bestilling-tools-v1', HISTORY_KEY='bestilling-history-v1';
+const defaults={eraser:false,smooth:true,touch:true,wheel:true,autoScroll:false,barrel:true,width:3.5,grid:40,autoNew:true,history:true};
+let prefs={...defaults};
+try{const p=JSON.parse(localStorage.getItem(PREF_KEY)||'null');if(p)for(const k of Object.keys(defaults)){if(typeof p[k]===typeof defaults[k])prefs[k]=p[k];}}catch{}
+prefs.width=Math.max(2,Math.min(8,prefs.width));prefs.grid=Math.max(24,Math.min(80,prefs.grid));
+let GRID=prefs.grid;
+
 const DRAFT_KEY='bestilling-raw-ink-v1';
 const EPSON_DEFAULT={host:'192.168.1.25',scheme:'https',deviceId:'local_printer'};
 const EPOS_NS='http://www.epson-pos.com/schemas/2011/03/epos-print';
@@ -95,10 +127,15 @@ function loadDraft(){
 let draft=loadDraft(), pageTop=0, pointer=null, printing=false;
 let viewHeight=1, scale=1, storageOK=true;
 let unlockAt=-Infinity;
-let redoPaths=[];
+let redoPaths=[], undoStates=[], touchPan=null, strokeMode='', strokeChanged=false, frame=0, previousErasePoint=null;
+const snapshot=()=>draft.paths.slice();
+function recordEdit(){undoStates.push(snapshot());if(undoStates.length>100)undoStates.shift();redoPaths=[];}
+function requestRedraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;redraw(false);});}
+function resetEdits(){undoStates=[];redoPaths=[];}
+
 let scrollDrag=null;
 const scrollTrack=byId('scroll-track'), scrollThumb=byId('scroll-thumb');
-const controlsLocked=()=>pointer!==null||scrollDrag!==null||performance.now()<unlockAt;
+const controlsLocked=()=>pointer!==null||scrollDrag!==null||touchPan!==null||performance.now()<unlockAt;
 const blockedButtons=new WeakSet();
 // Capture before any button handler; keep the visual disabled state independent.
 document.addEventListener("pointerdown",e=>{
@@ -134,10 +171,13 @@ function trace(ctx,paths,width=3.5){
   ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
   for(const path of paths){
     const first=path[0];if(!first)continue;
+    const weight=Number.isFinite(first.w)?Math.max(2,Math.min(8,first.w)):width;
+    ctx.lineWidth=weight;
     ctx.beginPath();
-    if(path.length===1){ctx.arc(first.x,first.y,width/2,0,Math.PI*2);ctx.fill();continue;}
+    if(path.length===1){ctx.arc(first.x,first.y,weight/2,0,Math.PI*2);ctx.fill();continue;}
     ctx.moveTo(first.x,first.y);
-    for(let i=1;i<path.length;i++)ctx.lineTo(path[i].x,path[i].y);
+    if(first.smooth&&path.length>2){for(let i=1;i<path.length-1;i++){const p=path[i],n=path[i+1];ctx.quadraticCurveTo(p.x,p.y,(p.x+n.x)/2,(p.y+n.y)/2);}const last=path.at(-1);ctx.lineTo(last.x,last.y);}
+    else for(let i=1;i<path.length;i++)ctx.lineTo(path[i].x,path[i].y);
     ctx.stroke();
   }
 }
@@ -158,11 +198,12 @@ function redraw(updateControls=true){
 function controls(){
   const busy=printing, has=draft.paths.length>0;
   byId('clear').disabled=busy||!has||draft.printed||draft.uncertain;
-  byId('undo').disabled=busy||!has||draft.printed||draft.uncertain;
+  byId('undo').disabled=busy||(!undoStates.length&&!has)||draft.printed||draft.uncertain;
   byId('redo').disabled=busy||!redoPaths.length||draft.printed||draft.uncertain;
   byId('preview').disabled=busy||!has;
   byId('print').disabled=busy||!has;
   byId('new').disabled=busy;
+  byId('features').disabled=busy;
   updateScrollbar();
   byId('order-label').textContent='#'+draft.id+' · '+formatTime(draft.created)+(draft.printed?' · Utskrevet':draft.uncertain?' · Ikke bekreftet':'');
   byId('print-label').textContent=printing?'Skriver ut…':draft.printed?'Skriv ut kopi':draft.uncertain?'Prøv igjen':'Skriv ut';
@@ -171,41 +212,59 @@ function point(e){
   const r=ink.getBoundingClientRect(),clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   return {x:clamp((e.clientX-r.left)/scale,0,WIDTH),y:clamp((e.clientY-r.top)/scale+pageTop,0,MAX_Y)};
 }
+function distanceToSegment(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);}
+function eraseAt(p){
+  const from=previousErasePoint||p, steps=Math.max(1,Math.ceil(Math.hypot(p.x-from.x,p.y-from.y)/5));previousErasePoint=p;
+  for(let i=0;i<=steps;i++){const q={x:from.x+(p.x-from.x)*i/steps,y:from.y+(p.y-from.y)*i/steps};
+    const index=draft.paths.findLastIndex(path=>path.some((v,j)=>distanceToSegment(q,path[Math.max(0,j-1)],v)<=10/scale+(path[0].w||3.5)/2));
+    if(index>=0){if(!strokeChanged)recordEdit();draft.paths.splice(index,1);strokeChanged=true;}
+  }
+}
 ink.addEventListener('pointerdown',e=>{
-  if(printing||scrollDrag!==null||pointer!==null||!e.isPrimary||e.button!==0||!["pen","mouse"].includes(e.pointerType))return;
+  if(printing||scrollDrag!==null||pointer!==null)return;
+  if(e.pointerType==='touch'){
+    if(!prefs.touch||touchPan||!e.isPrimary||performance.now()<unlockAt)return;
+    e.preventDefault();touchPan={id:e.pointerId,y:e.clientY,top:pageTop};ink.setPointerCapture(e.pointerId);return;
+  }
+  if(!['pen','mouse'].includes(e.pointerType)||!e.isPrimary)return;
+  const barrel=e.pointerType==='pen'&&prefs.barrel&&(e.button===2||e.button===5||(e.buttons&34)!==0);
+  if(e.button!==0&&!barrel)return;
+  if(touchPan){const id=touchPan.id;touchPan=null;if(ink.hasPointerCapture(id))ink.releasePointerCapture(id);}
   if(draft.printed||draft.uncertain){status('Velg Ny bestilling for å skrive en ny ordre.');return;}
-  e.preventDefault();pointer=e.pointerId;ink.setPointerCapture(pointer);
-  redoPaths=[];draft.paths.push([point(e)]);status();redraw();
+  e.preventDefault();pointer=e.pointerId;ink.setPointerCapture(pointer);strokeMode=prefs.eraser||barrel?'erase':'ink';strokeChanged=false;previousErasePoint=null;
+  if(strokeMode==='erase'){eraseAt(point(e));}else{recordEdit();draft.paths.push([{...point(e),w:prefs.width,smooth:prefs.smooth}]);strokeChanged=true;}
+  status();redraw();
 });
 ink.addEventListener('pointermove',e=>{
+  if(touchPan?.id===e.pointerId){scrollToPosition(touchPan.top+(touchPan.y-e.clientY)/scale);return;}
   if(e.pointerId!==pointer)return;
   const samples=e.getCoalescedEvents?.();
-  for(const sample of samples?.length?samples:[e])draft.paths.at(-1).push(point(sample));
-  redraw(false);
+  for(const sample of samples?.length?samples:[e]){if(strokeMode==='erase')eraseAt(point(sample));else draft.paths.at(-1).push(point(sample));}
+  requestRedraw();
 });
 function finish(e){
+  if(touchPan?.id===e.pointerId){touchPan=null;unlockAt=performance.now()+500;return;}
   if(e.pointerId!==pointer)return;
-  if(e.type==='pointerup')draft.paths.at(-1).push(point(e));
-  pointer=null;unlockAt=performance.now()+500;persist();redraw();
+  if(e.type==='pointerup'){if(strokeMode==='erase')eraseAt(point(e));else draft.paths.at(-1).push(point(e));}
+  if(strokeMode==='ink'&&prefs.autoScroll&&e.type==='pointerup'&&point(e).y>pageTop+viewHeight-GRID*1.5)pageTop+=GRID*3;
+  pointer=null;strokeMode='';unlockAt=performance.now()+500;persist();redraw();
   if(!storageOK)status('Kunne ikke lagre lokalt. Ikke lukk siden før utskrift.','error');
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])ink.addEventListener(type,finish);
+ink.addEventListener('wheel',e=>{if(!prefs.wheel||printing||pointer!==null||touchPan||scrollDrag)return;e.preventDefault();scrollToPosition(pageTop+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?ink.clientHeight:1)/scale);},{passive:false});
 const editable=()=>!printing&&!controlsLocked()&&!draft.printed&&!draft.uncertain;
-function revealPath(path){const y=path[0].y;if(y<pageTop||y>=pageTop+viewHeight)pageTop=Math.max(0,Math.min(Math.floor(y/GRID)*GRID,MAX_Y-viewHeight));}
-byId('undo').onclick=()=>{if(!editable()||!draft.paths.length)return;const path=draft.paths.pop();redoPaths.push(path);if(!draft.paths.length)pageTop=0;else revealPath(path);persist();redraw();};
-byId('redo').onclick=()=>{if(!editable()||!redoPaths.length)return;const path=redoPaths.pop();draft.paths.push(path);revealPath(path);persist();redraw();};
-byId('clear').onclick=()=>{if(!draft.printed&&!draft.uncertain&&confirm('Tømme hele bestillingen?')){draft.paths=[];redoPaths=[];pageTop=0;persist();status();redraw();}};
-byId('new').onclick=()=>{
-  if(draft.paths.length&&!confirm(draft.printed?'Starte en ny bestilling?':draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?'))return;
-  draft=newDraft();redoPaths=[];pageTop=0;persist();status();redraw();
-};
+byId('undo').onclick=()=>{if(!editable())return;if(!undoStates.length&&!draft.paths.length)return;redoPaths.push(snapshot());draft.paths=undoStates.length?undoStates.pop():draft.paths.slice(0,-1);persist();redraw();};
+byId('redo').onclick=()=>{if(!editable()||!redoPaths.length)return;undoStates.push(snapshot());draft.paths=redoPaths.pop();persist();redraw();};
+byId('clear').onclick=()=>{if(editable()&&confirm('Tømme hele bestillingen?')){recordEdit();draft.paths=[];pageTop=0;persist();status();redraw();}};
+function startNew(){draft=newDraft();resetEdits();pageTop=0;persist();status();redraw();}
+byId('new').onclick=()=>{if(printing||controlsLocked())return;if(draft.paths.length&&!confirm(draft.printed?'Starte en ny bestilling?':draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?'))return;startNew();};
 // Keep the scroll range close to the written content, with one extra screen.
 function scrollMax(){const bottom=draft.paths.length?bounds(draft.paths).bottom:0;return Math.max(0,Math.min(MAX_Y-viewHeight,Math.max(viewHeight,bottom+GRID,pageTop)));}
 function scrollGeometry(){const max=scrollDrag?scrollDrag.max:scrollMax(), h=scrollTrack.clientHeight;const size=Math.min(h,Math.max(64,Math.min(110,h*.145)));return {max,size,travel:Math.max(0,h-size)};}
 function updateScrollbar(){const g=scrollGeometry();scrollThumb.style.height=g.size+'px';scrollThumb.style.top=(g.max?g.travel*pageTop/g.max:0)+'px';scrollTrack.setAttribute('aria-valuemax',String(Math.ceil(g.max)));scrollTrack.setAttribute('aria-valuenow',String(Math.round(pageTop)));scrollTrack.setAttribute('aria-valuetext','Linje '+(Math.floor(pageTop/GRID)+1));}
 function scrollToPosition(y){pageTop=Math.max(0,Math.min(y,MAX_Y-viewHeight));redraw();}
 scrollTrack.addEventListener('pointerdown',e=>{
-  if(printing||pointer!==null||scrollDrag!==null||e.button!==0||!e.isPrimary)return;
+  if(printing||pointer!==null||touchPan||scrollDrag!==null||e.button!==0||!e.isPrimary)return;
   e.preventDefault();const g=scrollGeometry(), y=e.clientY-scrollTrack.getBoundingClientRect().top, top=g.max?g.travel*pageTop/g.max:0;
   scrollDrag={id:e.pointerId,max:g.max,travel:g.travel,offset:y>=top&&y<=top+g.size?y-top:g.size/2};
   scrollTrack.setPointerCapture(e.pointerId);scrollTrack.classList.add('dragging');
@@ -343,6 +402,16 @@ async function printManualTicket(canvas) {
 
 
 
+function loadHistory(){try{const h=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');return Array.isArray(h)?h:[];}catch{return [];}}
+function archivePrinted(){try{const h=loadHistory().filter(x=>x.id!==draft.id||x.created!==draft.created);h.unshift({...draft,printedAt:Date.now()});localStorage.setItem(HISTORY_KEY,JSON.stringify(h.slice(0,50)));return true;}catch{return false;}}
+const features=byId('feature-dialog'), featureButton=byId('features');
+function savePrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch{byId('feature-message').textContent='Innstillingene kunne ikke lagres.';}}
+for(const k of Object.keys(defaults)){const el=byId('opt-'+k);if(typeof defaults[k]==='boolean')el.checked=prefs[k];else el.value=prefs[k];el.addEventListener('input',()=>{prefs[k]=typeof defaults[k]==='boolean'?el.checked:Number(el.value);GRID=prefs.grid;byId('width-value').textContent=prefs.width;byId('grid-value').textContent=prefs.grid;ink.classList.toggle('eraser',prefs.eraser);savePrefs();redraw();});}
+byId('width-value').textContent=prefs.width;byId('grid-value').textContent=prefs.grid;ink.classList.toggle('eraser',prefs.eraser);
+featureButton.onclick=()=>{if(printing||controlsLocked())return;if(features.open)features.close();else{featureButton.setAttribute('aria-expanded','true');features.showModal();}};
+features.addEventListener('close',()=>featureButton.setAttribute('aria-expanded','false'));
+byId('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else throw Error('Fullskjerm støttes ikke i denne nettleseren.');}catch(e){byId('feature-message').textContent=e.message;}};
+byId('history-toggle').onclick=()=>{const list=byId('history-list');list.hidden=!list.hidden;byId('history-toggle').textContent=list.hidden?'Vis':'Skjul';byId('history-toggle').setAttribute('aria-expanded',String(!list.hidden));if(list.hidden)return;list.replaceChildren();const h=loadHistory();if(!h.length)list.textContent='Ingen lagrede bestillinger.';for(const item of h){const b=document.createElement('button');b.type='button';b.textContent='#'+item.id+' · '+formatDate(item.created)+' '+formatTime(item.created);b.onclick=()=>{try{byId('preview-image').src=renderManualReceipt(item,true).toDataURL('image/png');features.close();byId('preview-dialog').showModal();}catch(e){byId('feature-message').textContent=e.message;}};list.append(b);}};
 byId('print').onclick=async()=>{
   if(printing||controlsLocked()||!draft.paths.length)return;
   const copy=!!(draft.printed||draft.uncertain);
@@ -357,7 +426,9 @@ byId('print').onclick=async()=>{
   try{
     await printManualTicket(canvas);
     draft.printed=true;draft.uncertain=false;persist();
-    status('Utskrift bekreftet av Epson. Velg Ny bestilling.','ok');
+    const archived=prefs.history?archivePrinted():false;
+    if(prefs.autoNew&&!copy&&storageOK&&archived){startNew();status('Utskrift bekreftet. Ny bestilling klar.','ok');}
+    else status(prefs.history&&!archived?'Utskrift bekreftet, men historikken kunne ikke lagres. Bestillingen er beholdt.':'Utskrift bekreftet av Epson. Velg Ny bestilling.','ok');
   }catch(e){
     persist();status((e.message||'Utskrift ikke bekreftet.')+' Bestillingen er beholdt.','error');
   }finally{printing=false;controls();}
