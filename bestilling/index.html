@@ -37,9 +37,9 @@ dialog::backdrop{background:#0008}.dialog-head{justify-content:space-between;pos
 :root{--dark:#03251f;--green:#006b48}
 body{color:#e8f6f0}
 main{max-width:none!important;margin:0;grid-template-rows:minmax(0,1fr) auto auto;padding:10px 10px env(safe-area-inset-bottom);gap:0}
-.notebook{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:10px;min-height:0}
-#scroll-track{position:relative;margin:0;background:#10392f;border:1px solid #28564b;border-radius:23px;touch-action:none;cursor:ns-resize;outline-offset:-2px}
-#scroll-thumb{position:absolute;top:0;left:5px;right:5px;min-height:64px;border-radius:22px;background:#507d6e;border:1px solid #79a596;display:grid;place-items:center;pointer-events:none}
+.notebook{display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:6px;min-height:0}
+#scroll-track{position:relative;margin:0;background:#10392f;border:1px solid #28564b;border-radius:16px;touch-action:none;cursor:ns-resize;outline-offset:-2px}
+#scroll-thumb{position:absolute;top:0;left:2px;right:2px;min-height:64px;border-radius:14px;background:#507d6e;border:1px solid #79a596;display:grid;place-items:center;pointer-events:none}
 #scroll-thumb span{width:21px;height:14px;background:radial-gradient(circle,#eef8f4 1.6px,transparent 2px) 0 0/7px 7px}
 #scroll-track.dragging #scroll-thumb{background:#6b9c89}
 .dock{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin:10px 0;padding:10px;background:#082e26;border:0;border-radius:20px}
@@ -49,7 +49,7 @@ main{max-width:none!important;margin:0;grid-template-rows:minmax(0,1fr) auto aut
 #print{background:#006b48;border:0;border-radius:14px;min-height:52px;font-size:18px;min-width:0;padding:6px 8px;white-space:nowrap}
 #status{margin:0 0 4px;border-radius:8px}
 dialog{touch-action:pan-y}
-@media(max-width:650px){main{padding:5px 5px env(safe-area-inset-bottom)}.notebook{grid-template-columns:minmax(0,1fr) 38px;gap:5px}.dock{gap:5px;padding:5px;margin:5px 0;border-radius:14px}.tools,footer{gap:4px}.dock .icon{min-width:36px;min-height:44px}#print{min-height:48px;font-size:14px;padding:4px;gap:4px}#print svg{width:18px}.dock .icon svg{width:20px}}
+@media(max-width:650px){main{padding:5px 5px env(safe-area-inset-bottom)}.notebook{grid-template-columns:minmax(0,1fr) 30px;gap:4px}.dock{gap:5px;padding:5px;margin:5px 0;border-radius:14px}.tools,footer{gap:4px}.dock .icon{min-width:36px;min-height:44px}#print{min-height:48px;font-size:14px;padding:4px;gap:4px}#print svg{width:18px}.dock .icon svg{width:20px}}
 @media(max-width:350px){.dock .icon{min-width:32px}.tools,footer{gap:3px}#print{font-size:12px}#print svg{width:15px}}
 </style>
 </head>
@@ -205,7 +205,7 @@ function scrollGeometry(){const max=scrollDrag?scrollDrag.max:scrollMax(), h=scr
 function updateScrollbar(){const g=scrollGeometry();scrollThumb.style.height=g.size+'px';scrollThumb.style.top=(g.max?g.travel*pageTop/g.max:0)+'px';scrollTrack.setAttribute('aria-valuemax',String(Math.ceil(g.max)));scrollTrack.setAttribute('aria-valuenow',String(Math.round(pageTop)));scrollTrack.setAttribute('aria-valuetext','Linje '+(Math.floor(pageTop/GRID)+1));}
 function scrollToPosition(y){pageTop=Math.max(0,Math.min(y,MAX_Y-viewHeight));redraw();}
 scrollTrack.addEventListener('pointerdown',e=>{
-  if(printing||controlsLocked()||e.button!==0||!e.isPrimary)return;
+  if(printing||pointer!==null||scrollDrag!==null||e.button!==0||!e.isPrimary)return;
   e.preventDefault();const g=scrollGeometry(), y=e.clientY-scrollTrack.getBoundingClientRect().top, top=g.max?g.travel*pageTop/g.max:0;
   scrollDrag={id:e.pointerId,max:g.max,travel:g.travel,offset:y>=top&&y<=top+g.size?y-top:g.size/2};
   scrollTrack.setPointerCapture(e.pointerId);scrollTrack.classList.add('dragging');
