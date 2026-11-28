@@ -2,12 +2,13 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#102a23">
 <title>Manuell bestilling</title>
 <style>
 :root{color-scheme:light;--dark:#102a23;--green:#18563f;--line:#dce5df;--paper:#fff;--muted:#50665b}
 *{box-sizing:border-box} [hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body{margin:0;font:15px system-ui,sans-serif;background:var(--dark);color:#162922}
 main{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding-bottom:env(safe-area-inset-bottom)}
 header,footer,.tools,.dialog-head{display:flex;align-items:center;gap:6px}
@@ -78,6 +79,26 @@ function loadDraft(){
 }
 let draft=loadDraft(), pageTop=0, pointer=null, printing=false;
 let viewHeight=1, scale=1, storageOK=true;
+let unlockAt=0;
+const controlsLocked=()=>pointer!==null||performance.now()<unlockAt;
+const blockedButtons=new WeakSet();
+// Capture before any button handler; keep the visual disabled state independent.
+document.addEventListener("pointerdown",e=>{
+  const button=e.target.closest("button");
+  if(button)blockedButtons.delete(button);
+  if(button&&controlsLocked()){
+    blockedButtons.add(button);e.preventDefault();e.stopImmediatePropagation();
+  }
+},true);
+document.addEventListener("click",e=>{
+  if(e.target.closest("button")&&(controlsLocked()|| (e.detail>0&&blockedButtons.has(e.target.closest("button"))))){
+    e.preventDefault();e.stopImmediatePropagation();
+  }
+},true);
+document.addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("dblclick",e=>e.preventDefault());
+document.addEventListener("touchmove",e=>{if(!e.target.closest?.("dialog")&&e.cancelable)e.preventDefault();},{passive:false});
+document.addEventListener("wheel",e=>{if(!e.target.closest?.("dialog")&&e.cancelable)e.preventDefault();},{passive:false});
 function persist(){
   try{localStorage.setItem(DRAFT_KEY,JSON.stringify(draft));storageOK=true;}
   catch{storageOK=false;}
@@ -101,7 +122,7 @@ function trace(ctx,paths,width=3.5){
     ctx.stroke();
   }
 }
-function redraw(){
+function redraw(updateControls=true){
   const w=ink.clientWidth,h=ink.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,3);
   scale=w/WIDTH;viewHeight=h/scale;
@@ -112,11 +133,10 @@ function redraw(){
   pen.strokeStyle='#365348';pen.lineWidth=1;
   for(let y=Math.ceil(pageTop/GRID)*GRID;y<pageTop+viewHeight;y+=GRID){pen.beginPath();pen.moveTo(0,y);pen.lineTo(WIDTH,y);pen.stroke();}
   pen.strokeStyle=pen.fillStyle='#f5faf6';trace(pen,draft.paths);
-  controls();
+  if(updateControls)controls();
 }
 function controls(){
-  const busy=printing||pointer!==null, has=draft.paths.length>0;
-  for(const id of ['new','clear','undo','up','down','preview','print'])byId(id).disabled=busy;
+  const busy=printing, has=draft.paths.length>0;
   byId('clear').disabled=busy||!has||draft.printed||draft.uncertain;
   byId('undo').disabled=busy||!has||draft.printed||draft.uncertain;
   byId('preview').disabled=busy||!has;
@@ -133,7 +153,7 @@ function point(e){
   return {x:clamp((e.clientX-r.left)/scale,0,WIDTH),y:clamp((e.clientY-r.top)/scale+pageTop,0,MAX_Y)};
 }
 ink.addEventListener('pointerdown',e=>{
-  if(printing||pointer!==null||!e.isPrimary||e.button!==0)return;
+  if(printing||pointer!==null||!e.isPrimary||e.button!==0||!["pen","mouse"].includes(e.pointerType))return;
   if(draft.printed||draft.uncertain){status('Velg Ny bestilling for å skrive en ny ordre.');return;}
   e.preventDefault();pointer=e.pointerId;ink.setPointerCapture(pointer);
   draft.paths.push([point(e)]);status();redraw();
@@ -142,25 +162,25 @@ ink.addEventListener('pointermove',e=>{
   if(e.pointerId!==pointer)return;
   const samples=e.getCoalescedEvents?.();
   for(const sample of samples?.length?samples:[e])draft.paths.at(-1).push(point(sample));
-  redraw();
+  redraw(false);
 });
 function finish(e){
   if(e.pointerId!==pointer)return;
   if(e.type==='pointerup')draft.paths.at(-1).push(point(e));
-  pointer=null;persist();redraw();
+  pointer=null;unlockAt=performance.now()+500;persist();redraw();
   if(!storageOK)status('Kunne ikke lagre lokalt. Ikke lukk siden før utskrift.','error');
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])ink.addEventListener(type,finish);
 byId('undo').onclick=()=>{if(printing||draft.printed||draft.uncertain)return;draft.paths.pop();if(!draft.paths.length)pageTop=0;persist();redraw();};
 byId('clear').onclick=()=>{if(!draft.printed&&!draft.uncertain&&confirm('Tømme hele bestillingen?')){draft.paths=[];pageTop=0;persist();status();redraw();}};
 byId('new').onclick=()=>{
-  if(draft.paths.length&&!draft.printed&&!confirm(draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?'))return;
+  if(draft.paths.length&&!confirm(draft.printed?'Starte en ny bestilling?':draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?'))return;
   draft=newDraft();pageTop=0;persist();status();redraw();
 };
 const pageStep=()=>Math.max(GRID,Math.floor(viewHeight*.72/GRID)*GRID);
 byId('up').onclick=()=>{pageTop=Math.max(0,pageTop-pageStep());redraw();};
 byId('down').onclick=()=>{pageTop=Math.max(0,Math.min(pageTop+pageStep(),MAX_Y-viewHeight));redraw();};
-new ResizeObserver(redraw).observe(ink);
+new ResizeObserver(()=>redraw()).observe(ink);
 function renderManualReceipt(source,copy=false){
   if(!source.paths.length)throw Error('Skriv bestillingen først.');
   const b=bounds(source.paths), top=Math.max(0,b.top-12), bottom=Math.min(MAX_Y+12,b.bottom+12);
@@ -289,7 +309,7 @@ async function printManualTicket(canvas) {
 
 
 byId('print').onclick=async()=>{
-  if(printing||pointer!==null||!draft.paths.length)return;
+  if(printing||controlsLocked()||!draft.paths.length)return;
   const copy=!!(draft.printed||draft.uncertain);
   if(copy&&!confirm(draft.uncertain?'Sjekk om første utskrift kom. Skrive ut en merket kopi?':'Skrive ut en kopi av bestillingen?'))return;
   let canvas;
