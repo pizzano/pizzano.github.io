@@ -37,36 +37,33 @@ dialog::backdrop{background:#0008}.dialog-head{justify-content:space-between;pos
 :root{--dark:#03251f;--green:#006b48}
 body{color:#e8f6f0}
 main{max-width:none!important;margin:0;grid-template-rows:minmax(0,1fr) auto auto;padding:0 0 env(safe-area-inset-bottom)}
-.dock{display:grid;grid-template-columns:auto minmax(120px,1fr) minmax(145px,1.25fr);align-items:center;gap:clamp(8px,2vw,28px);margin:8px clamp(8px,2.8vw,40px) 10px;padding:12px;background:#082e26;border:1px solid #205448;border-radius:22px}
+.dock{display:grid;grid-template-columns:auto minmax(145px,1fr);align-items:center;gap:clamp(8px,2vw,28px);margin:8px clamp(8px,2.8vw,40px) 10px;padding:12px;background:#082e26;border:1px solid #205448;border-radius:22px}
 .tools,footer{background:transparent;padding:0;gap:8px;justify-content:initial}
 .dock button{color:#f3faf6;background:#103b31;border-color:#285247;border-radius:12px;min-height:48px}
 .dock .icon{min-width:44px}
-.navigation{display:grid;justify-items:center;gap:5px;border-left:1px solid #31554a;border-right:1px solid #31554a;padding:0 8px}
-.nav-row{display:flex;align-items:center;justify-content:center;width:100%;max-width:240px;border:1px solid #285247;border-radius:999px;background:#103b31}
-.nav-row .icon{border:0;background:transparent;min-height:36px;min-width:36px}
-#page{white-space:nowrap}
-#dots{display:flex;gap:7px;align-items:center;min-height:8px}
-#dots span{width:7px;height:7px;border-radius:50%;background:#31594e}
-#dots span.current{background:#eefaf5}
 #print{background:#006b48;border:1px solid #d7f4e8;border-radius:13px;min-height:54px;font-size:17px}
 #status{margin:0 12px 4px;border-radius:8px}
 dialog{touch-action:pan-y}
-@media(max-width:650px){.dock{grid-template-columns:1fr auto;gap:7px;padding:8px;margin:5px 6px 6px;border-radius:16px}.tools{gap:4px}.dock .tools .icon{min-width:40px;min-height:44px}.navigation{border:0;padding:0;min-width:0}.nav-row .icon{min-width:30px}footer{grid-column:1/-1}#print{min-height:48px}#page{font-size:11px}}
-@media(max-width:350px){.dock{grid-template-columns:1fr}.navigation{grid-row:2}.tools{justify-content:center}}
+@media(max-width:650px){.dock{grid-template-columns:auto minmax(0,1fr);gap:7px;padding:8px;margin:5px 6px 6px;border-radius:16px}.tools{gap:4px}.dock .tools .icon{min-width:40px;min-height:44px}footer{gap:4px}#print{min-height:48px;font-size:14px;padding:4px}#print svg{width:19px}}
+@media(max-width:440px){.dock{grid-template-columns:1fr}.tools{justify-content:center}footer{grid-column:1/-1}}
+.notebook{display:grid;grid-template-columns:minmax(0,1fr) 44px}
+#scroll-track{position:relative;margin:4px 5px 4px 2px;background:#10392f;border:1px solid #28564b;border-radius:16px;touch-action:none;cursor:ns-resize;outline-offset:-2px}
+#scroll-thumb{position:absolute;top:0;left:2px;right:2px;min-height:64px;border-radius:13px;background:#507d6e;border:1px solid #79a596;display:grid;place-items:center;pointer-events:none}
+#scroll-thumb span{width:17px;height:15px;border-top:2px solid #c9e2d8;border-bottom:2px solid #c9e2d8;position:relative}
+#scroll-thumb span::after{content:'';position:absolute;left:0;right:0;top:5px;border-top:2px solid #c9e2d8}
+#scroll-track.dragging #scroll-thumb{background:#6b9c89}
+@media(max-width:440px){.notebook{grid-template-columns:minmax(0,1fr) 38px}}
 </style>
 </head>
 <body>
 <main>
-<div class="notebook"><canvas id="ink" aria-label="Skriv bestillingen for hånd"></canvas></div>
+<div class="notebook"><canvas id="ink" aria-label="Skriv bestillingen for hånd"></canvas><div id="scroll-track" role="scrollbar" tabindex="0" aria-label="Bla i bestillingen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-controls="ink"><div id="scroll-thumb"><span></span></div></div></div>
 <div class="dock"><div class="tools">
 <button id="undo" class="icon" type="button" title="Angre siste strek" aria-label="Angre siste strek"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 1 4 4v2"/></svg></button>
 <button id="redo" class="icon" type="button" title="Gjør om" aria-label="Gjør om siste angre"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5m5-5H9a4 4 0 0 0-4 4v2"/></svg></button>
 <button id="clear" class="icon" type="button" title="Tøm bestillingen" aria-label="Tøm bestillingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
 <button id="new" class="icon" type="button" title="Ny bestilling" aria-label="Ny bestilling"><svg viewBox="0 0 24 24"><path d="M13 3H5v18h9M13 3v6h6m-6-6 6 6v3m-2 3v6m-3-3h6"/></svg></button>
-</div><div class="navigation"><div class="nav-row"><button id="up" class="icon" type="button" title="Bla opp" aria-label="Bla opp"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
-<span id="page"></span>
-<button id="down" class="icon" type="button" title="Fortsett nedover" aria-label="Fortsett nedover"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
-</div><div id="dots" aria-hidden="true"></div></div>
+</div>
 <footer><button id="preview" class="icon" type="button" title="Forhåndsvisning" aria-label="Forhåndsvisning"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <button id="print" type="button"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg><span id="print-label">Skriv ut</span></button></footer>
 <small id="order-label" hidden></small></div>
@@ -101,7 +98,9 @@ let draft=loadDraft(), pageTop=0, pointer=null, printing=false;
 let viewHeight=1, scale=1, storageOK=true;
 let unlockAt=-Infinity;
 let redoPaths=[];
-const controlsLocked=()=>pointer!==null||performance.now()<unlockAt;
+let scrollDrag=null;
+const scrollTrack=byId('scroll-track'), scrollThumb=byId('scroll-thumb');
+const controlsLocked=()=>pointer!==null||scrollDrag!==null||performance.now()<unlockAt;
 const blockedButtons=new WeakSet();
 // Capture before any button handler; keep the visual disabled state independent.
 document.addEventListener("pointerdown",e=>{
@@ -148,6 +147,7 @@ function redraw(updateControls=true){
   const w=ink.clientWidth,h=ink.clientHeight;if(!w||!h)return;
   const dpr=Math.min(window.devicePixelRatio||1,3);
   scale=w/WIDTH;viewHeight=h/scale;
+  pageTop=Math.max(0,Math.min(pageTop,MAX_Y-viewHeight));
   if(ink.width!==Math.round(w*dpr))ink.width=Math.round(w*dpr);
   if(ink.height!==Math.round(h*dpr))ink.height=Math.round(h*dpr);
   pen.setTransform(dpr*scale,0,0,dpr*scale,0,-pageTop*dpr*scale);
@@ -164,14 +164,8 @@ function controls(){
   byId('redo').disabled=busy||!redoPaths.length||draft.printed||draft.uncertain;
   byId('preview').disabled=busy||!has;
   byId('print').disabled=busy||!has;
-  byId('up').disabled=busy||pageTop===0;
-  byId('down').disabled=busy||!has||pageTop+viewHeight>=MAX_Y;
   byId('new').disabled=busy;
-  byId('page').textContent='Linje '+(Math.floor(pageTop/GRID)+1)+' – '+Math.max(1,Math.floor((pageTop+viewHeight)/GRID));
-  const current=Math.floor(pageTop/pageStep()), count=Math.max(1,current+1,Math.ceil(Math.max(0,(has?bounds(draft.paths).bottom:0)-viewHeight)/pageStep())+1);
-  const dots=byId('dots'), total=Math.min(4,count), start=Math.max(0,Math.min(current,count-total));
-  const dotKey=start+':'+total+':'+current;
-  if(dots.dataset.key!==dotKey){dots.dataset.key=dotKey;dots.replaceChildren();for(let i=0;i<total;i++){const dot=document.createElement('span');if(start+i===current)dot.className='current';dots.append(dot);}}
+  updateScrollbar();
   byId('order-label').textContent='#'+draft.id+' · '+formatTime(draft.created)+(draft.printed?' · Utskrevet':draft.uncertain?' · Ikke bekreftet':'');
   byId('print-label').textContent=printing?'Skriver ut…':draft.printed?'Skriv ut kopi':draft.uncertain?'Prøv igjen':'Skriv ut';
 }
@@ -180,7 +174,7 @@ function point(e){
   return {x:clamp((e.clientX-r.left)/scale,0,WIDTH),y:clamp((e.clientY-r.top)/scale+pageTop,0,MAX_Y)};
 }
 ink.addEventListener('pointerdown',e=>{
-  if(printing||pointer!==null||!e.isPrimary||e.button!==0||!["pen","mouse"].includes(e.pointerType))return;
+  if(printing||scrollDrag!==null||pointer!==null||!e.isPrimary||e.button!==0||!["pen","mouse"].includes(e.pointerType))return;
   if(draft.printed||draft.uncertain){status('Velg Ny bestilling for å skrive en ny ordre.');return;}
   e.preventDefault();pointer=e.pointerId;ink.setPointerCapture(pointer);
   redoPaths=[];draft.paths.push([point(e)]);status();redraw();
@@ -207,9 +201,22 @@ byId('new').onclick=()=>{
   if(draft.paths.length&&!confirm(draft.printed?'Starte en ny bestilling?':draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?'))return;
   draft=newDraft();redoPaths=[];pageTop=0;persist();status();redraw();
 };
-const pageStep=()=>Math.max(GRID,Math.floor(viewHeight*.72/GRID)*GRID);
-byId('up').onclick=()=>{pageTop=Math.max(0,pageTop-pageStep());redraw();};
-byId('down').onclick=()=>{pageTop=Math.max(0,Math.min(pageTop+pageStep(),MAX_Y-viewHeight));redraw();};
+// Keep the scroll range close to the written content, with one extra screen.
+function scrollMax(){const bottom=draft.paths.length?bounds(draft.paths).bottom:0;return Math.max(0,Math.min(MAX_Y-viewHeight,Math.max(viewHeight,bottom+GRID,pageTop)));}
+function scrollGeometry(){const max=scrollDrag?scrollDrag.max:scrollMax(), h=scrollTrack.clientHeight;const size=Math.min(h,Math.max(64,h*viewHeight/(viewHeight+max)));return {max,size,travel:Math.max(0,h-size)};}
+function updateScrollbar(){const g=scrollGeometry();scrollThumb.style.height=g.size+'px';scrollThumb.style.top=(g.max?g.travel*pageTop/g.max:0)+'px';scrollTrack.setAttribute('aria-valuemax',String(Math.ceil(g.max)));scrollTrack.setAttribute('aria-valuenow',String(Math.round(pageTop)));scrollTrack.setAttribute('aria-valuetext','Linje '+(Math.floor(pageTop/GRID)+1));}
+function scrollToPosition(y){pageTop=Math.max(0,Math.min(y,MAX_Y-viewHeight));redraw();}
+scrollTrack.addEventListener('pointerdown',e=>{
+  if(printing||controlsLocked()||e.button!==0||!e.isPrimary)return;
+  e.preventDefault();const g=scrollGeometry(), y=e.clientY-scrollTrack.getBoundingClientRect().top, top=g.max?g.travel*pageTop/g.max:0;
+  scrollDrag={id:e.pointerId,max:g.max,travel:g.travel,offset:y>=top&&y<=top+g.size?y-top:g.size/2};
+  scrollTrack.setPointerCapture(e.pointerId);scrollTrack.classList.add('dragging');
+  if(g.travel)scrollToPosition((y-scrollDrag.offset)/g.travel*g.max>g.max?g.max:Math.max(0,(y-scrollDrag.offset)/g.travel*g.max));
+});
+scrollTrack.addEventListener('pointermove',e=>{if(!scrollDrag||e.pointerId!==scrollDrag.id||!scrollDrag.travel)return;const y=e.clientY-scrollTrack.getBoundingClientRect().top-scrollDrag.offset;scrollToPosition(Math.max(0,Math.min(1,y/scrollDrag.travel))*scrollDrag.max);});
+function finishScroll(e){if(!scrollDrag||e.pointerId!==scrollDrag.id)return;scrollDrag=null;scrollTrack.classList.remove('dragging');unlockAt=performance.now()+500;updateScrollbar();}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])scrollTrack.addEventListener(type,finishScroll);
+scrollTrack.addEventListener('keydown',e=>{if(printing||controlsLocked())return;const offsets={ArrowUp:-GRID,ArrowDown:GRID,PageUp:-viewHeight,PageDown:viewHeight};if(e.key in offsets){e.preventDefault();scrollToPosition(pageTop+offsets[e.key]);}else if(e.key==='Home'||e.key==='End'){e.preventDefault();scrollToPosition(e.key==='Home'?0:scrollMax());}});
 new ResizeObserver(()=>redraw()).observe(ink);
 function renderManualReceipt(source,copy=false){
   if(!source.paths.length)throw Error('Skriv bestillingen først.');
