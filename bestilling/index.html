@@ -97,24 +97,26 @@ main{position:relative;--dock-height:76px}
 <body>
 <main>
 <div class="notebook"><canvas id="ink" aria-label="Skriv bestillingen for hånd"></canvas><div id="scroll-track" role="scrollbar" tabindex="0" aria-label="Bla i bestillingen" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-controls="ink"><div id="scroll-thumb"><span></span></div></div></div>
-<section id="feature-dialog" hidden aria-label="Ayarlar"><div class="panel-head"><strong>Ayarlar</strong><small>Dokun: aç / kapa</small><button id="close-features" type="button" aria-label="Kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="tile-grid"><button id="opt-eraser" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 12 9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-9 9H9l-6-6a2 2 0 0 1 0-3zM7 8l9 9M12 21h9"/></svg><span>Silgi</span></button><button id="opt-smooth" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14Q7 3 12 12T22 10"/></svg><span>Yumuşak</span></button><button id="opt-touch" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v9-6a2 2 0 0 1 4 0v10a7 7 0 0 1-7 7h-2a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l3 3"/></svg><span>Parmak</span></button><button id="opt-wheel" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 5v5"/></svg><span>Tekerlek</span></button><button id="opt-barrel" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L21 6l-3-3L5 16zM15 6l3 3"/></svg><span>S Pen tuşu</span></button><button id="opt-autoNew" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v12H4zM8 20h12V8M8 10h4m-2-2v4"/></svg><span>Oto. yeni</span></button><button id="opt-history" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8M12 7v5l4 2"/></svg><span>Kayıt</span></button><button id="width-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M4 12h16M2 19h20"/></svg><span>Kalınlık</span></button><button id="grid-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M3 9h18M3 14h18M3 19h18"/></svg><span>Satır</span></button><button id="fullscreen" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span>Tam ekran</span></button><button id="history-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8M12 7v5l4 2"/></svg><span>Geçmiş</span></button><button id="clear" class="setting-tile" type="button" title="Tøm bestillingen" aria-label="Tøm bestillingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span class="tool-label">Temizle</span></button><button id="preview" class="setting-tile" type="button" title="Forhåndsvisning" aria-label="Forhåndsvisning"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="tool-label">Önizleme</span></button></div><div class="range-row" id="width-row" hidden><label for="opt-width">Kalınlık</label><input id="opt-width" type="range" min="2" max="8" step=".5"><output id="width-value"></output></div><div class="range-row" id="grid-row" hidden><label for="opt-grid">Satır yüksekliği</label><input id="opt-grid" type="range" min="24" max="80" step="4"><output id="grid-value"></output></div><div id="history-list" hidden></div><p id="feature-message" role="status"></p></section>
+<section id="feature-dialog" hidden aria-label="Ayarlar"><div class="panel-head"><strong>Ayarlar</strong><small>Dokun: aç / kapa</small><button id="close-features" type="button" aria-label="Kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="tile-grid"><button id="opt-eraser" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 12 9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-9 9H9l-6-6a2 2 0 0 1 0-3zM7 8l9 9M12 21h9"/></svg><span>Silgi</span></button><button id="opt-smooth" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14Q7 3 12 12T22 10"/></svg><span>Yumuşak</span></button><button id="opt-touch" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v9-6a2 2 0 0 1 4 0v10a7 7 0 0 1-7 7h-2a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l3 3"/></svg><span>Parmak</span></button><button id="opt-wheel" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 5v5"/></svg><span>Tekerlek</span></button><button id="opt-barrel" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L21 6l-3-3L5 16zM15 6l3 3"/></svg><span>S Pen tuşu</span></button><button id="opt-autoNew" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v12H4zM8 20h12V8M8 10h4m-2-2v4"/></svg><span>Oto. yeni</span></button><button id="opt-history" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8M12 7v5l4 2"/></svg><span>Kayıt</span></button><button id="width-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M4 12h16M2 19h20"/></svg><span>Kalınlık</span></button><button id="grid-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M3 9h18M3 14h18M3 19h18"/></svg><span>Satır</span></button><button id="fullscreen" type="button" class="setting-tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span>Tam ekran</span></button><button id="history-toggle" type="button" class="setting-tile" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8M12 7v5l4 2"/></svg><span>Geçmiş</span></button><button id="clear" class="setting-tile" type="button" title="Tøm bestillingen" aria-label="Tøm bestillingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span class="tool-label">Temizle</span></button><button id="preview" class="setting-tile" type="button" title="Forhåndsvisning" aria-label="Forhåndsvisning"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="tool-label">Önizleme</span></button></div><div class="range-row"><button id="beautify" type="button">Temize çek</button><button id="raw-view" type="button">Orijinal</button></div><div class="range-row" id="width-row" hidden><label for="opt-width">Kalınlık</label><input id="opt-width" type="range" min="2" max="8" step=".5"><output id="width-value"></output></div><div class="range-row" id="grid-row" hidden><label for="opt-grid">Satır yüksekliği</label><input id="opt-grid" type="range" min="24" max="80" step="4"><output id="grid-value"></output></div><div id="history-list" hidden></div><p id="feature-message" role="status"></p></section>
 <div class="dock"><div class="tools"><button id="undo" class="icon" type="button" title="Angre siste strek" aria-label="Angre siste strek"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 1 4 4v2"/></svg><span class="tool-label">Geri</span></button><button id="redo" class="icon" type="button" title="Gjør om" aria-label="Gjør om siste angre"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5m5-5H9a4 4 0 0 0-4 4v2"/></svg><span class="tool-label">İleri</span></button><button id="eraser" class="icon" type="button" title="Viskelær" aria-label="Viskelær" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 12 9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-9 9H9l-6-6a2 2 0 0 1 0-3zM7 8l9 9M12 21h9"/></svg><span class="tool-label">Silgi</span></button><button id="new" class="icon" type="button" title="Ny bestilling" aria-label="Ny bestilling"><svg viewBox="0 0 24 24"><path d="M13 3H5v18h9M13 3v6h6m-6-6 6 6v3m-2 3v6m-3-3h6"/></svg><span class="tool-label">Yeni</span></button><button id="features" class="icon" type="button" aria-label="Innstillinger" title="Innstillinger" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="#103b31"/><circle cx="16" cy="12" r="2" fill="#103b31"/><circle cx="10" cy="18" r="2" fill="#103b31"/></svg><span class="tool-label">Ayarlar</span></button></div><footer><button id="print" type="button"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg><span id="print-label">Skriv ut</span></button></footer><small id="order-label" hidden></small></div>
 <p id="status" role="status" aria-live="polite" hidden></p>
 </main>
 <dialog id="preview-dialog"><div class="dialog-head"><strong>Forhåndsvisning · 80 mm</strong><form method="dialog"><button type="submit">Lukk</button></form></div><img id="preview-image" alt="Forhåndsvisning av kjøkkenlappen"></dialog>
 
 <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message"><h2 id="confirm-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span id="confirm-heading"></span></h2><p id="confirm-message"></p><form method="dialog" class="confirm-actions"><button id="confirm-no" value="cancel" autofocus>Avbryt</button><button id="confirm-yes" value="yes">Tøm</button></form></dialog>
+<script src="handwriting.js?v=12-1"></script>
 <script>
 'use strict';
 const byId=id=>document.getElementById(id);
 const ink=byId('ink'), pen=ink.getContext('2d');
 const WIDTH=560, MAX_Y=18000;
 const PREF_KEY='bestilling-tools-v1', HISTORY_KEY='bestilling-history-v1';
-const defaults={eraser:false,smooth:true,touch:true,wheel:true,barrel:true,width:3.5,grid:40,autoNew:true,history:true};
+const defaults={eraser:false,smooth:true,touch:true,wheel:true,barrel:true,width:2,grid:40,autoNew:true,history:true};
 let prefs={...defaults};
 try{const p=JSON.parse(localStorage.getItem(PREF_KEY)||'null');if(p)for(const k of Object.keys(defaults)){if(typeof p[k]===typeof defaults[k])prefs[k]=p[k];}}catch{}
 prefs.width=Math.max(2,Math.min(8,prefs.width));prefs.grid=Math.max(24,Math.min(80,prefs.grid));
 let GRID=prefs.grid;
+const correctionSettings=[2,1,0,1,1,1];let correctedView=false;
 
 const DRAFT_KEY='bestilling-raw-ink-v1';
 const EPSON_DEFAULT={host:'192.168.1.25',scheme:'https',deviceId:'local_printer'};
@@ -140,7 +142,9 @@ let viewHeight=1, scale=1, storageOK=true;
 let unlockAt=-Infinity;
 let redoPaths=[], undoStates=[], touchPan=null, strokeMode='', strokeChanged=false, frame=0, previousErasePoint=null;
 const snapshot=()=>draft.paths.slice();
-function recordEdit(){undoStates.push(snapshot());if(undoStates.length>100)undoStates.shift();redoPaths=[];}
+function correctedInk(source){try{return globalThis.KolHandwriting?.prepare(source.paths,{width:WIDTH,grid:GRID,maxY:MAX_Y,settings:[prefs.width,...correctionSettings.slice(1)]})||null;}catch(e){console.warn("Handwriting correction fallback",e);return null;}}
+function drawCorrected(ctx,source){const result=correctedInk(source);if(result)globalThis.KolHandwriting.paint(ctx,result);else trace(ctx,source.paths,4.2);}
+function recordEdit(){correctedView=false;undoStates.push(snapshot());if(undoStates.length>100)undoStates.shift();redoPaths=[];}
 function requestRedraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;redraw(false);});}
 function resetEdits(){undoStates=[];redoPaths=[];}
 
@@ -203,7 +207,7 @@ function redraw(updateControls=true){
   pen.fillStyle='#03251f';pen.fillRect(0,pageTop,WIDTH,viewHeight);
   pen.strokeStyle='#28564b';pen.lineWidth=1;
   for(let y=Math.ceil(pageTop/GRID)*GRID;y<pageTop+viewHeight;y+=GRID){pen.beginPath();pen.moveTo(0,y);pen.lineTo(WIDTH,y);pen.stroke();}
-  pen.strokeStyle=pen.fillStyle='#f5faf6';trace(pen,draft.paths);
+  pen.strokeStyle=pen.fillStyle='#f5faf6';if(correctedView)drawCorrected(pen,draft);else trace(pen,draft.paths);
   if(updateControls)controls();
 }
 function controls(){
@@ -222,7 +226,7 @@ function controls(){
 }
 function point(e){
   const r=ink.getBoundingClientRect(),clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-  return {x:clamp((e.clientX-r.left)/scale,0,WIDTH),y:clamp((e.clientY-r.top)/scale+pageTop,0,MAX_Y)};
+  return {x:clamp((e.clientX-r.left)/scale,0,WIDTH),y:clamp((e.clientY-r.top)/scale+pageTop,0,MAX_Y),pressure:e.pointerType==="pen"&&e.pressure>0?e.pressure:.5};
 }
 function distanceToSegment(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);}
 function eraseAt(p){
@@ -244,7 +248,7 @@ ink.addEventListener('pointerdown',e=>{
   if(e.button!==0&&!barrel)return;
   if(touchPan){const id=touchPan.id;touchPan=null;if(ink.hasPointerCapture(id))ink.releasePointerCapture(id);}
   if(draft.printed||draft.uncertain){status('Velg Ny bestilling for å skrive en ny ordre.');return;}
-  e.preventDefault();pointer=e.pointerId;ink.setPointerCapture(pointer);strokeMode=prefs.eraser||barrel?'erase':'ink';strokeChanged=false;previousErasePoint=null;
+  e.preventDefault();correctedView=false;pointer=e.pointerId;ink.setPointerCapture(pointer);strokeMode=prefs.eraser||barrel?'erase':'ink';strokeChanged=false;previousErasePoint=null;
   if(strokeMode==='erase'){eraseAt(point(e));}else{recordEdit();draft.paths.push([{...point(e),w:prefs.width,smooth:prefs.smooth}]);strokeChanged=true;}
   status();redraw();
 });
@@ -280,10 +284,10 @@ function askConfirm(title,message,yesLabel){
   });
 }
 
-byId('undo').onclick=()=>{if(!editable())return;if(!undoStates.length&&!draft.paths.length)return;redoPaths.push(snapshot());draft.paths=undoStates.length?undoStates.pop():draft.paths.slice(0,-1);persist();redraw();};
-byId('redo').onclick=()=>{if(!editable()||!redoPaths.length)return;undoStates.push(snapshot());draft.paths=redoPaths.pop();persist();redraw();};
+byId('undo').onclick=()=>{if(!editable())return;correctedView=false;if(!undoStates.length&&!draft.paths.length)return;redoPaths.push(snapshot());draft.paths=undoStates.length?undoStates.pop():draft.paths.slice(0,-1);persist();redraw();};
+byId('redo').onclick=()=>{if(!editable()||!redoPaths.length)return;correctedView=false;undoStates.push(snapshot());draft.paths=redoPaths.pop();persist();redraw();};
 byId('clear').onclick=async()=>{if(!editable()||confirmPending||!draft.paths.length)return;const source=draft;if(await askConfirm('Tømme bestillingen?','Vil du slette alt du har skrevet?','Tøm')&&draft===source&&editable()){recordEdit();draft.paths=[];pageTop=0;persist();status();redraw();}};
-function startNew(){setFeatures(false);draft=newDraft();resetEdits();pageTop=0;prefs.eraser=false;syncEraser();savePrefs();persist();status();redraw();}
+function startNew(){correctedView=false;setFeatures(false);draft=newDraft();resetEdits();pageTop=0;prefs.eraser=false;syncEraser();savePrefs();persist();status();redraw();}
 byId('new').onclick=async()=>{if(printing||controlsLocked()||confirmPending)return;const source=draft;if(draft.paths.length&&!(await askConfirm('Ny bestilling?',draft.printed?'Starte en ny bestilling?':draft.uncertain?'Utskriften er ikke bekreftet. Starte ny bestilling likevel?':'Bestillingen er ikke skrevet ut. Starte på nytt?','Ny bestilling')))return;if(draft===source&&!printing&&!controlsLocked())startNew();};
 // Keep the scroll range close to the written content, with one extra screen.
 function scrollMax(){const bottom=draft.paths.length?bounds(draft.paths).bottom:0;return Math.max(0,Math.min(MAX_Y-viewHeight,Math.max(viewHeight,bottom+GRID,pageTop)));}
@@ -304,7 +308,7 @@ scrollTrack.addEventListener('keydown',e=>{if(printing||controlsLocked())return;
 new ResizeObserver(()=>redraw()).observe(ink);
 function renderManualReceipt(source,copy=false){
   if(!source.paths.length)throw Error('Skriv bestillingen først.');
-  const b=bounds(source.paths), top=Math.max(0,b.top-12), bottom=Math.min(MAX_Y+12,b.bottom+12);
+  const corrected=correctedInk(source);const b=bounds(source.paths.concat(corrected?corrected.map(x=>x.p.map(q=>({x:q[0],y:q[1]}))):[])), top=Math.max(0,b.top-12), bottom=Math.min(MAX_Y+12,b.bottom+12);
   const inkHeight=Math.ceil(bottom-top), bodyHeight=Math.max(56,inkHeight);
   const header=166, footer=43, contentEnd=header+bodyHeight;
   const canvas=document.createElement('canvas');canvas.width=RASTER_WIDTH;canvas.height=contentEnd+footer;
@@ -318,12 +322,14 @@ function renderManualReceipt(source,copy=false){
   font(31,true);c.fillText('#'+source.id,10,65,270);c.textAlign='right';c.fillText(formatTime(source.created),566,65,220);c.textAlign='left';
   center(formatDate(source.created)+' · Manuell bestilling',106,25);
   c.fillRect(7,139,562,27);c.fillStyle='#fff';font(19,true);c.fillText('BESTILLING',15,142);c.fillStyle='#000';
-  c.save();c.beginPath();c.rect(7,header,562,bodyHeight);c.clip();c.translate(8,header-top);trace(c,source.paths,4.2);c.restore();
+  c.save();c.beginPath();c.rect(7,header,562,bodyHeight);c.clip();c.translate(8,header-top);if(corrected)globalThis.KolHandwriting.paint(c,corrected);else trace(c,source.paths,4.2);c.restore();
   c.strokeRect(7,header,562,bodyHeight);
   font(22,true);c.fillText('Kjøkken',10,contentEnd+10);
   font(22);c.textAlign='right';c.fillText('Kontrollert',531,contentEnd+10);c.textAlign='left';c.strokeRect(539,contentEnd+10,23,23);
   return canvas;
 }
+byId('beautify').onclick=()=>{if(printing||controlsLocked()||!draft.paths.length)return;correctedView=true;setFeatures(false);redraw();};
+byId('raw-view').onclick=()=>{correctedView=false;setFeatures(false);redraw();};
 byId('preview').onclick=()=>{
   try{byId('preview-image').src=renderManualReceipt(draft,draft.printed||draft.uncertain).toDataURL('image/png');byId('preview-dialog').showModal();}
   catch(e){status(e.message,'error');}
