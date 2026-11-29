@@ -31,7 +31,7 @@ footer{padding:5px 7px;background:#f2f5f3}
 #status[data-kind=ok]{color:#18563f;background:#e3f2e8}
 dialog{width:min(96%,460px);max-height:90dvh;border:1px solid #cdd8d1;border-radius:12px;padding:12px;overflow:auto;color:#162922}
 dialog::backdrop{background:#0008}.dialog-head{justify-content:space-between;position:sticky;top:-12px;background:white;padding:5px 0;z-index:1}
-#preview-image{display:block;width:100%;height:auto;border:1px solid #ddd}
+#preview-image{display:block;width:100%;height:auto;border:0}#preview-dialog{padding:6px;width:min(98%,480px)}#preview-dialog .dialog-head{top:-6px;padding:5px 6px}
 @media(min-width:700px){main{max-width:850px;margin:auto}}
 /* Compact full-screen notebook, matching the approved mockup. */
 :root{--dark:#03251f;--green:#006b48}
@@ -307,26 +307,46 @@ function finishScroll(e){if(!scrollDrag||e.pointerId!==scrollDrag.id)return;scro
 for(const type of ['pointerup','pointercancel','lostpointercapture'])scrollTrack.addEventListener(type,finishScroll);
 scrollTrack.addEventListener('keydown',e=>{if(printing||controlsLocked())return;const offsets={ArrowUp:-GRID,ArrowDown:GRID,PageUp:-viewHeight,PageDown:viewHeight};if(e.key in offsets){e.preventDefault();scrollToPosition(pageTop+offsets[e.key]);}else if(e.key==='Home'||e.key==='End'){e.preventDefault();scrollToPosition(e.key==='Home'?0:scrollMax());}});
 new ResizeObserver(()=>redraw()).observe(ink);
+function receiptLayout(paths){
+  const b=bounds(paths),spanX=Math.max(1,b.right-b.left),spanY=Math.max(1,b.bottom-b.top);
+  // Full 576-dot printable width; a small safety margin protects stroke caps.
+  const zoom=Math.min(1.65,(RASTER_WIDTH-12)/spanX);
+  const bodyHeight=Math.max(68,Math.ceil(spanY*zoom+24));
+  const header=83,footer=38,contentEnd=header+bodyHeight;
+  return {b,zoom,bodyHeight,header,contentEnd,height:contentEnd+footer};
+}
 function renderManualReceipt(source,copy=false){
   if(!source.paths.length)throw Error('Skriv bestillingen først.');
-  const corrected=correctedInk(source);const b=bounds(source.paths.concat(corrected?corrected.map(x=>x.p.map(q=>({x:q[0],y:q[1]}))):[])), top=Math.max(0,b.top-12), bottom=Math.min(MAX_Y+12,b.bottom+12);
-  const inkHeight=Math.ceil(bottom-top), bodyHeight=Math.max(56,inkHeight);
-  const header=166, footer=43, contentEnd=header+bodyHeight;
-  const canvas=document.createElement('canvas');canvas.width=RASTER_WIDTH;canvas.height=contentEnd+footer;
+  const corrected=correctedInk(source);
+  const paths=corrected?corrected.map(x=>x.p.map(q=>({x:q[0],y:q[1]}))):source.paths;
+  const layout=receiptLayout(paths),{b,zoom,header,bodyHeight,contentEnd}=layout;
+  const canvas=document.createElement('canvas');canvas.width=RASTER_WIDTH;canvas.height=layout.height;
   if(canvas.height>19000)throw Error('Bestillingen er for lang.');
   const c=canvas.getContext('2d',{willReadFrequently:true});if(!c)throw Error('Kunne ikke lage utskriften.');
   c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);
-  c.fillStyle=c.strokeStyle='#000';c.textBaseline='top';c.lineWidth=2;
+  c.fillStyle=c.strokeStyle='#000';c.textBaseline='middle';c.lineWidth=2;
   const font=(size,bold=false)=>{c.font=(bold?'700 ':'400 ')+size+'px Arial,sans-serif';};
-  const center=(s,y,size,bold=false)=>{font(size,bold);c.textAlign='center';c.fillText(s,288,y,550);c.textAlign='left';};
-  center(copy?'KOPI · KJØKKEN':'KJØKKENBESTILLING',8,43,true);
-  font(31,true);c.fillText('#'+source.id,10,65,270);c.textAlign='right';c.fillText(formatTime(source.created),566,65,220);c.textAlign='left';
-  center(formatDate(source.created)+' · Manuell bestilling',106,25);
-  c.fillRect(7,139,562,27);c.fillStyle='#fff';font(19,true);c.fillText('BESTILLING',15,142);c.fillStyle='#000';
-  c.save();c.beginPath();c.rect(7,header,562,bodyHeight);c.clip();c.translate(8,header-top);if(corrected)globalThis.KolHandwriting.paint(c,corrected);else trace(c,source.paths,4.2);c.restore();
-  c.strokeRect(7,header,562,bodyHeight);
-  font(22,true);c.fillText('Kjøkken',10,contentEnd+10);
-  font(22);c.textAlign='right';c.fillText('Kontrollert',531,contentEnd+10);c.textAlign='left';c.strokeRect(539,contentEnd+10,23,23);
+  const rule=y=>{c.save();c.strokeStyle='#000';c.lineWidth=2;c.setLineDash([6,5]);c.beginPath();c.moveTo(0,y);c.lineTo(RASTER_WIDTH,y);c.stroke();c.restore();};
+  c.beginPath();if(typeof c.roundRect==='function')c.roundRect(0,3,RASTER_WIDTH,63,10);else c.rect(0,3,RASTER_WIDTH,63);c.fill();
+  c.fillStyle='#fff';font(38,true);c.textAlign='left';c.fillText('#'+source.id,18,35,320);
+  c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.moveTo(351,13);c.lineTo(351,56);c.stroke();
+  c.lineWidth=3;c.beginPath();c.arc(389,35,15,0,Math.PI*2);c.moveTo(389,25);c.lineTo(389,35);c.lineTo(397,40);c.stroke();
+  font(38,true);c.textAlign='right';c.fillText(formatTime(source.created),563,35,145);c.textAlign='left';
+  c.fillStyle=c.strokeStyle='#000';
+  if(copy){font(15,true);c.textAlign='center';c.fillText('KOPI · KJØKKEN',RASTER_WIDTH/2,74);c.textAlign='left';}
+  rule(header-1);
+  // Preserve handwriting geometry, crop blank side space and enlarge uniformly.
+  c.save();c.translate(6-b.left*zoom,header+12-b.top*zoom);c.scale(zoom,zoom);
+  if(corrected){
+    const printInk=corrected.map(item=>({...item,size:Math.max(3.2,Math.min(5,(item.size||2)*1.25))}));
+    globalThis.KolHandwriting.paint(c,printInk);
+  }else{
+    const printPaths=source.paths.map(p=>p.map((q,i)=>i===0?{...q,w:Math.max(3.2,Math.min(5,(q.w||2)*1.25))}:q));
+    trace(c,printPaths,3.2);
+  }
+  c.restore();rule(contentEnd);
+  font(22,true);c.fillText('Kjøkken',4,contentEnd+19);
+  font(22);c.textAlign='right';c.fillText('Kontrollert',542,contentEnd+19);c.textAlign='left';c.lineWidth=2;c.strokeRect(550,contentEnd+7,22,22);
   return canvas;
 }
 byId('beautify').onclick=()=>{if(printing||controlsLocked()||!draft.paths.length)return;correctedView=true;setFeatures(false);redraw();};
