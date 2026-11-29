@@ -1,7 +1,8 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>El yazısı testi</title><style>
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}body{background:#03251f;color:#eef8f4;font:14px system-ui,sans-serif}main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:6px;padding:6px 6px max(6px,env(safe-area-inset-bottom));position:relative}#input{display:block;width:100%;height:100%;min-height:0;background:#062b24;border-radius:8px;touch-action:none;cursor:crosshair}button{background:#103b31;color:#fff;border:1px solid #396c5b;border-radius:10px;min-height:44px;padding:6px 10px;font:inherit;cursor:pointer}button:disabled{opacity:.4}button[aria-pressed=true],button[aria-expanded=true]{background:#006b48;border-color:#42d69b}.dock{display:flex;gap:5px;align-items:stretch;background:#082e26;padding:6px;border-radius:14px}.dock button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;font-size:10px;min-width:44px;padding:5px}.dock svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.dock .primary{flex:1;flex-direction:row;background:#008351;font-size:15px;font-weight:700;gap:6px}.panel{position:absolute;left:6px;right:6px;bottom:90px;z-index:2;max-height:72dvh;overflow:auto;background:#10392f;border:1px solid #507d6e;border-radius:14px;padding:12px;display:grid;gap:8px}.panel header{display:flex;align-items:center;justify-content:space-between}.panel label{display:grid;grid-template-columns:minmax(100px,1fr) minmax(70px,1fr) 42px;align-items:center;gap:8px}.panel input{width:100%;accent-color:#42d69b;touch-action:none}.panel output{text-align:right}.panel footer{display:flex;flex-wrap:wrap;gap:6px}#status{color:#a6c8b9;font-size:11px;min-height:14px;text-align:center} @media(max-width:380px){.dock button{min-width:36px;font-size:9px}.dock .primary{font-size:12px}.dock svg{width:18px}}
 #auto-mode{width:100%;text-align:center}#print-preview{min-width:44px}#receipt-dialog{width:min(94vw,520px);max-height:90dvh;overflow:auto;border:1px solid #507d6e;border-radius:14px;background:#10392f;color:#eef8f4;padding:12px}#receipt-dialog::backdrop{background:#0009}#receipt-dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px}#receipt-image{display:block;width:100%;height:auto;background:white;margin-top:10px}#receipt-dialog small{display:block;margin-top:8px}.dock .primary{font-size:13px}@media(max-width:380px){.dock{gap:3px;padding:4px}.dock button{min-width:34px;padding:4px 2px}.dock .primary{font-size:11px}#print-preview{min-width:34px}}
-</style></head><body><main><canvas id="input" aria-label="S Pen veya fareyle yaz"></canvas><section id="settings" class="panel" hidden><header><strong>12 · Akıllı harf aralığı</strong><button id="close-settings" type="button">Kapat</button></header><label>Kalem kalınlığı<input id="size" type="range" min="2" max="9" step="0.5" value="2"><output id="size-value">2</output></label><label>Düzeltme gücü<input id="strength" type="range" min="0" max="1" step="0.05" value="1"><output id="strength-value">100%</output></label><label>Harf eğimi<input id="slant" type="range" min="0" max="1" step="0.05" value="0"><output id="slant-value">0%</output></label><label>Harf yüksekliği<input id="letter-height" type="range" min="0" max="1" step="0.05" value="1"><output id="letter-height-value">100%</output></label><label>Harf boşluğu<input id="letter-gap" type="range" min="0" max="1" step="0.05" value="1"><output id="letter-gap-value">100%</output></label><label>Kelime boşluğu<input id="word-gap" type="range" min="0" max="1" step="0.05" value="1"><output id="word-gap-value">100%</output></label><button id="auto-mode" type="button" aria-pressed="true">Otomatik düzeltme: Açık</button><footer><button id="reset-settings">Seçtiğin varsayılanlar</button><button id="full">Tam ekran</button><button id="save">Çevrimdışı HTML</button></footer></section><div class="dock"><button id="undo" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 1 4 4v2"/></svg><span>Geri</span></button><button id="clear" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>Temizle</span></button><button id="restore" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8"/></svg><span>Orijinal</span></button><button id="settings-toggle" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6"/></svg><span>Ayarlar</span></button><button id="beautify" type="button" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M15 3v4m-2-2h4M21 5v4m-2-2h4"/></svg><span>Temize çek</span></button><button id="print-preview" type="button" title="Yazdırma önizlemesi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg><span>Önizleme</span></button></div><div id="status" role="status">S Pen veya fareyle yaz.</div></main><dialog id="receipt-dialog"><header><strong>Yazdırma önizlemesi · 80 mm</strong><form method="dialog"><button>Kapat</button></form></header><img id="receipt-image" alt="Temize çekilmiş siyah beyaz fiş"><small>Test önizlemesidir. Epson yazıcısına veri gönderilmez.</small></dialog><script>
+.mode-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.mode-picker button{min-height:40px}.panel small{color:#a6c8b9}
+</style></head><body><main><canvas id="input" aria-label="S Pen veya fareyle yaz"></canvas><section id="settings" class="panel" hidden><header><strong>12 · Akıllı harf aralığı</strong><button id="close-settings" type="button">Kapat</button></header><label>Kalem kalınlığı<input id="size" type="range" min="2" max="9" step="0.5" value="2"><output id="size-value">2</output></label><label>Düzeltme gücü<input id="strength" type="range" min="0" max="1" step="0.05" value="1"><output id="strength-value">100%</output></label><label>Harf eğimi<input id="slant" type="range" min="0" max="1" step="0.05" value="0"><output id="slant-value">0%</output></label><label>Harf yüksekliği<input id="letter-height" type="range" min="0" max="1" step="0.05" value="1"><output id="letter-height-value">100%</output></label><label>Harf boşluğu<input id="letter-gap" type="range" min="0" max="1" step="0.05" value="1"><output id="letter-gap-value">100%</output></label><label>Kelime boşluğu<input id="word-gap" type="range" min="0" max="1" step="0.05" value="1"><output id="word-gap-value">100%</output></label><div class="mode-picker" role="group" aria-label="Düzeltme modu"><button type="button" data-mode="instant" aria-pressed="true">Anlık</button><button type="button" data-mode="line" aria-pressed="false">Satır</button><button type="button" data-mode="manual" aria-pressed="false">Manuel</button></div><small>Konum kilidi aktif · Tamamlanan kelimeler sabit kalır.</small><footer><button id="reset-settings">Seçtiğin varsayılanlar</button><button id="full">Tam ekran</button><button id="save">Çevrimdışı HTML</button></footer></section><div class="dock"><button id="undo" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 1 4 4v2"/></svg><span>Geri</span></button><button id="clear" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>Temizle</span></button><button id="restore" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8"/></svg><span>Orijinal</span></button><button id="settings-toggle" type="button" class=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6"/></svg><span>Ayarlar</span></button><button id="beautify" type="button" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 12-12 4 4L8 24M15 3v4m-2-2h4M21 5v4m-2-2h4"/></svg><span>Temize çek</span></button><button id="print-preview" type="button" title="Yazdırma önizlemesi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg><span>Önizleme</span></button></div><div id="status" role="status">S Pen veya fareyle yaz.</div></main><dialog id="receipt-dialog"><header><strong>Yazdırma önizlemesi · 80 mm</strong><form method="dialog"><button>Kapat</button></form></header><img id="receipt-image" alt="Temize çekilmiş siyah beyaz fiş"><small>Test önizlemesidir. Epson yazıcısına veri gönderilmez.</small></dialog><script>
 /* Perfect Freehand source, TypeScript type annotations removed for standalone JavaScript.
 MIT License
 
@@ -1148,12 +1149,15 @@ function normalizeSpacing(paths,letterPower,wordPower,penSize=4){
 }
 function method12(strokes,strength,slant,height,letter,word,penSize){const curved=strokes.map(p=>simplify(p,strength*.9)),normalized=normalize(curved,strength);const combo11=glyphNormalize(safeAlign(normalized,strength*.25),slant,height).map(p=>sampleBezier(p,strength*.55));return normalizeSpacing(combo11,letter,word,penSize);}
 function draw(canvas,paths,method,main=false){const dpr=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth||300,h=main?canvas.clientHeight:Math.max(100,w/2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const c=canvas.getContext('2d'),b=paths.length?box(paths.flat()):[0,0,W,H],sc=main?w/W:Math.min(w/W,h/Math.max(H,b[3]+10));c.setTransform(sc*dpr,0,0,sc*dpr,0,0);c.fillStyle='#062b24';c.fillRect(0,0,w/sc,h/sc);c.strokeStyle='#28564b';c.lineWidth=1;for(let y=GAP;y<h/sc;y+=GAP){c.beginPath();c.moveTo(0,y);c.lineTo(w/sc,y);c.stroke();}c.fillStyle=c.strokeStyle='#f5faf6';c.lineCap=c.lineJoin='round';const size=Number($('size').value);
-for(const [index,p] of paths.entries()){const kind=Array.isArray(method)?method[index]:method;if(!p.length)continue;if([1,2,6,8,9,10,11].includes(kind)){const strength=Number($('strength').value),combined=kind>=6;const poly=PF(p,{size,thinning:combined?.08*strength:.15,smoothing:combined?.35+.30*strength:.65,streamline:combined?.10+.15*strength:.35,simulatePressure:false,last:true});if(!poly.length)continue;c.beginPath();c.moveTo(...poly[0]);for(let i=1;i<poly.length;i++)c.lineTo(...poly[i]);c.closePath();c.fill();}else{c.lineWidth=size;c.beginPath();if(p.length===1){c.arc(p[0][0],p[0][1],size/2,0,Math.PI*2);c.fill();}else{if(kind===4||kind===5||kind===7)curve(c,p,Number($('strength').value));else{c.moveTo(p[0][0],p[0][1]);for(const q of p.slice(1))c.lineTo(q[0],q[1]);}c.stroke();}}}}
+for(const [index,p] of paths.entries()){const item=Array.isArray(method)?method[index]:method,kind=typeof item==='object'?item.kind:item,strokeSize=typeof item==='object'?(item.size??size):size;if(!p.length)continue;if([1,2,6,8,9,10,11].includes(kind)){const strength=typeof item==='object'?(item.strength??Number($('strength').value)):Number($('strength').value),combined=kind>=6;const poly=PF(p,{size:strokeSize,thinning:combined?.08*strength:.15,smoothing:combined?.35+.30*strength:.65,streamline:combined?.10+.15*strength:.35,simulatePressure:false,last:true});if(!poly.length)continue;c.beginPath();c.moveTo(...poly[0]);for(let i=1;i<poly.length;i++)c.lineTo(...poly[i]);c.closePath();c.fill();}else{c.lineWidth=strokeSize;c.beginPath();if(p.length===1){c.arc(p[0][0],p[0][1],strokeSize/2,0,Math.PI*2);c.fill();}else{if(kind===4||kind===5||kind===7)curve(c,p,Number($('strength').value));else{c.moveTo(p[0][0],p[0][1]);for(const q of p.slice(1))c.lineTo(q[0],q[1]);}c.stroke();}}}}
 const config=[["size",2],["strength",1],["slant",0],["letter-height",1],["letter-gap",1],["word-gap",1]];
 function values(){return config.map(([id])=>Number($(id).value));}
-let autoMode=true, originalOnly=false, activeLine=null, nextLineId=1, lineIds=[], lineAnchors=new Map(), cleanedLines=new Set(), pendingLine=null;
-const MODE_KEY='bestilling-test-auto-v1';
-try{autoMode=localStorage.getItem(MODE_KEY)!=='off';}catch{}
+let correctionMode='instant', originalOnly=false, activeLine=null, nextLineId=1, lineIds=[], lineAnchors=new Map(), pendingLine=null;
+const MODE_KEY='bestilling-test-position-mode-v1', SETTINGS_KEY='bestilling-test-position-settings-v1';
+try{const m=localStorage.getItem(MODE_KEY);if(['instant','line','manual'].includes(m))correctionMode=m;const v=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');if(v&&typeof v==='object')for(const [id] of config){const el=$(id),n=v[id];if(Number.isFinite(n))el.value=clamp(n,Number(el.min),Number(el.max));}}catch{}
+let groups=[], nextGroupId=1, currentGroup=null, corrections=new Map();
+function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(Object.fromEntries(config.map(([id])=>[id,Number($(id).value)]))));}catch{}}
+
 function classifyLine(p,paths,ids,anchors,current){
  const b=box(p),cy=(b[1]+b[3])/2, candidates=[...anchors.entries()];
  if(!candidates.length)return null;
@@ -1174,8 +1178,9 @@ function registerStroke(p){
  if(id===null){id=nextLineId++;lineAnchors.set(id,{y:(box(p)[1]+box(p)[3])/2});}
  const a=lineAnchors.get(id);if(a){const b=box(p),cy=(b[1]+b[3])/2;if(b[3]-b[1]>=GAP*.18)a.y=a.y*.8+cy*.2;}
  lineIds.push(id);
- if(autoMode&&previous!==null&&id!==previous)cleanedLines.add(previous);
- cleanedLines.delete(id);activeLine=id;pendingLine=null;
+ activeLine=id;pendingLine=null;
+ registerGroup(index,id,previous);
+
 }
 function cleanOne(paths,v){
  if(!paths.length)return [];
@@ -1187,39 +1192,97 @@ function cleanOne(paths,v){
  return result.map(p=>p.map(q=>[q[0],q[1]+dy,q[2]]));
  }catch{return null;}
 }
+// Position lock: raw coordinates never change. Each word-like group owns a fixed left anchor.
+function boundsOverlap(a,b,pad=0){return Math.max(0,Math.min(a[2]+pad,b[2]+pad)-Math.max(a[0]-pad,b[0]-pad))*Math.max(0,Math.min(a[3]+pad,b[3]+pad)-Math.max(a[1]-pad,b[1]-pad));}
+function groupBounds(g,raw=false){return box(g.indices.flatMap(i=>raw?strokes[i]:(corrections.get(i)?.p||strokes[i])));}
+function selectGroup(p,line,items,current,rawPaths){
+ const b=box(p),h=b[3]-b[1];let best=null,cost=Infinity;
+ for(const g of items){if(g.line!==line)continue;const q=box(g.indices.flatMap(i=>rawPaths[i])),dx=Math.max(0,q[0]-b[2],b[0]-q[2]),dy=Math.max(0,q[1]-b[3],b[1]-q[3]);
+ // A late dot/crossbar may attach to a locked group without reopening it.
+ if(dx<=GAP*.12&&dy<=GAP*.35&&b[2]>=q[0]-2&&b[0]<=q[2]+2){const d=dx+dy;if(d<cost){best=g;cost=d;}}
+ }
+ if(best)return best;
+ const g=items.find(x=>x.id===current);if(!g||g.locked||g.line!==line)return null;
+ const q=box(g.indices.flatMap(i=>rawPaths[i])),gap=b[0]-q[2],dy=Math.max(0,q[1]-b[3],b[1]-q[3]);
+ return gap>=-GAP*.35&&gap<=GAP*.34&&dy<=GAP*.42&&h<=GAP*2.2?g:null;
+}
+function anchoredCandidate(raw,candidate,anchor){
+ const a=box(raw.flat()),b=box(candidate.flat()),dx=anchor.x-b[0],dy=anchor.y-(b[1]+b[3])/2;
+ // Do not allow the group to move into a neighbouring writing region or expand outward.
+ const shift=candidate.map(p=>p.map(v=>[v[0]+dx,v[1]+dy,v[2]]));
+ const c=box(shift.flat());if(c[0]<-1e-6||c[2]>W+1e-6||c[1]<-1e-6||c[3]>Math.max(H,a[3])+1e-6)return null;
+ if(c[2]>a[2]+GAP*.12||c[1]<a[1]-GAP*.2||c[3]>a[3]+GAP*.2)return null;
+ return shift;
+}
+function avoidsCollision(raw,candidate,obstacles,pad){
+ const a=box(raw.flat()),b=box(candidate.flat());
+ return obstacles.every(q=>boundsOverlap(b,q,pad)<=boundsOverlap(a,q,pad)+1e-6);
+}
+function correctGroup(g,onlyNew=false){
+ const ids=g.indices.filter(i=>!onlyNew||!corrections.has(i));if(!ids.length)return;
+ const raw=ids.map(i=>strokes[i]),v=values(),[size,strength]=v,existing=groups.filter(x=>x!==g).map(x=>groupBounds(x));
+ if(onlyNew)for(const i of g.indices)if(!ids.includes(i))existing.push(box(corrections.get(i)?.p||strokes[i]));
+ const a=box(raw.flat()),anchor=onlyNew?{x:a[0],y:(a[1]+a[3])/2}:g.anchor;
+ let accepted=null;
+ // Reduce the correction rather than push other words out of the way.
+ for(const factor of [1,.5,.25]){
+  const trial=[size,strength*factor,v[2]*factor,v[3]*factor,v[4]*factor,v[5]*factor];
+  const c=cleanOne(raw,trial);if(!c)continue;const aligned=anchoredCandidate(raw,c,anchor);
+  if(aligned&&avoidsCollision(raw,aligned,existing,size/2)){accepted=aligned;break;}
+ }
+ ids.forEach((i,j)=>corrections.set(i,{p:accepted?accepted[j]:strokes[i].map(q=>q.slice()),clean:!!accepted,size,strength}));
+}
+function lockGroup(g){if(!g||g.locked)return;correctGroup(g);g.locked=true;}
+function registerGroup(index,line,previousLine){
+ let g=selectGroup(strokes[index],line,groups,currentGroup,strokes);
+ const prior=groups.find(x=>x.id===currentGroup);
+ if(prior&&prior!==g){if(correctionMode==='instant')lockGroup(prior);else if(correctionMode==='line'&&previousLine!==line)for(const item of groups)if(item.line===previousLine)lockGroup(item);}
+ if(!g){const b=box(strokes[index]);g={id:nextGroupId++,line,indices:[],anchor:{x:b[0],y:(b[1]+b[3])/2},locked:false};groups.push(g);}
+ g.indices.push(index);
+ if(!g.locked){const b=groupBounds(g,true);g.anchor={x:b[0],y:(b[1]+b[3])/2};}
+ currentGroup=g.id;
+ if(correctionMode==='instant')correctGroup(g,g.locked);
+ else if(correctionMode==='line'&&g.locked)correctGroup(g,true);
+}
+function finalizeAll(){for(const g of groups){if(g.locked)correctGroup(g,true);else lockGroup(g);}}
 function visibleInk(all=false){
- const v=values(), groups=new Map(),out=strokes.map(p=>({p,clean:false}));
- for(let i=0;i<lineIds.length;i++){const id=lineIds[i];if(!groups.has(id))groups.set(id,[]);groups.get(id).push(i);}
- for(const [id,indices] of groups){
-  if(!all&&(originalOnly||(!preview&&!cleanedLines.has(id))||((active!==null)&&id===activeLine)))continue;
-  const result=cleanOne(indices.map(i=>strokes[i]),v);if(result)indices.forEach((i,j)=>out[i]={p:result[j],clean:true});
- }return out;
+ if(all)finalizeAll();
+ return strokes.map((p,i)=>{const c=corrections.get(i);return c&&(all||!originalOnly)?c:{p,clean:false};});
+}
+function resetPosition(){groups=[];currentGroup=null;nextGroupId=1;corrections.clear();}
+function removeLastGroupStroke(index){
+ corrections.delete(index);
+ const g=groups.find(x=>x.indices.includes(index));if(!g)return;
+ g.indices=g.indices.filter(i=>i!==index);
+ if(!g.indices.length)groups=groups.filter(x=>x!==g);
+ else if(!g.locked){for(const i of g.indices)corrections.delete(i);const b=groupBounds(g,true);g.anchor={x:b[0],y:(b[1]+b[3])/2};if(correctionMode==='instant')correctGroup(g);}
+ currentGroup=groups.find(x=>x.indices.includes(index-1))?.id??null;
 }
 function render(){raf=0;scale=input.clientWidth/W;H=input.clientHeight/scale;for(const [id] of config)$(id+'-value').textContent=id==='size'?$(id).value:Math.round(Number($(id).value)*100)+'%';
- const ink=visibleInk();draw(input,ink.map(x=>x.p),ink.map(x=>x.clean?11:0),true);
+ const ink=visibleInk();draw(input,ink.map(x=>x.p),ink.map(x=>({kind:x.clean?11:0,size:x.size,strength:x.strength})),true);
  $('undo').disabled=!strokes.length;$('restore').disabled=!strokes.length||originalOnly;$('beautify').disabled=!strokes.length;$('print-preview').disabled=!strokes.length;$('beautify').setAttribute('aria-pressed',String(preview&&!originalOnly));
 }
 function schedule(){if(!raf)raf=requestAnimationFrame(render);}
 function point(e){const r=input.getBoundingClientRect();return [clamp((e.clientX-r.left)/scale,0,W),clamp((e.clientY-r.top)/scale,0,H),e.pointerType==='pen'&&e.pressure>0?e.pressure:.5];}
 input.addEventListener('pointerdown',e=>{if(!panel.hidden){setPanel(false);return;}if(active!==null||!['pen','mouse'].includes(e.pointerType)||e.button!==0)return;e.preventDefault();preview=false;originalOnly=false;active=e.pointerId;input.setPointerCapture(active);strokes.push([point(e)]);pendingLine=null;schedule();});
 input.addEventListener('pointermove',e=>{if(e.pointerId!==active)return;const p=e.getCoalescedEvents?.();for(const q of p?.length?p:[e])strokes.at(-1).push(point(q));schedule();});
-function finish(e){if(e.pointerId!==active)return;if(e.type==='pointerup')strokes.at(-1).push(point(e));registerStroke(strokes.at(-1));active=null;schedule();}
+function finish(e){if(e.pointerId!==active)return;if(e.type==='pointerup'){strokes.at(-1).push(point(e));registerStroke(strokes.at(-1));}else{strokes.pop();}active=null;schedule();}
 for(const t of ['pointerup','pointercancel','lostpointercapture'])input.addEventListener(t,finish);
 input.addEventListener('contextmenu',e=>e.preventDefault());
-$('undo').onclick=()=>{if(active!==null||!strokes.length)return;strokes.pop();const removed=lineIds.pop();if(!lineIds.includes(removed)){lineAnchors.delete(removed);cleanedLines.delete(removed);}activeLine=lineIds.at(-1)??null;cleanedLines.delete(activeLine);preview=false;schedule();};$('clear').onclick=()=>{if(active!==null)return;strokes=[];lineIds=[];lineAnchors.clear();cleanedLines.clear();activeLine=null;nextLineId=1;preview=false;originalOnly=false;schedule();};
-$('beautify').onclick=()=>{if(active!==null)return;preview=true;originalOnly=false;$('status').textContent='Temize çekildi. Orijinal çizgiler saklanıyor.';schedule();};
+$('undo').onclick=()=>{if(active!==null||!strokes.length)return;const index=strokes.length-1;strokes.pop();removeLastGroupStroke(index);const removed=lineIds.pop();if(!lineIds.includes(removed))lineAnchors.delete(removed);activeLine=lineIds.at(-1)??null;preview=false;schedule();};$('clear').onclick=()=>{if(active!==null)return;strokes=[];lineIds=[];lineAnchors.clear();resetPosition();activeLine=null;nextLineId=1;preview=false;originalOnly=false;schedule();};
+$('beautify').onclick=()=>{if(active!==null)return;finalizeAll();preview=true;originalOnly=false;$('status').textContent='Temize çekildi. Konumlar kilitlendi; orijinal çizgiler saklanıyor.';schedule();};
 $('restore').onclick=()=>{preview=false;originalOnly=true;$('status').textContent='Orijinal görünüm geri geldi.';schedule();};
-function syncAuto(){const b=$('auto-mode');b.setAttribute('aria-pressed',String(autoMode));b.textContent='Otomatik düzeltme: '+(autoMode?'Açık':'Kapalı');}
-syncAuto();$('auto-mode').onclick=()=>{autoMode=!autoMode;if(!autoMode)cleanedLines.clear();try{localStorage.setItem(MODE_KEY,autoMode?'on':'off');}catch{}syncAuto();schedule();};
+function syncMode(){for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===correctionMode));}
+syncMode();for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{if(active!==null)return;correctionMode=b.dataset.mode;try{localStorage.setItem(MODE_KEY,correctionMode);}catch{}if(correctionMode==='instant'){const g=groups.find(x=>x.id===currentGroup);if(g&&!g.locked)correctGroup(g);}syncMode();schedule();};
 function receiptPreview(){
  if(active!==null||!strokes.length)return;preview=true;originalOnly=false;
  const ink=visibleInk(true),paths=ink.map(x=>x.p),size=values()[0],strength=values()[1],bounds=box(paths.flat()),pad=14,sc=576/W;
  const c=document.createElement('canvas');c.width=576;c.height=Math.max(80,Math.ceil((bounds[3]-Math.min(0,bounds[1])+pad*2)*sc));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.setTransform(sc,0,0,sc,0,pad*sc-Math.min(0,bounds[1])*sc);ctx.strokeStyle=ctx.fillStyle='#000';ctx.lineWidth=size;ctx.lineCap=ctx.lineJoin='round';
- for(const {p,clean} of ink){if(!p.length)continue;ctx.beginPath();if(clean){const poly=PF(p,{size,thinning:.08*strength,smoothing:.35+.30*strength,streamline:.10+.15*strength,simulatePressure:false,last:true});if(poly.length){ctx.moveTo(...poly[0]);for(const q of poly.slice(1))ctx.lineTo(...q);ctx.closePath();ctx.fill();continue;}}if(p.length===1){ctx.arc(p[0][0],p[0][1],size/2,0,Math.PI*2);ctx.fill();}else{ctx.moveTo(p[0][0],p[0][1]);for(const q of p.slice(1))ctx.lineTo(q[0],q[1]);ctx.stroke();}}
+ for(const item of ink){const {p,clean}=item,strokeSize=item.size??size,power=item.strength??strength;if(!p.length)continue;ctx.lineWidth=strokeSize;ctx.beginPath();if(clean){const poly=PF(p,{size:strokeSize,thinning:.08*power,smoothing:.35+.30*power,streamline:.10+.15*power,simulatePressure:false,last:true});if(poly.length){ctx.moveTo(...poly[0]);for(const q of poly.slice(1))ctx.lineTo(...q);ctx.closePath();ctx.fill();continue;}}if(p.length===1){ctx.arc(p[0][0],p[0][1],strokeSize/2,0,Math.PI*2);ctx.fill();}else{ctx.moveTo(p[0][0],p[0][1]);for(const q of p.slice(1))ctx.lineTo(q[0],q[1]);ctx.stroke();}}
  $('receipt-image').src=c.toDataURL('image/png');$('receipt-dialog').showModal();$('status').textContent='Tüm satırlar düzenlendi. Baskı önizlemesi hazır.';schedule();
 }
 $('print-preview').onclick=receiptPreview;
-const panel=$('settings'),toggle=$('settings-toggle');function setPanel(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}toggle.onclick=()=>{if(active===null)setPanel(panel.hidden);};$('close-settings').onclick=()=>setPanel(false);for(const [id] of config)$(id).addEventListener('input',schedule);$('reset-settings').onclick=()=>{for(const [id,val] of config)$(id).value=val;schedule();};document.addEventListener('keydown',e=>{if(e.key==='Escape')setPanel(false);});
+const panel=$('settings'),toggle=$('settings-toggle');function setPanel(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}toggle.onclick=()=>{if(active===null)setPanel(panel.hidden);};$('close-settings').onclick=()=>setPanel(false);for(const [id] of config)$(id).addEventListener('input',()=>{saveSettings();const g=groups.find(x=>x.id===currentGroup);if(correctionMode==='instant'&&g&&!g.locked)correctGroup(g);schedule();});$('reset-settings').onclick=()=>{for(const [id,val] of config)$(id).value=val;saveSettings();const g=groups.find(x=>x.id===currentGroup);if(correctionMode==='instant'&&g&&!g.locked)correctGroup(g);schedule();};document.addEventListener('keydown',e=>{if(e.key==='Escape')setPanel(false);});
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('status').textContent='Tam ekran desteklenmiyor.';}};
 $('save').onclick=()=>{const a=document.createElement('a');const url=URL.createObjectURL(new Blob(['<!doctype html>'+document.documentElement.outerHTML],{type:'text/html'}));a.href=url;a.download='el-yazisi-test.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 
