@@ -1,0 +1,30 @@
+{
+  "id": "./index.html",
+  "name": "KØL Bestilling",
+  "short_name": "KØL Bestilling",
+  "description": "Manuell kjøkkenbestilling med håndskrift",
+  "lang": "nb",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "background_color": "#03251f",
+  "theme_color": "#03251f",
+  "icons": [
+    {
+      "src": "icons/kol-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/kol-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
