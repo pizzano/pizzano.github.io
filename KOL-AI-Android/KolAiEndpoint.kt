@@ -111,6 +111,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                     playback.clear(); oddByte = null; finishAfterAudio = false; responseDone = false
                                 }
                                 "response.function_call_arguments.done" -> if (event.optString("name") == "end_call") synchronized(lock) { finishAfterAudio = true }
+                                "response.created" -> synchronized(lock) { responseDone = false; drainedFrames = 0 }
                                 "response.done" -> {
                                     synchronized(lock) { responseDone = true }
                                     val usage = event.optJSONObject("response")?.optJSONObject("usage")
@@ -136,7 +137,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 ws = socket
             } catch (_: Exception) { hangup(HangupCause.UNAVAILABLE) }
         }
-        private fun appendAudio(bytes: ByteArray) = synchronized(lock) {
+        private fun appendAudio(bytes: ByteArray): Unit = synchronized(lock) {
             var i = 0
             val old = oddByte
             if (old != null && bytes.isNotEmpty()) {
