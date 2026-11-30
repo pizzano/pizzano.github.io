@@ -1,0 +1,208 @@
+package io.github.sparkcyf.voicesipagent.app
+
+import android.util.Base64
+import io.github.sparkcyf.voicesipagent.voice.*
+import okhttp3.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.util.ArrayDeque
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Private, supervised proof of concept. Key intentionally never persisted or logged. */
+internal object KolAiConfig {
+    @Volatile var key: String = ""
+    const val model = "gpt-realtime-2.1-mini"
+}
+private fun obj(vararg fields: Pair<String, Any?>): JSONObject =
+    JSONObject().apply { fields.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
+
+internal class KolAiEndpoint(private val format: PcmFormat, private val key: String) :
+    CallEndpoint, AutoCloseable {
+    override val name = "kol-ai"
+    private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+    private val timer = Executors.newSingleThreadScheduledExecutor()
+    @Volatile private var closed = false
+    @Volatile private var active: AiLeg? = null
+    override val status get() = EndpointStatus(!closed, if (closed) "stopped" else "AI test")
+    override fun setIncomingCallHandler(handler: IncomingCallHandler?) {}
+    override fun addStatusListener(listener: EndpointStatusListener) {}
+    override fun removeStatusListener(listener: EndpointStatusListener) {}
+    @Synchronized override fun dial(target: String, caller: Party, line: Int?): CallLeg {
+        val leg = AiLeg(UUID.randomUUID().toString(), target, format)
+        if (closed || active?.state?.let { it != LegState.ENDED } == true) {
+            leg.hangup(HangupCause.UNAVAILABLE); return leg
+        }
+        active = leg
+        leg.open()
+        return leg
+    }
+    @Synchronized override fun close() {
+        closed = true
+        active?.hangup(HangupCause.NORMAL)
+        timer.shutdownNow()
+        client.dispatcher.executorService.shutdown()
+        client.connectionPool.evictAll()
+    }
+
+    private inner class AiLeg(id: String, target: String, private val pcm: PcmFormat) :
+        AbstractCallLeg(id, "kol-ai", LegDirection.OUTBOUND, Party(target), target) {
+        private val ended = AtomicBoolean(false)
+        private val greeted = AtomicBoolean(false)
+        @Volatile private var ws: WebSocket? = null
+        @Volatile private var connected = false
+        private val lock = Any()
+        private val playback = ArrayDeque<Short>()
+        private var oddByte: Byte? = null
+        private var timeout: java.util.concurrent.ScheduledFuture<*>? = null
+        private var maxCall: java.util.concurrent.ScheduledFuture<*>? = null
+        private var finishAfterAudio = false
+        private var responseDone = false
+        private var drainedFrames = 0
+
+        private fun send(event: JSONObject): Boolean {
+            val socket = ws ?: return false
+            if (ended.get() || socket.queueSize() > 256 * 1024) return false
+            return socket.send(event.toString())
+        }
+        fun open() {
+            transition(LegState.RINGING)
+            try {
+                timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
+                val request = Request.Builder()
+                    .url("wss://api.openai.com/v1/realtime?model=" + KolAiConfig.model)
+                    .header("Authorization", "Bearer " + key).build()
+                val socket = client.newWebSocket(request, object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        if (ended.get()) { webSocket.cancel(); return }
+                        ws = webSocket
+                        val formatJson = obj("type" to "audio/pcm", "rate" to 24000)
+                        val endTool = obj("type" to "function", "name" to "end_call",
+                            "description" to "End the test call after saying goodbye. Only use when caller explicitly wants to finish.",
+                            "parameters" to obj("type" to "object", "properties" to obj(), "additionalProperties" to false))
+                        val session = obj("type" to "realtime",
+                            "output_modalities" to JSONArray().put("audio"),
+                            "instructions" to "Du er KØL Grill & Pizza sin KI-telefonassistent i en teknisk test. Snakk kort og naturlig på norsk. Si tydelig at dette er en KI-test og at ingen ekte bestilling blir registrert. Ikke oppgi priser eller lov levering. Lytt til kunden, svar på enkle spørsmål og avslutt høflig når kunden ber om det. Si ha det før du bruker end_call.",
+                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to 600)), "output" to obj("format" to formatJson, "voice" to "marin")),
+                            "tools" to JSONArray().put(endTool))
+                        if (!send(obj("type" to "session.update", "session" to session))) hangup(HangupCause.UNAVAILABLE)
+                    }
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (ended.get()) return
+                        try {
+                            val event = JSONObject(text)
+                            when (event.optString("type")) {
+                                "session.updated" -> if (!connected) {
+                                    connected = true
+                                    timeout?.cancel(false)
+                                    if (transition(LegState.CONNECTED)) {
+                                        publishMedia(port)
+                                        maxCall = timer.schedule({ hangup(HangupCause.NORMAL) }, 180, TimeUnit.SECONDS)
+                                        AppLog.i("KOL AI: realtime session ready (test)")
+                                    }
+                                }
+                                "response.output_audio.delta" -> appendAudio(Base64.decode(event.getString("delta"), Base64.DEFAULT))
+                                "input_audio_buffer.speech_started" -> synchronized(lock) {
+                                    playback.clear(); oddByte = null; finishAfterAudio = false; responseDone = false
+                                }
+                                "response.function_call_arguments.done" -> if (event.optString("name") == "end_call") synchronized(lock) { finishAfterAudio = true }
+                                "response.done" -> {
+                                    synchronized(lock) { responseDone = true }
+                                    val usage = event.optJSONObject("response")?.optJSONObject("usage")
+                                    if (usage != null) AppLog.i("KOL AI usage: input=" + usage.optInt("input_tokens") + ", output=" + usage.optInt("output_tokens"))
+                                }
+                                "error" -> {
+                                    // Do not log request bodies, audio, caller data, or credentials.
+                                    AppLog.i("KOL AI: API error " + (event.optJSONObject("error")?.optString("code") ?: "unknown"))
+                                    hangup(HangupCause.UNAVAILABLE)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            AppLog.i("KOL AI: invalid API event")
+                            hangup(HangupCause.UNAVAILABLE)
+                        }
+                    }
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        AppLog.i("KOL AI: connection failed, HTTP " + (response?.code ?: 0))
+                        hangup(HangupCause.UNAVAILABLE)
+                    }
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { hangup(HangupCause.NORMAL) }
+                })
+                ws = socket
+            } catch (_: Exception) { hangup(HangupCause.UNAVAILABLE) }
+        }
+        private fun appendAudio(bytes: ByteArray) = synchronized(lock) {
+            var i = 0
+            val old = oddByte
+            if (old != null && bytes.isNotEmpty()) {
+                playback.addLast(((old.toInt() and 255) or (bytes[0].toInt() shl 8)).toShort())
+                oddByte = null; i = 1
+            }
+            while (i + 1 < bytes.size) {
+                playback.addLast(((bytes[i].toInt() and 255) or (bytes[i + 1].toInt() shl 8)).toShort())
+                i += 2
+            }
+            if (i < bytes.size) oddByte = bytes[i]
+            // At most 30 seconds buffered; abort rather than accumulate unlimited audio.
+            if (playback.size > 720000) timer.execute { hangup(HangupCause.UNAVAILABLE) }
+        }
+        private val port = object : MediaPort {
+            override val format = pcm
+            override val isClockSource = false
+            override fun setClockListener(listener: FrameClockListener?) {}
+            override fun readFrame(): ShortArray {
+                if (connected && !ended.get() && greeted.compareAndSet(false, true)) {
+                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to "Si: Hei! Du snakker med KØL Grill og Pizza sin KI-assistent i en test. Hvordan kan jeg hjelpe deg?"))))
+                        timer.execute { hangup(HangupCause.UNAVAILABLE) }
+                }
+                val samples = ShortArray(480)
+                synchronized(lock) {
+                    for (i in samples.indices) {
+                        if (playback.isEmpty()) break
+                        samples[i] = playback.removeFirst()
+                    }
+                    if (finishAfterAudio && responseDone && playback.isEmpty()) {
+                        drainedFrames++
+                        if (drainedFrames == 25) timer.execute { hangup(HangupCause.NORMAL) }
+                    } else drainedFrames = 0
+                }
+                return resample(samples, pcm.frameSamples)
+            }
+            override fun writeFrame(frame: ShortArray) {
+                if (!connected || ended.get()) return
+                val samples = resample(frame, 480)
+                val buf = ByteBuffer.allocate(960).order(ByteOrder.LITTLE_ENDIAN)
+                samples.forEach { buf.putShort(it) }
+                if (!send(obj("type" to "input_audio_buffer.append",
+                        "audio" to Base64.encodeToString(buf.array(), Base64.NO_WRAP))))
+                    timer.execute { hangup(HangupCause.UNAVAILABLE) }
+            }
+        }
+        override fun ring() {}
+        override fun answer() {}
+        override fun sendDtmf(digit: Char, durationMs: Int) {}
+        override fun hangup(cause: HangupCause) {
+            if (!ended.compareAndSet(false, true)) return
+            connected = false
+            timeout?.cancel(false); maxCall?.cancel(false)
+            ws?.cancel(); ws = null
+            synchronized(lock) { playback.clear(); oddByte = null }
+            transition(LegState.ENDED, cause)
+            AppLog.i("KOL AI: test call ended")
+        }
+    }
+}
+internal fun resample(input: ShortArray, count: Int): ShortArray {
+    if (input.isEmpty()) return ShortArray(count)
+    return ShortArray(count) { i ->
+        val pos = i.toDouble() * input.size / count
+        val a = pos.toInt().coerceAtMost(input.lastIndex)
+        val b = (a + 1).coerceAtMost(input.lastIndex)
+        (input[a] + (input[b] - input[a]) * (pos - a)).toInt().toShort()
+    }
+}
