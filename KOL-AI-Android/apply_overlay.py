@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Apply the KØL AI test overlay to the pinned GPL Voice SIP Agent source."""
+from pathlib import Path
+import sys
+root = Path(sys.argv[1]).resolve()
+here = Path(__file__).resolve().parent
+app = root / "app/src/main/kotlin/io/github/sparkcyf/voicesipagent/app"
+def edit(path, changes):
+    data = path.read_text()
+    for old, new in changes:
+        if data.count(old) != 1:
+            raise SystemExit(f"Unexpected source in {path}: {old[:100]!r} ({data.count(old)})")
+        data = data.replace(old, new, 1)
+    path.write_text(data)
+edit(root / "app/build.gradle.kts", [
+    ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.test"'),
+    ('versionName = "0.4.3"', 'versionName = "0.1.0-test"'),
+    ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
+])
+edit(root / "app/src/main/res/values/strings.xml", [
+    ('>Voice SIP Agent<', '>KØL AI Test<'),
+])
+edit(app / "GatewayRuntime.kt", [
+    ('MutableStateFlow(settingsStore.load())', 'MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER, inboundExcludedSlots = setOf(0, 1)))'),
+    ('private var echo: EchoEndpoint? = null', 'private var echo: AutoCloseable? = null'),
+    ('val sideB: CallEndpoint? = if (loopback) EchoEndpoint(format = audioFormat()).also { echo = it } else sip',
+     'val sideB: CallEndpoint? = if (loopback && KolAiConfig.key.isNotBlank()) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
+    ('val inboundTarget = s.inboundTarget.ifBlank { s.username }', 'val inboundTarget = "kol-ai"'),
+    ('fun setTakeover(on: Boolean) = worker.execute {\n        refreshRoleState()',
+     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && KolAiConfig.key.isBlank()) { AppLog.i("KOL AI: enter API key first"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
+    ('AppLog.i("bridge idle: SIP not configured")', 'AppLog.i("KOL AI: test disabled or API key missing")'),
+    ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', 'KolAiConfig.key.isBlank() -> "KOL AI: API key missing"'),
+    ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
+])
+edit(app / "MainActivity.kt", [
+    ('Text("Voice SIP Agent", style = MaterialTheme.typography.headlineSmall)', 'Text("KØL AI – Telefonassistent (test)", style = MaterialTheme.typography.headlineSmall)'),
+    ('val cur by rt.settingsFlow.collectAsState()\n        Section("Takeover") {', '''val cur by rt.settingsFlow.collectAsState()
+        var keyDraft by remember { mutableStateOf("") }
+        var keyReady by remember { mutableStateOf(KolAiConfig.key.isNotBlank()) }
+        Section("OpenAI Realtime – test") {
+            Text("Kun egne testanrop. Ingen ekte bestilling, utskrift eller SMS. Samtalelyd sendes til OpenAI.")
+            Text("Modell: " + KolAiConfig.model)
+            Text(if (keyReady) "API-nøkkel er lagt inn (kun i minnet)." else "Legg inn API-nøkkelen.")
+            OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it },
+                label = { Text("API-nøkkel") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), enabled = !cur.takeover,
+                modifier = Modifier.fillMaxWidth())
+            Button(onClick = { KolAiConfig.key = keyDraft.trim(); keyDraft = ""; keyReady = KolAiConfig.key.isNotBlank() },
+                enabled = !cur.takeover && keyDraft.trim().startsWith("sk-")) { Text("Bruk nøkkel") }
+            if (keyReady) OutlinedButton(onClick = { KolAiConfig.key = ""; keyReady = false }, enabled = !cur.takeover) { Text("Fjern nøkkel") }
+            Text("Velg bare test-SIM. Slå av automatisk svar etter testen. Maks 3 minutter per samtale.")
+        }
+        Section("Takeover") {'''),
+    ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || keyReady) {'),
+    ('cur.takeover -> if (h.cellularReady && !h.loopbackTest) "Ready to bridge calls to the PBX" else h.readinessDetail', 'cur.takeover -> if (h.cellularReady) "KØL AI ready for test calls" else h.readinessDetail'),
+    ('''            Check("SIP registration", h.sip.ready,
+                if (h.takeover) h.sip.detail else "Stopped while takeover is off")''', '''            Text("Realtime connects only when a test call arrives.")'''),
+    ('''                OutlinedButton(onClick = { rt.restartSip() },
+                    enabled = actionsEnabled && cur.sipConfigured) { Text("Reconnect SIP") }''', ''),
+    ('''            Toggle("Echo incoming calls (test)", h.loopbackTest, { rt.setLoopbackTest(it) }) {
+                "While the gateway is on, answers incoming cellular calls and echoes the caller's audio instead of connecting the PBX. Changes apply after the current call ends."
+            }
+            if (h.loopbackTest) {
+                Text("Echo test enabled", style = MaterialTheme.typography.titleSmall)
+                Button(onClick = { rt.setLoopbackTest(false) }) { Text("Disable echo test") }
+            }''', '            Text("KI-test: aktiv samtale vises her.")'),
+    ('        SettingsSection(rt, editor)\n        ConfigFileSection(rt)\n', ''),
+    ('            DefaultSimChoice(cur.defaultSimSlot, h) { rt.setDefaultSimSlot(it) }\n', ''),
+])
+(app / "KolAiEndpoint.kt").write_text((here / "KolAiEndpoint.kt").read_text())
+print("KØL AI overlay applied; original project is retained under GPL.")
