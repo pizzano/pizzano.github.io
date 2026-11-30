@@ -12,6 +12,8 @@ def edit(path, changes):
             raise SystemExit(f"Unexpected source in {path}: {old[:100]!r} ({data.count(old)})")
         data = data.replace(old, new, 1)
     path.write_text(data)
+for module in ("app", "telephony", "privileged", "sip-pjsua2"):
+    edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.test"'),
     ('versionName = "0.4.3"', 'versionName = "0.1.0-test"'),
