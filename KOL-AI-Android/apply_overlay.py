@@ -12,6 +12,12 @@ def edit(path, changes):
             raise SystemExit(f"Unexpected source in {path}: {old[:100]!r} ({data.count(old)})")
         data = data.replace(old, new, 1)
     path.write_text(data)
+# Match stable AndroidX releases that predate the API 37 compile requirement.
+edit(root / "gradle/libs.versions.toml", [
+    ('coreKtx = "1.19.1"', 'coreKtx = "1.17.0"'),
+    ('activityCompose = "1.13.0"', 'activityCompose = "1.11.0"'),
+    ('composeBom = "2026.09.00"', 'composeBom = "2025.10.01"'),
+])
 for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
