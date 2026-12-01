@@ -205,8 +205,9 @@ internal fun KolHybridPanel(takeover: Boolean) {
         .put("model",settings.model).put("voice",settings.voice).put("pickupMinutes",settings.pickupMinutes)
         .put("greeting",settings.greeting).put("orders",JSONArray(history)).toString()
     val latestPayload = rememberUpdatedState(payload)
-    if (settings.html.isNotBlank()) {
-        key(settings.html) {
+    val dashboardHtml = settings.html
+    if (dashboardHtml.isNotBlank()) {
+        key(dashboardHtml) {
             AndroidView(modifier = Modifier.fillMaxWidth().height(440.dp), factory = {
                 WebView(context).apply {
                     this.settings.javaScriptEnabled = true
@@ -223,11 +224,11 @@ internal fun KolHybridPanel(takeover: Boolean) {
                             view.evaluateJavascript("window.renderKol && window.renderKol(" + latestPayload.value + ")", null)
                         }
                     }
-                    loadDataWithBaseURL("https://kol-ai.invalid/", settings.html, "text/html", "UTF-8", null)
+                    loadDataWithBaseURL("https://kol-ai.invalid/", dashboardHtml, "text/html", "UTF-8", null)
                 }
             }, update = { w ->
                 w.evaluateJavascript("window.renderKol && window.renderKol(" + payload + ")", null)
-            }, onRelease = { w -> w.destroy() })
+            }, onReset = null, onRelease = { w -> w.destroy() })
         }
     } else Text("Webvisning ikke tilgjengelig. Android-kontrollene fungerer fortsatt.")
     if (settings.menu.isBlank()) Text("Meny mangler. Oppdater før en test.")
