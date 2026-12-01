@@ -62,6 +62,7 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
 ''' + '\n' + data[end:]
 p.write_text(data)
 (app / "KolAiEndpoint.kt").write_text((here / "KolAiEndpoint.kt").read_text())
+(app / "KolAiConfig.kt").write_text((here / "KolAiConfig.kt").read_text())
 (app / "KolHybrid.kt").write_text((here / "KolHybrid.kt").read_text())
 (app / "KolArchive.kt").write_text((here / "KolArchive.kt").read_text())
 (app / "KolRemote.kt").write_text((here / "KolRemote.kt").read_text())
@@ -71,7 +72,7 @@ p.write_text(data)
 (app / "KolDispatch.kt").write_text((here / "KolDispatch.kt").read_text())
 (app / "KolOrderAlarm.kt").write_text((here / "KolOrderAlarm.kt").read_text())
 edit(app / "GatewayApp.kt", [
-    ("        GatewayRuntime.get(this).start()", "        KolHybrid.init(this)\n        KolArchive.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
+    ("        GatewayRuntime.get(this).start()", "        KolAiConfig.init(this)\n        KolHybrid.init(this)\n        KolArchive.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
 ])
 v1_assets = root / "app/src/main/assets/kol-v1"
 v1_assets.mkdir(parents=True, exist_ok=True)
