@@ -31,3 +31,11 @@ Bu dal kararlı hibrit APK'yı ve main'deki çalışan yönetim panelini değiş
 10. Birleştirme ve sürüm kapısı: Kotlin/Gradle build, gateway testleri, web testleri, gerçek Samsung telefon + Shizuku iki yönlü ses, 5 saniye silence, çalışma saatleri, ekran kapalı, internet kesintisi, çifte onay/print/SMS, Epson fiziksel fiş, kontrollü SMS teslim testi, veri güvenliği. Başarısız veya ölçülmemiş özellikler etkin gösterilmez.
 
 Kararlı sürümün yerine yeni APK önerilmeden önce yukarıdaki test sonuçları açıkça raporlanır. APK'ya yeni native yetenek veya izin eklenmesi gerektiğinde yeniden derleme kaçınılmaz olabilir; sıradan arayüz ve ayar değişiklikleri web/Firebase'de kalır.
+
+## Aşama 2 — kaynak kodu eklendi (01.12.2026)
+
+- settings.advanced: noise reduction, reasoning, cevap token limiti, transkripsiyon, sessizlik (5 sn), azami görüşme (180 sn), veda mesajları, haftalık saatler ve manuel duraklatma. Oslo saatiyle kapalı aramada sipariş aracı kaldırılır; kayıt anında güncel saat tekrar kontrol edilir.
+- Sessizlik ölçümü yerel ses kuyruğu boşaldıktan sonra başlar (500 ms tampon payı); veda için 12 sn üst sınır. Gerçek cihaz testi gerekli.
+- Realtime token ayrıntıları ayrı ölçülür. V1 panelinde eksiksiz ayrıntılarla tarife hesabı, diğer kayıtlarda maliyet senaryosu. Transkripsiyon hariç.
+- JavaScript sözdizimi, HTML kimlikleri, salı, açılış/kapanış sınırı, duraklatma, yaz saati ve örnek maliyet hesaplaması geçti. Kotlin/Gradle, canlı Realtime ve telefon testleri yapılmadı. Özel günler ve kapalıyken normal aramaya bırakma henüz yok.
+- Canlı Firebase, main ve kararlı APK değiştirilmedi. Sonraki aşama: ayrı şifreli canlı sipariş yaşam döngüsü ve personel onayı.
