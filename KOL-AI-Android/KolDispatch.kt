@@ -75,7 +75,7 @@ internal object KolDispatch {
         cfg=c;true
     }.getOrDefault(false)
     fun current()=cfg
-    fun ready()=cfg.armed&&cfg.printVerified&&cfg.smsTestVerified&&cfg.liveVerified
+    fun ready()=cfg.armed&&cfg.printVerified&&cfg.smsTestVerified&&cfg.liveVerified&&KolHybrid.usable()
     fun smsNumber(raw:String):String? {
         val s=raw.replace(Regex("[\\s().-]"),"")
         val n=when{ s.startsWith("+47")->s.drop(3);s.startsWith("0047")->s.drop(4);s.length==10&&s.startsWith("47")->s.drop(2);else->s }
@@ -97,7 +97,7 @@ internal object KolDispatch {
     @Synchronized fun disarm(){cfg=cfg.copy(armed=false)}
     @Synchronized fun arm():Boolean {
         val c=cfg
-        if(!c.printVerified||!c.smsTestVerified||!c.liveVerified)return false
+        if(!c.printVerified||!c.smsTestVerified||!c.liveVerified||!KolHybrid.usable())return false
         cfg=c.copy(armed=true);return true
     }
     private fun xml(s:String)=s.filter{it=='\n'||it=='\t'||it.code>=32}.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
