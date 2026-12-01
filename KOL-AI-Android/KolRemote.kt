@@ -25,6 +25,8 @@ internal object KolRemote {
         val start=System.currentTimeMillis()
         val expires=SystemClock.elapsedRealtime()+8*60*60*1000L
         val seen=LinkedHashMap<String,Long>()
+        var printTest=false
+        var smsTest=false
         @Volatile var call:Call?=null
         @Volatile var job:Job?=null
     }
@@ -61,24 +63,45 @@ internal object KolRemote {
         s.seen.entries.removeAll{now-it.value>120000}
         if(!id.matches(Regex("[a-f0-9]{32}"))||at<s.start||at<now-45000||at>now+10000||
             id in s.seen||!sig.matches(Regex("[a-f0-9]{64}")))return false
-        val body=if(action=="approve_order"){
+        val body=if(action in setOf("approve_order","dismiss_order")){
             val orderId=j.optString("orderId")
             val minutes=j.optInt("minutes",-1)
-            if(j.optInt("v")!=2||!orderId.matches(Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"))||minutes !in 1..99)return false
+            if(j.optInt("v")!=2||!orderId.matches(Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"))||(if(action=="approve_order")minutes !in 1..99 else minutes!=0))return false
             listOf("command-v2",s.device,id,at,action,orderId,minutes).joinToString("|")
+        }else if(action=="dispatch_configure"){
+            val iv=j.optString("iv");val data=j.optString("data")
+            if(j.optInt("v")!=3||!iv.matches(Regex("[A-Za-z0-9+/]{16}"))||!data.matches(Regex("[A-Za-z0-9+/=]{24,3000}")))return false
+            listOf("command-v3",s.device,id,at,action,iv,data).joinToString("|")
         }else{
-            if(action !in setOf("mute_on","mute_off","takeover_on","takeover_off","sync","reconnect","status"))return false
+            if(action !in setOf("mute_on","mute_off","takeover_on","takeover_off","sync","reconnect","status","silence_alarm","print_test","sms_test","confirm_tests","verify_gateway","dispatch_disarm"))return false
             listOf("command-v1",s.device,id,at,action).joinToString("|")
         }
         if(!MessageDigest.isEqual(sign(s,body).toByteArray(),sig.toByteArray()))return false
         s.seen[id]=now
         return true
     }
+    private fun configure(s:Session,j:JSONObject):Boolean=runCatching{
+        val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        val k=s.secret.chunked(2).map{it.toInt(16).toByte()}.toByteArray()
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE,SecretKeySpec(k,"AES"),javax.crypto.spec.GCMParameterSpec(128,android.util.Base64.decode(j.getString("iv"),android.util.Base64.NO_WRAP)))
+        cipher.updateAAD(listOf("kol-dispatch-config-v1",s.device,j.getString("id"),j.getLong("issued")).joinToString("|").toByteArray(Charsets.UTF_8))
+        val cfg=JSONObject(String(cipher.doFinal(android.util.Base64.decode(j.getString("data"),android.util.Base64.NO_WRAP)),Charsets.UTF_8))
+        KolDispatch.configure(cfg.getString("host"),cfg.getString("device"),cfg.getString("url"),cfg.getString("secret"))
+    }.getOrDefault(false)
     private suspend fun handle(s:Session,j:JSONObject,rt:GatewayRuntime){
         if(!valid(s,j))return
         val action=j.optString("action")
         val outcome=if(action=="sync"){
             if(!active(s))"blocked" else {KolHybrid.refresh();if(KolHybrid.usable())"synced" else "failed"}
+        }else if(action in setOf("print_test","sms_test","verify_gateway")){
+            if(!active(s))"blocked" else {
+                KolDispatch.disarm()
+                when(action){
+                    "print_test"->{s.printTest=KolDispatch.testPrinter()=="accepted";if(s.printTest)"test_accepted" else "uncertain"}
+                    "sms_test"->{s.smsTest=KolDispatch.testSms()=="accepted";if(s.smsTest)"test_accepted" else "uncertain"}
+                    else->{val c=KolDispatch.current();if(KolDispatch.verifyLive(c,KolDispatch.health()))"live_verified" else "failed"}
+                }
+            }
         }else synchronized(lock){
             if(!active(s))"blocked" else when(action){
                 "mute_on"->{rt.setMuteEarpiece(true);"queued"}
@@ -90,6 +113,11 @@ internal object KolRemote {
                     else {rt.setTakeover(true);"queued"}
                 }
                 "reconnect"->if(rt.settingsFlow.value.takeover){rt.runSetup();"queued"}else "blocked"
+                "silence_alarm"->{KolOrderAlarm.silence();"queued"}
+                "dismiss_order"->if(KolOrders.dismiss(j.getString("orderId")))"queued" else "blocked"
+                "dispatch_configure"->{if(configure(s,j)){s.printTest=false;s.smsTest=false;"configured"}else "blocked"}
+                "confirm_tests"->if(s.printTest&&s.smsTest&&KolDispatch.confirmTests(true,true))"confirmed" else "blocked"
+                "dispatch_disarm"->{KolDispatch.disarm();"queued"}
                 "approve_order"->if(KolDispatch.ready()&&KolArchive.enabled.value&&KolOrders.approve(j.getString("orderId"),j.getInt("minutes")))"queued" else "blocked"
                 else->"status"
             }
@@ -97,9 +125,12 @@ internal object KolRemote {
         if(!active(s))return
         val id=j.getString("id");val at=System.currentTimeMillis()
         val take=rt.settingsFlow.value.takeover;val mute=rt.settingsFlow.value.muteEarpiece;val ready=KolHybrid.usable()
-        val sig=sign(s,listOf("ack-v1",s.device,id,at,outcome,take,mute,ready).joinToString("|"))
-        val body=JSONObject().put("id",id).put("at",at).put("outcome",outcome).put("takeover",take)
-            .put("muted",mute).put("ready",ready).put("signature",sig)
+        val detail=JSONObject().put("dispatch",KolDispatch.publicStatus()).put("shizuku",rt.health.value.shizuku.name)
+            .put("cellularReady",rt.health.value.cellularReady).put("keyReady",KolAiConfig.key.isNotBlank())
+            .put("calls",rt.health.value.calls.owned).put("archive",KolArchive.enabled.value).toString()
+        val sig=sign(s,listOf("ack-v2",s.device,id,at,outcome,take,mute,ready,detail).joinToString("|"))
+        val body=JSONObject().put("v",2).put("id",id).put("at",at).put("outcome",outcome).put("takeover",take)
+            .put("muted",mute).put("ready",ready).put("detail",detail).put("signature",sig)
         runCatching {
             http.newCall(Request.Builder().url(db+"/remote/"+s.device+"/ack.json")
                 .put(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use{require(it.isSuccessful)}
