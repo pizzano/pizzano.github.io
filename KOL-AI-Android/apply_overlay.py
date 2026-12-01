@@ -74,8 +74,4 @@ p.write_text(data)
 edit(app / "GatewayApp.kt", [
     ("        GatewayRuntime.get(this).start()", "        KolAiConfig.init(this)\n        KolArchive.init(this)\n        KolHybrid.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
 ])
-assets = root / "app/src/main/assets/kol"
-assets.mkdir(parents=True, exist_ok=True)
-for name in ("index.html", "style.css", "app.js"):
-    shutil.copyfile(here.parent / "KOL-AI" / name, assets / name)
 print("KØL AI overlay applied; original project is retained under GPL.")
