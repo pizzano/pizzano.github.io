@@ -213,7 +213,7 @@ async function sendCommand(action,params={}){
         status('remoteStatus','İmzalı komut gönderildi; telefon yanıtı bekleniyor…');
         const a=await wait;if(paired!==p)return;
         if(!a){$('deviceMetric').textContent='Yanıt yok';status('remoteStatus','Yanıt doğrulanamadı. Aynı işlemi otomatik tekrarlama; telefondaki kayıt durumunu kontrol et.','error');if(action==='approve_order')alert('Onay sonucu belirsiz. Yenile ve telefon kayıtlarını kontrol et.');return;}
-        $('deviceMetric').textContent='Yanıt verdi';
+        $('deviceMetric').textContent=a.webEngine===true?'Web motoru · P'+(a.engineProtocol||1):'Doğrudan motor';
         const outcomes={queued:'Komut telefon tarafından alındı.',blocked:'Komut telefon tarafından engellendi.',synced:'Firebase senkronize edildi.',failed:'Doğrulanamadı.',status:'Cihaz durumu alındı.',test_accepted:'Cihaz/servis testi kabul etti. Fiziksel sonucu kontrol et.',uncertain:'Sonuç belirsiz. Otomatik tekrar yok.',configured:'Şifreli bağlantı ayarları telefona kaydedildi.',confirmed:'Fiziksel test onayı kaydedildi.',live_verified:'Gateway LIVE modu doğrulandı.'};
         status('remoteStatus',outcomes[a.outcome]+' · Otomatik cevap: '+(a.takeover?'açık':'kapalı')+' · AI ayarları: '+(a.ready?'hazır':'hazır değil'),a.outcome==='blocked'||a.outcome==='failed'?'error':'success');
         const details=JSON.parse(a.detail);updateLiveStatus(details);if(action.includes('test')||action.startsWith('dispatch_')||action==='verify_gateway')status('dispatchResult',outcomes[a.outcome],['blocked','failed','uncertain'].includes(a.outcome)?'error':'success');
