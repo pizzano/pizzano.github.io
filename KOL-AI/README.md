@@ -1,8 +1,14 @@
-# KØL AI v0.2 Hybrid (experimental)
-Separate package no.kolgrill.ai.hybrid. Keep the v0.1 APK and disable its takeover before testing. No external SIP/PBX or PC needed for calls. Use your own test SIM only. API key is entered in the native UI and stays in process memory. New APK has a distinct package and needs its own Shizuku and default dialer permissions.
- 
-The native code downloads config.json, index.html, style.css and app.js from the kol-ai-hybrid branch, and ONLY the public /menu.json endpoint on the BETA Firebase database. Bundled web files and last successfully validated snapshot act as fallback. All files are downloaded on first open or via Oppdater while takeover is off; each call takes an immutable settings snapshot. Web files alone do not trigger APK builds. Dashboard HTML/CSS/JS are composed into a WebView with no native JS bridge, external navigation or network access, and no key access. Only local test summary data is rendered. Native controls remain outside the WebView. No production customer calls should be intercepted.
- 
-Test summary function stores one unverified AI summary per call locally after model-reported confirmation, up to 50 summaries; the native clear-history button deletes them. No actual order is created, no validated totals, no transcripts, no print, no SMS. Real orders require separately validated cart/confirmation and production privacy/security safeguards. Prompt/config editing via GitHub, not OpenAI prompt IDs. Future native privileges or functions require new APK builds.
- 
-Build: workflow KOL AI v0.2 Hybrid APK. Download artifact KOL-AI-Hybrid-v0.2 after successful build. Debug APK uses a separate package; future CI debug builds may require reinstall unless consistently signed. Existing BETA/DEMO and v0.1 branch are unchanged. Source and GPL license are included in the artifact.
+# KØL AI v0.2.4 Hybrid (test)
+Package: no.kolgrill.ai.hybrid. Use only your own test SIM; disable takeover in older APKs first.
+
+## Single source of truth
+- Firebase https://kol-grill-pizza-default-rtdb.firebaseio.com/settings.json owns mutable AI configuration. The web panel edits it. The APK reads it, validates schema 1, and snapshots it per call. The legacy GitHub config.json is only a one-time seed for an empty database, never a runtime fallback.
+- The existing BETA public menu is read only from https://kol-grill-pizza-1-default-rtdb.firebaseio.com/menu.json. No writes to BETA/DEMO.
+- GitHub holds code and optional WebView presentation. GitHub view updates are independent of Firebase settings and do not grant native privileges. Bundled presentation remains usable on download failure.
+- Android owns SIM selection, default dialer, Shizuku, takeover, local audio mute, and the API key in process memory. These must remain local on an open test database. Synchronize Firebase successfully before enabling new test calls. Active calls retain their settings snapshot.
+- Web panel: https://pizzano.github.io/KOL-AI/index.html. Its published settings do not prove device sync; use the native status to confirm. Sync is explicit/on screen open, not a live command channel.
+- Local test history contains up to 50 unverified model-generated summaries. Explicitly reviewed synthetic test summaries can be exported to Firebase /testOrders; retry uses the same key. Clearing local history does not delete Firebase records. No real customer data, transcripts, audio, credentials, SMS, or production orders in the open database.
+- Remote commands (mute, takeover, SIM, reconnect) require authenticated device/control channel, allowlisted commands, local opt-in, expiry, acknowledgment, and native permission checks. Not implemented. Never accept executable code or arbitrary native commands from Firebase.
+
+## Build and test
+Workflow: KOL AI v0.2 Hybrid APK. Artifact: KOL-AI-Hybrid-v0.2. Debug signing may require reinstall on a different CI signing key. Native changes require APK rebuild; Firebase settings and compatible GitHub view changes do not. Check model, version, menu and successful Firebase sync before a supervised call. Validate real device audio separately. Source and GPL license included.
