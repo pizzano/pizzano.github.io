@@ -23,8 +23,8 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.hybrid"'),
-    ('versionCode = 8', 'versionCode = 12'),
-    ('versionName = "0.4.3"', 'versionName = "0.3.0-review"'),
+    ('versionCode = 8', 'versionCode = 13'),
+    ('versionName = "0.4.3"', 'versionName = "0.3.1-review"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/res/values/strings.xml", [
