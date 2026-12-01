@@ -115,7 +115,7 @@ internal object KolOrders {
         }.getOrDefault(false)
     }
     @Synchronized fun approvalPreview(id:String,minutes:Int):String? {
-        if(!initialized||!uuid.matches(id)||minutes !in 1..99||!KolDispatch.ready())return null
+        if(!initialized||!uuid.matches(id)||minutes !in 1..99||!KolDispatch.ready()||!KolHybrid.usable())return null
         return runCatching {
             val r=open(id,ledger().getJSONObject("rows").getJSONObject(id))
             require(r.optString("state")=="pending"&&KolDispatch.smsNumber(r.optString("caller"))!=null)
@@ -123,7 +123,7 @@ internal object KolOrders {
         }.getOrNull()
     }
     @Synchronized fun approve(id: String, minutes: Int): Boolean {
-        if(!initialized || !uuid.matches(id) || minutes !in 1..99 || !KolDispatch.ready() || !KolArchive.enabled.value) return false
+        if(!initialized || !uuid.matches(id) || minutes !in 1..99 || !KolDispatch.ready() || !KolArchive.enabled.value || !KolHybrid.usable()) return false
         return runCatching {
             val c=KolDispatch.current()
             if(!c.armed)return@runCatching false
