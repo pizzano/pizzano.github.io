@@ -1,30 +1,13 @@
 package io.github.sparkcyf.voicesipagent.app
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
-import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 internal data class HybridSettings(
@@ -36,7 +19,6 @@ internal data class HybridSettings(
     val pickupMinutes: Int = 15,
     val silenceMs: Int = 700,
     val menu: String = "",
-    val html: String = "",
     val advanced: KolAdvanced = KolAdvanced()
 )
 
@@ -117,7 +99,6 @@ internal data class KolAdvanced(
 }
 
 internal object KolHybrid {
-    private const val base = "https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/"
     private const val testDb = "https://kol-grill-pizza-default-rtdb.firebaseio.com"
     fun configUrl(kind:String):String {
         require(kind in setOf("settings","catalog"))
@@ -160,7 +141,7 @@ internal object KolHybrid {
         return menuCacheText
     }
     private fun candidate(settings:SignedConfig,catalog:SignedConfig)=
-        parse(JSONObject(settings.payload),validatedMenu(catalog),state.value.html)
+        parse(JSONObject(settings.payload),validatedMenu(catalog))
     @Synchronized fun touch(kind:String) {
         if(kind in liveKinds)lastSeen[kind]=android.os.SystemClock.elapsedRealtime()
     }
@@ -181,7 +162,7 @@ internal object KolHybrid {
             require(old==null||next.revision!=old.revision||next.signature==old.signature)
             if(old?.signature==next.signature&&kind in liveKinds){touch(kind);return true}
             // Validate each component before it can advance the persisted revision.
-            if(kind=="settings")parse(JSONObject(next.payload),"",state.value.html)
+            if(kind=="settings")parse(JSONObject(next.payload),"")
             else validatedMenu(next)
             val staged=verified.toMutableMap().apply{put(kind,next)}
             val merged=if(staged.keys.containsAll(listOf("settings","catalog")))candidate(staged.getValue("settings"),staged.getValue("catalog"))else null
@@ -200,7 +181,6 @@ internal object KolHybrid {
         .readTimeout(12, TimeUnit.SECONDS).callTimeout(18, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     val state = MutableStateFlow(HybridSettings())
-    val history = MutableStateFlow("[]")
     val ready = MutableStateFlow(false)
     val syncing = MutableStateFlow(false)
     val syncMessage = MutableStateFlow("Firebase senkronizasyonu gerekli")
@@ -209,19 +189,12 @@ internal object KolHybrid {
     @Synchronized fun init(context: Context) {
         if (initialized) return
         app = context.applicationContext
-        val prefs = app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE)
-        val bundled = runCatching {
-            val a = app.assets
-            HybridSettings(html = assemble(a.open("kol/index.html").bufferedReader().use { it.readText() },
-                a.open("kol/style.css").bufferedReader().use { it.readText() },
-                a.open("kol/app.js").bufferedReader().use { it.readText() }))
-        }.getOrDefault(HybridSettings())
-        state.value=bundled
+        state.value=HybridSettings()
         for(kind in listOf("settings","catalog")){
             runCatching {
                 val raw=signedPrefs().getString(kind,null)?:return@runCatching
                 val v=readEnvelope(kind,raw)
-                if(kind=="settings")parse(JSONObject(v.payload),"",state.value.html)else validatedMenu(v)
+                if(kind=="settings")parse(JSONObject(v.payload),"")else validatedMenu(v)
                 verified[kind]=v
             }
         }
@@ -229,7 +202,6 @@ internal object KolHybrid {
             state.value=candidate(verified.getValue("settings"),verified.getValue("catalog"))
         }
         // Cached settings are displayed, but a fresh signed server snapshot is required after restart.
-        history.value = runCatching { JSONArray(prefs.getString("test_history", "[]")).toString() }.getOrDefault("[]")
         initialized = true
     }
     private fun get(url: String, max: Int): String {
@@ -244,13 +216,7 @@ internal object KolHybrid {
             source.readUtf8()
         }
     }
-    private fun assemble(html: String, css: String, js: String): String {
-        require(html.contains("/*__KOL_CSS__*/") && html.contains("/*__KOL_JS__*/"))
-        require(css.length < 100000 && js.length < 150000 && html.length < 100000)
-        require(!css.contains("</style", true) && !js.contains("</script", true))
-        return html.replace("/*__KOL_CSS__*/", css).replace("/*__KOL_JS__*/", js)
-    }
-    private fun parse(j: JSONObject, menu: String, html: String): HybridSettings {
+    private fun parse(j: JSONObject, menu: String): HybridSettings {
         require(j.getInt("schema") == 1)
         val model = j.getString("model")
         val voice = j.getString("voice")
@@ -263,8 +229,8 @@ internal object KolHybrid {
         require(voice in setOf("marin", "cedar", "alloy", "coral", "ash", "ballad", "echo", "sage", "shimmer", "verse"))
         require(greeting.length in 1..300 && instructions.length in 1..18000)
         require(pickup in 5..120 && silence in 400..1800 && version.length in 1..50)
-        require(menu.length <= 50000 && html.length <= 350000)
-        return HybridSettings(version, model, voice, greeting, instructions, pickup, silence, menu, html, KolAdvanced.parse(j))
+        require(menu.length <= 50000)
+        return HybridSettings(version, model, voice, greeting, instructions, pickup, silence, menu, KolAdvanced.parse(j))
     }
     private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }
@@ -353,61 +319,4 @@ internal object KolHybrid {
             syncMessage.value
         } finally { syncing.value=false }
     }
-    suspend fun refreshWeb(): String = withContext(Dispatchers.IO) {
-        try {
-            val html = assemble(get(base + "index.html", 100000), get(base + "style.css", 100000), get(base + "app.js", 150000))
-            state.value = state.value.copy(html = html)
-            "GitHub-visning oppdatert"
-        } catch (_: Exception) { "Beholder lokal visning. Firebase-innstillinger er uendret." }
-    }
-    @Synchronized fun saveSummary(id: String, summary: String): Boolean {
-        if (!initialized || summary.isBlank() || summary.length > 1500) return false
-        val old = JSONArray(history.value)
-        for (i in 0 until old.length()) if (old.optJSONObject(i)?.optString("id") == id) return true
-        val next = JSONArray().put(JSONObject().put("id",id).put("at",System.currentTimeMillis()).put("summary",summary))
-        for (i in 0 until minOf(old.length(),49)) next.put(old.getJSONObject(i))
-        if (!app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("test_history",next.toString()).commit()) return false
-        history.value = next.toString()
-        return true
-    }
-    // Only a locally reviewed, explicitly approved synthetic test summary may leave the phone.
-    // No transcript, caller number, API key or actual production order is uploaded.
-    suspend fun uploadReviewedTestOrder(id: String, at: Long, summary: String): String = withContext(Dispatchers.IO) {
-        try {
-            require(id.matches(Regex("[a-fA-F0-9-]{36}")) && at > 0 && summary.length in 1..1500)
-            require(!summary.contains("@") && !Regex("(?:\\d[ .()-]*){8}").containsMatchIn(summary)) {
-                "Mulig personlig informasjon"
-            }
-            val body = JSONObject().put("at", at).put("summary", summary).put("testOnly", true)
-                .put("verified", false).toString()
-            val request = Request.Builder().url("$testDb/testOrders/$at-$id.json")
-                .put(body.toRequestBody("application/json".toMediaType())).build()
-            client.newCall(request).execute().use { response ->
-                require(response.isSuccessful) { "HTTP " + response.code }
-                val returned = JSONObject(requireNotNull(response.body).string())
-                require(returned.optBoolean("testOnly") && returned.optString("summary") == summary && returned.optLong("at") == at)
-            }
-            "Testbestilling lagret i Firebase"
-        } catch (_: Exception) {
-            "Kunne ikke bekrefte lagring. Beholder lokal testhistorikk."
-        }
-    }
-    @Synchronized fun clearHistory() {
-        if (app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().remove("test_history").commit()) history.value = "[]"
-    }
-}
-@Composable
-internal fun KolHybridPanel(takeover: Boolean) {
-    val scope = rememberCoroutineScope()
-    val settings by KolHybrid.state.collectAsState()
-    val ready by KolHybrid.ready.collectAsState()
-    val syncing by KolHybrid.syncing.collectAsState()
-    val status by KolHybrid.syncMessage.collectAsState()
-    LaunchedEffect(Unit) { if (!takeover) KolHybrid.refresh() }
-    Text(if (ready) "Firebase: " + settings.version + " · " + settings.model + " · " + settings.voice else status)
-    OutlinedButton(onClick = { scope.launch { KolHybrid.refresh() } }, enabled = !takeover && !syncing) {
-        Text(if (syncing) "Senkronize ediliyor…" else "Firebase ayarlarını yenile")
-    }
-    Text("Ayarlar, menü ve restoran bilgileri yalnızca KØL AI Firebase kataloğundan alınır. Aktif görüşmelerde değişmez.")
-    if (!ready) Text("Otomatik cevaplamadan önce Firebase ayarlarını yenile.")
 }
