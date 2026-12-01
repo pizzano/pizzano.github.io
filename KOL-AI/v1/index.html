@@ -158,7 +158,7 @@ function openPairDb(){return new Promise((resolve,reject)=>{if(!window.indexedDB
 async function pairStore(mode,value){const db=await openPairDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(PAIR_STORE,mode==='get'?'readonly':'readwrite');const store=tx.objectStore(PAIR_STORE);const req=mode==='get'?store.get(PAIR_ID):mode==='put'?store.put(value,PAIR_ID):store.delete(PAIR_ID);let result;req.onsuccess=()=>{result=req.result;};tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error||Error('Kayıt işlemi iptal edildi.'));tx.onerror=()=>reject(tx.error||Error('Kayıt işlemi başarısız.'));});}finally{db.close();}}
 function validSavedPair(p){return !!p&&p.v===1&&/^[a-f0-9]{32}$/.test(p.id)&&Number.isFinite(p.expiresAt)&&p.expiresAt>Date.now()&&p.expiresAt<=Date.now()+PAIR_TTL+60000&&p.signKey instanceof CryptoKey&&p.signKey.type==='secret'&&!p.signKey.extractable&&p.signKey.algorithm.name==='HMAC'&&p.signKey.algorithm.hash?.name==='SHA-256'&&p.signKey.usages.includes('sign')&&p.decryptKey instanceof CryptoKey&&p.decryptKey.type==='secret'&&!p.decryptKey.extractable&&p.decryptKey.algorithm.name==='AES-GCM'&&p.decryptKey.algorithm.length===256&&p.decryptKey.usages.includes('decrypt')&&p.decryptKey.usages.includes('encrypt');}
 function clearPairView(){paired=null;clearSignedEditor();resetLiveOrders();archiveCursor=null;openedCalls=[];renderRecords();$('deviceMetric').textContent='—';$('archiveNext').disabled=true;status('archiveStatus','Gerçek kayıtlar için eşleştirme gerekli. Örnek kayıtlar görünür.');status('remoteStatus','Oturum kapatıldı.');if(expiryTimer!==null){clearTimeout(expiryTimer);expiryTimer=null;}}
-function activatePair(p,remembered){paired=p;clearSignedEditor();resetLiveOrders();archiveCursor=null;openedCalls=[];renderRecords();$('deviceMetric').textContent='—';$('archiveNext').disabled=true;$('rememberDevice').checked=remembered;if(expiryTimer!==null)clearTimeout(expiryTimer);expiryTimer=null;if(remembered){const watch=()=>{if(paired!==p)return;const left=p.expiresAt-Date.now();if(left<=0){forgetPair('Hatırlama süresi doldu. Yeniden eşleştir.');}else expiryTimer=setTimeout(watch,Math.min(left,2147483647));};watch();}status('pairStatus',remembered?'Bu tarayıcıda eşleştirme hatırlandı · '+new Date(p.expiresAt).toLocaleDateString('tr-TR')+' tarihine kadar.':'Yalnızca bu oturumda eşleştirildi.','success');loadArchive(true);refreshLiveOrders();loadConfig();loadMenu();}
+function activatePair(p,remembered){paired=p;clearSignedEditor();resetLiveOrders();archiveCursor=null;openedCalls=[];renderRecords();$('deviceMetric').textContent='—';$('archiveNext').disabled=true;$('rememberDevice').checked=remembered;if(expiryTimer!==null)clearTimeout(expiryTimer);expiryTimer=null;if(remembered){const watch=()=>{if(paired!==p)return;const left=p.expiresAt-Date.now();if(left<=0){forgetPair('Hatırlama süresi doldu. Yeniden eşleştir.');}else expiryTimer=setTimeout(watch,Math.min(left,2147483647));};watch();}status('pairStatus',remembered?'Bu tarayıcıda eşleştirme hatırlandı · '+new Date(p.expiresAt).toLocaleDateString('tr-TR')+' tarihine kadar.':'Yalnızca bu oturumda eşleştirildi.','success');loadArchive(true);startOrderStream();loadConfig();loadMenu();}
 function lockPairControls(on){pairBusy=on;$('pair').disabled=on;$('unpair').disabled=on;$('rememberDevice').disabled=on;$('pairCode').disabled=on;}
 async function forgetPair(message='Oturum kapatıldı ve bu cihaz unutuldu.'){++pairGeneration;clearPairView();$('pairCode').value='';$('rememberDevice').checked=false;lockPairControls(true);try{await pairStore('delete');status('pairStatus',message,'success');}catch(e){status('pairStatus','Oturum kapatıldı ancak tarayıcıdaki kayıt silinemedi. Tarayıcı site verilerini temizle.','error');}finally{lockPairControls(false);}}
 $('pair').onclick=async()=>{if(pairBusy||archiveBusy||remoteBusy)return;const value=$('pairCode').value.trim();if(!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(value)){status('pairStatus','Geçersiz eşleştirme kodu.','error');return;}if(!window.isSecureContext||!window.crypto?.subtle){status('pairStatus','Güvenli HTTPS bağlantısı gerekli.','error');return;}const remember=$('rememberDevice').checked;const gen=++pairGeneration;lockPairControls(true);$('pairCode').value='';try{const [id,secret]=value.split(':');const [signKey,decryptKey]=await Promise.all([crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']),crypto.subtle.importKey('raw',fromHex(secret),'AES-GCM',false,['encrypt','decrypt'])]);const p={v:1,id,signKey,decryptKey,expiresAt:Date.now()+PAIR_TTL};if(gen!==pairGeneration)return;let saved=false;try{if(remember){await pairStore('put',p);saved=true;}else await pairStore('delete');}catch(e){activatePair(p,false);status('pairStatus','Oturum açıldı; kalıcı kayıt işlemi başarısız. Eski kayıt varsa site verilerini temizle.','error');return;}if(gen!==pairGeneration)return;activatePair(p,saved);}catch(e){status('pairStatus','Eşleştirme başarısız: '+e.message,'error');}finally{lockPairControls(false);}};
@@ -269,7 +269,7 @@ for(const e of [...ADV_FIELDS.map(k=>$(k)),...document.querySelectorAll('#openDa
 let liveRows=[],liveRev=null,liveRequested=null,liveGeneration=0,liveDevice=null,liveLocal=false,liveBusy=false,dispatchReady=false;
 const liveMinutes=new Map();
 const validOrderId=id=>typeof id==='string'&&/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(id);
-function resetLiveOrders(){dispatchReady=false;++liveGeneration;liveRows=[];liveRev=null;liveRequested=null;liveDevice=null;liveLocal=false;liveMinutes.clear();renderLiveOrders();}
+function resetLiveOrders(){stopOrderStream();dispatchReady=false;++liveGeneration;liveRows=[];liveRev=null;liveRequested=null;liveDevice=null;liveLocal=false;liveMinutes.clear();renderLiveOrders();}
 function renderLiveOrders(){
     const rows=liveRows.filter(r=>r.state==='pending').sort((a,b)=>b.receivedAt-a.receivedAt);
     $('orderRows').replaceChildren();$('orderMetric').textContent=String(rows.length);
@@ -319,6 +319,36 @@ async function refreshLiveOrders(){
     catch(e){if(p===paired)status('orderStatus','Siparişler okunamadı: '+e.message,'error');}
     finally{liveBusy=false;}
 }
+let orderStream=null,orderEnvelopes={};
+function stopOrderStream(){if(orderStream)orderStream.close();orderStream=null;orderEnvelopes={};}
+function startOrderStream(){
+    if(!paired||document.hidden||orderStream)return;
+    const p=paired;
+    const es=new EventSource(REMOTE_DB+'/v1orders/'+p.id+'/orders.json');
+    orderStream=es;orderEnvelopes={};
+    es.addEventListener('put',e=>{
+        if(orderStream!==es||paired!==p)return;
+        try{
+            const msg=JSON.parse(e.data);
+            if(msg.path==='/'){
+                if(msg.data!==null&&(typeof msg.data!=='object'||Array.isArray(msg.data)||Object.keys(msg.data).length>200))throw Error('invalid');
+                orderEnvelopes=Object.assign(Object.create(null),msg.data||{});
+            }else{
+                const id=msg.path?.slice(1);
+                if(!validOrderId(id)){refreshLiveOrders();return;}
+                if(msg.data===null)delete orderEnvelopes[id];else orderEnvelopes[id]=msg.data;
+                if(Object.keys(orderEnvelopes).length>200)throw Error('limit');
+            }
+            decodeLiveOrders({deviceId:p.id,rows:{...orderEnvelopes}},p,false);
+        }catch{status('orderStatus','Canlı sipariş verisi doğrulanamadı.','error');}
+    });
+    es.addEventListener('patch',()=>{if(orderStream===es&&paired===p){stopOrderStream();startOrderStream();}});
+    es.addEventListener('cancel',()=>{if(orderStream===es){stopOrderStream();status('orderStatus','Canlı sipariş erişimi reddedildi.','error');}});
+    es.addEventListener('auth_revoked',()=>{if(orderStream===es){stopOrderStream();status('orderStatus','Canlı erişim kaldırıldı.','error');}});
+    es.onerror=()=>{if(orderStream===es)status('orderStatus','Canlı bağlantı yenileniyor…','error');};
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopOrderStream();else startOrderStream();});
+
 function updateLiveStatus(t){
     const d=t.dispatch||{};dispatchReady=d.ready===true&&d.productionEnabled===true;
     $('dispatchStatus').textContent='Epson: '+(d.printerHost||'—')+' · '+(d.printVerified?'test doğrulandı':'test gerekli')+' | SMS: '+(d.smsConfigured?'bağlı':'ayarlanmadı')+' · '+(d.smsTestVerified?'test doğrulandı':'test gerekli')+' | '+(dispatchReady?'Gönderim açık':'Gerçek gönderim kapalı');
