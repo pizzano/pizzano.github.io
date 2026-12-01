@@ -64,8 +64,10 @@ p.write_text(data)
 (app / "KolRemote.kt").write_text((here / "KolRemote.kt").read_text())
 (app / "KolWebScreen.kt").write_text((here / "KolWebScreen.kt").read_text())
 (app / "KolSync.kt").write_text((here / "KolSync.kt").read_text())
+(app / "KolOrders.kt").write_text((here / "KolOrders.kt").read_text())
+(app / "KolOrderAlarm.kt").write_text((here / "KolOrderAlarm.kt").read_text())
 edit(app / "GatewayApp.kt", [
-    ("        GatewayRuntime.get(this).start()", "        KolHybrid.init(this)\n        KolArchive.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()"),
+    ("        GatewayRuntime.get(this).start()", "        KolHybrid.init(this)\n        KolArchive.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
 ])
 v1_assets = root / "app/src/main/assets/kol-v1"
 v1_assets.mkdir(parents=True, exist_ok=True)
