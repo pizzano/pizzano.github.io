@@ -30,7 +30,7 @@ internal object KolOrderAlarm {
     private var mutedUntil=0L
     private val tick=object: Runnable {
         override fun run() {
-            try { check() } finally { main.postDelayed(this,2000) }
+            try { runCatching { check() } } finally { main.postDelayed(this,2000) }
         }
     }
     @Synchronized fun init(context:Context) {
