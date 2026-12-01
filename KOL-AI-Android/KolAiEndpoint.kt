@@ -155,7 +155,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         }
         fun open() {
             transition(LegState.RINGING)
-            if (!KolHybrid.ready.value || callSettings.menu.isBlank() || !archive) { hangup(HangupCause.UNAVAILABLE); return }
+            if (!KolHybrid.usable() || callSettings.menu.isBlank() || !archive) { hangup(HangupCause.UNAVAILABLE); return }
             try {
                 timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
                 val request = Request.Builder()
@@ -261,7 +261,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 if (item.optString("type") != "function_call" || item.optString("name") != "save_test_order") continue
                 val args = runCatching { JSONObject(item.getString("arguments")) }.getOrNull()
                 val summary = args?.optString("summary", "")?.trim().orEmpty()
-                val ok = orderingOpenAtStart && KolHybrid.state.value.advanced.isOpen() && !closing &&
+                val ok = orderingOpenAtStart && KolHybrid.usable() && KolHybrid.state.value.advanced.isOpen() && !closing &&
                     args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
                     (summaryStored.get() || synchronized(transcriptLock) {
                         orderSummary = summary
