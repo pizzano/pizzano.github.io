@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeRegistry,providerUrl} from './profiles.mjs';
+import {liveAdapter} from './live-adapter.mjs';
+test('model registry is server-owned, Live defaults off',()=>{
+ const models=makeRegistry({});
+ assert.equal(models.size,4);assert(!models.has('gpt-live-1.1'));
+ assert.equal(providerUrl(models.get('gpt-realtime-2.1')),'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1');
+ assert.throws(()=>makeRegistry({KOL_REALTIME_MODELS:'https://evil.example'}));
+ assert.throws(()=>makeRegistry({KOL_REALTIME_MODELS:'gpt-live-1.1'}));
+ assert.throws(()=>makeRegistry({KOL_ENABLE_EXPERIMENTAL_LIVE:'1'}));
+ assert.equal(providerUrl(makeRegistry({KOL_ENABLE_EXPERIMENTAL_LIVE:'1',KOL_LIVE_BACKEND_MODEL:'gpt-5.6-terra'}).get('gpt-live-1.1')),'wss://api.openai.com/v1/live/sessions');
+ assert(makeRegistry({KOL_REALTIME_MODELS:'future-model-1'}).has('future-model-1'));
+});
+test('Live adapter handshake, audio and tool result conversion',()=>{
+ const phone=[],provider=[],errors=[],timers=new Map();let serial=0;
+ const clock={setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);}};
+ const a=liveAdapter({profile:{model:'gpt-live-1.1',backend:'test-model'},toPhone:e=>phone.push(e),toProvider:e=>provider.push(e),fail:e=>errors.push(e),clock});
+ a.fromPhone({type:'session.update',session:{instructions:'menu',audio:{output:{voice:'marin'}},tools:[{type:'function',name:'save_test_order',parameters:{type:'object',properties:{},additionalProperties:false}}]}});
+ assert.equal(provider[0].type,'session.start');assert.equal(provider[0].session.model,'gpt-live-1.1');
+ a.fromProvider({type:'session.started'});assert.equal(phone[0].type,'session.updated');
+ a.fromPhone({type:'response.create'});assert.equal(provider.length,1);
+ a.fromPhone({type:'input_audio_buffer.append',audio:'AAAAAA=='});assert.equal(provider.at(-1).type,'session.input_audio.append');
+ a.fromProvider({type:'session.output_audio.delta',delta:'AAAAAA=='});assert.equal(phone.at(-1).type,'response.output_audio.delta');
+ const e={type:'response.event',event:{type:'response.completed',response:{output:[{type:'function_call',name:'save_test_order',call_id:'c1',arguments:'{"confirmed":true,"summary":"pizza"}'}]}}};
+ a.fromProvider(e);a.fromProvider(e);
+ assert.equal(phone.filter(x=>x.type==='response.done'&&x.response.output.length).length,1);
+ a.fromPhone({type:'conversation.item.create',item:{type:'function_call_output',call_id:'c1',output:'{"saved":true}'}});
+ assert.equal(provider.at(-1).type,'response.item.create');
+ a.fromPhone({type:'response.create'});assert.equal(provider.at(-1).type,'response.create');
+ a.fromPhone({type:'conversation.item.create',item:{type:'function_call_output',call_id:'wrong',output:'{}'}});assert.deepEqual(errors,['unknown_tool_result']);
+ a.close();assert.equal(timers.size,0);
+});
