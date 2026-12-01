@@ -26,7 +26,7 @@ Bu dal kararlı hibrit APK'yı ve main'deki çalışan yönetim panelini değiş
 5. Yerel alarm ve TTS; yeni sipariş bildirimi, tekrar, ses seviyesi, dil, titreşim, sessize alma, arka plan/ekran kapalı testleri; aynı siparişte alarm deduplikasyonu.
 6. Epson ePOS: mevcut bestilling/ ve DEMO yazdırma mantığına uyumlu 80 mm fiş; yerel ağdan motorun yazdırması, test fişi, kesme, üst/alt boşluk, logo, kopya, durum. Güvenli IP/HTTPS yapılandırması; SSL kontrolleri gevşetilmez. İş sonucu belirsizse otomatik tekrar yok, açık manuel tekrar.
 7. SMS: DEMO Apps Script + Traccar için ayrı yetkilendirilmiş AI sipariş entegrasyonu. Yalnızca Godta sonrası tahmini hazır olma dakikasını içeren tek SMS; ayrı gönderim makbuzu ve deduplikasyon. Gateway credential telefonda/sunucuda kalır. Apps Script kaynakları GitHub commit ile kendiliğinden deploy olmaz.
-8. Geri arama: önce personel tarafından açık onay, müşterinin doğrulanmış numarası, arama nedeni, seçili SIM, aktif çağrı kontrolü, iki yönlü ses testi. Kendiliğinden tekrar arama yok.
+8. Geri arama — kapsam dışı. AI yalnızca gelen aramaları cevaplar; giden arama özelliği veya komutu eklenmez.
 9. Token maliyeti: text/audio/cache breakdown, kayıt bazında model fiyatı ve fiyat tarihi; ayrı transkripsiyon maliyeti, NOK kuru, ölçülemeyen maliyeti kesin göstermeme; bütçe uyarıları/limitleri; menü sıkıştırma ve ihtiyaç halinde ürün sorgusu.
 10. Birleştirme ve sürüm kapısı: Kotlin/Gradle build, gateway testleri, web testleri, gerçek Samsung telefon + Shizuku iki yönlü ses, 5 saniye silence, çalışma saatleri, ekran kapalı, internet kesintisi, çifte onay/print/SMS, Epson fiziksel fiş, kontrollü SMS teslim testi, veri güvenliği. Başarısız veya ölçülmemiş özellikler etkin gösterilmez.
 
@@ -64,4 +64,8 @@ Kararlı sürümün yerine yeni APK önerilmeden önce yukarıdaki test sonuçla
 - Godta: 1–99 dakika, gerçek kayıt ve geçerli Norveç mobil numarası; yerel personel onayından sonra şifreli defterde iki iş birlikte rezerve edilir. Epson ve SMS sonuçları ayrı kaydedilir. Ağ veya süreç kesintisinde gönderilmemiş/belirsiz durum işaretlenir; kör otomatik tekrar yok. Onaylanan sipariş geçmişe geçer. Şimdilik uzaktan web tarayıcısından onay yok; yalnız telefonun WebView'i.
 - AI kaydedilmiş talep, SMS hazır ve geçerli arayan numarası varsa görüşme başına bir defa SMS ile hazır olma zamanının bildirileceğini söylemek üzere kapanış yanıtı oluşturur. AI kendi dakika tahmini vermez. Gerçek konuşma testi yapılmadı.
 - Test: JavaScript ve Apps Script sözdizimi, HTML kimlikleri, kaynak bağlantıları, 13 simülasyon (geçersiz imza, TEST/LIVE, geçersiz numara/dakika, eski istek, tekrar kimliği, zaman aşımı, yarım kalmış iş dahil) geçti; yalnızca sahte sağlayıcı çağrıları kullanıldı. Android derlenmedi, Apps Script dağıtılmadı, gerçek fiş veya SMS gönderilmedi. Mevcut APK, main, canlı Firebase, DEMO/BETA/bestilling değişmedi.
-- Kalan: geri arama, Firebase yetkilendirme ve servis tabanlı güvenli uzaktan komut, güvenlik ve kaynak optimizasyonu, kapsamlı derleme/cihaz/gerçek gönderim testleri. Tek kapsamlı APK yayınından önce bu kapılar tamamlanmalıdır.
+- Kalan: Firebase yetkilendirme ve servis tabanlı güvenli uzaktan komut, güvenlik ve kaynak optimizasyonu, kapsamlı derleme/cihaz/gerçek gönderim testleri. Tek kapsamlı APK yayınından önce bu kapılar tamamlanmalıdır.
+
+## Kapsam güncellemesi
+
+Kullanıcı kararı: müşteriyi geri arama özelliği iptal edildi. Yeni giden arama işlevi geliştirilmeyecek. Sıradaki aşama güvenlik ve optimizasyon, ardından kapsamlı test ve tek APK yayını.
