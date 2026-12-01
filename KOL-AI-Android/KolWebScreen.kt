@@ -133,7 +133,7 @@ private class KolWebClient(
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
             .put("remoteEnabled",KolRemote.enabled()).put("remoteStatus",KolRemote.message)
             .put("webSource",candidate?.source?:"—").put("syncStatus",KolHybrid.syncMessage.value)
-            .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
+            .put("openAiStatus",KolAiConfig.status).put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
             .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",KolDispatch.ready()).put("dispatch",KolDispatch.publicStatus()).put("dispatchBusy",dispatchBusy)
             .put("sims",h.sims.joinToString { "SIM " + it.slot + " " + it.carrier + if(it.slot in s.inboundExcludedSlots) " (kapalı)" else " (açık)" })
     }
