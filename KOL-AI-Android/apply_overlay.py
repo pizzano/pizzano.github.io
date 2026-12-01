@@ -27,6 +27,9 @@ edit(root / "app/build.gradle.kts", [
     ('versionName = "0.4.3"', 'versionName = "1.0.0-dev1"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
+edit(root / "app/src/main/AndroidManifest.xml", [
+    ('    <application\n', '    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n    </queries>\n\n    <application\n'),
+])
 edit(root / "app/src/main/res/values/strings.xml", [
     ('>Voice SIP Agent<', '>KØL AI V1 DEV<'),
 ])
