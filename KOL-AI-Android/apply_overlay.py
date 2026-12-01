@@ -23,8 +23,8 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.hybrid"'),
-    ('versionCode = 8', 'versionCode = 9'),
-    ('versionName = "0.4.3"', 'versionName = "0.2.0-test"'),
+    ('versionCode = 8', 'versionCode = 10'),
+    ('versionName = "0.4.3"', 'versionName = "0.2.3-test"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/res/values/strings.xml", [
@@ -84,6 +84,6 @@ edit(app / "MainActivity.kt", [
 (app / "KolHybrid.kt").write_text((here / "KolHybrid.kt").read_text())
 assets = root / "app/src/main/assets/kol"
 assets.mkdir(parents=True, exist_ok=True)
-for name in ("config.json", "index.html", "style.css", "app.js"):
+for name in ("index.html", "style.css", "app.js"):
     shutil.copyfile(here.parent / "KOL-AI" / name, assets / name)
 print("KØL AI overlay applied; original project is retained under GPL.")
