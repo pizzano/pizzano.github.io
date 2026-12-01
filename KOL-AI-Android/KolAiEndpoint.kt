@@ -119,6 +119,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             turns[event.optString("item_id")]?.put("text",event.optString("transcript").take(4000))
         }
         private val summaryStored = AtomicBoolean(false)
+        private val smsAnnouncementIssued = AtomicBoolean(false)
         private val ended = AtomicBoolean(false)
         private val greeted = AtomicBoolean(false)
         @Volatile private var ws: WebSocket? = null
@@ -184,7 +185,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         if(archive) inputAudio.put("transcription",obj("model" to advanced.transcriptionModel,"language" to "no"))
                         val rules = if(orderingOpenAtStart) callSettings.instructions + "\n\n" + callSettings.menu +
                             "\n" + advanced.hoursText() +
-                            "\nVIKTIG: Kun bestillingsønske for personalkontroll. Personalet bestemmer hentetid etter samtalen. Ikke oppgi eller anslå antall minutter, selv om kunden spør. Si kort at personalet fastsetter hentetiden. Ikke lov kjøkkenbehandling, utskrift eller SMS i denne utviklingsversjonen. Gjenta ikke informasjonen uoppfordret. Opplys om KI og transkripsjon. Ikke be om navn eller nummer. save_test_order bare etter tydelig bekreftelse. Si ha det før end_call."
+                            "\nVIKTIG: Kun bestillingsønske for personalkontroll. Personalet bestemmer hentetid etter samtalen. Ikke oppgi eller anslå antall minutter, selv om kunden spør. Si kort at personalet fastsetter hentetiden. Ikke lov kjøkkenbehandling, utskrift eller SMS på eget initiativ. Etter lagring håndterer motoren eventuell SMS-beskjed én gang. Gjenta ikke informasjonen uoppfordret. Opplys om KI og transkripsjon. Ikke be om navn eller nummer. save_test_order bare etter tydelig bekreftelse. Si ha det før end_call."
                             else "Restauranten tar ikke imot bestillinger nå. " + advanced.hoursText() +
                                 " Opplys at du er KI og at samtalen skrives ned. Ikke ta imot eller bekreft en ordre. Si bare den korte avslutningsmeldingen."
                         val session = obj("type" to "realtime", "output_modalities" to JSONArray().put("audio"),
@@ -257,6 +258,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             if (response?.optString("status") != "completed") return
             val output = response.optJSONArray("output") ?: return
             var followUp = false
+            var savedNow = false
             for (i in 0 until output.length()) {
                 val item = output.optJSONObject(i) ?: continue
                 if (item.optString("type") != "function_call" || item.optString("name") != "save_test_order") continue
@@ -269,6 +271,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         val queued = KolOrders.receive(id, callerNumber, summary)
                         if (queued) {
                             summaryStored.set(true)
+                            savedNow = true
                             // Separate order ledger is authoritative; conversation archive is best-effort.
                             KolArchive.save(id, archiveRecord("order_request", false, true))
                         } else orderSummary = ""
@@ -282,8 +285,12 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         "ordering_open" to (orderingOpenAtStart && KolHybrid.state.value.advanced.isOpen())).toString()))) || followUp
             }
             if (followUp) {
-                synchronized(lock) { finishAfterAudio = false; responseDone = false; drainedFrames = 0 }
-                if (!send(obj("type" to "response.create"))) hangup(HangupCause.UNAVAILABLE)
+                if (savedNow && KolDispatch.ready() && KolDispatch.smsNumber(callerNumber) != null && smsAnnouncementIssued.compareAndSet(false, true)) {
+                    synchronized(lock) { beginFarewell("Du får en SMS fra oss med beskjed om når bestillingen er klar til henting.") }
+                } else {
+                    synchronized(lock) { finishAfterAudio = false; responseDone = false; drainedFrames = 0 }
+                    if (!send(obj("type" to "response.create"))) hangup(HangupCause.UNAVAILABLE)
+                }
             }
         }
         private fun appendAudio(bytes: ByteArray): Unit = synchronized(lock) {
