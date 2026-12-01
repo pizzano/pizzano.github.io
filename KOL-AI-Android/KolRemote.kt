@@ -1,19 +1,8 @@
 package io.github.sparkcyf.voicesipagent.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import android.os.SystemClock
 import kotlinx.coroutines.*
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -22,121 +11,133 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-private const val db = "https://kol-grill-pizza-default-rtdb.firebaseio.com"
-private const val panel = "https://pizzano.github.io/KOL-AI/index.html"
-private val remoteHttp = OkHttpClient.Builder().callTimeout(8,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
-private fun signRemote(k:String,v:String):String {
-    val m=Mac.getInstance("HmacSHA256")
-    m.init(SecretKeySpec(k.toByteArray(Charsets.UTF_8),"HmacSHA256"))
-    return m.doFinal(v.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
-}
-private class RemoteSession(code:String) {
-    val id=code.substringBefore(":")
-    val secret=code.substringAfter(":")
-    val start=System.currentTimeMillis()
-    val seen=mutableMapOf<String,Long>()
-}
-private suspend fun readRemote(s:RemoteSession):JSONObject?=withContext(Dispatchers.IO) {
-    remoteHttp.newCall(Request.Builder().url(db+"/remote/"+s.id+"/command.json").header("Cache-Control","no-cache").build()).execute().use { r ->
-        require(r.isSuccessful)
-        val source=requireNotNull(r.body).source()
-        source.request(4097)
-        require(source.buffer.size<=4096)
-        val raw=source.readUtf8()
-        if(raw=="null") return@use null
-        val j=JSONObject(raw)
+/** Explicit locally enabled remote session. No outbound cellular call commands. */
+internal object KolRemote {
+    private const val db="https://kol-grill-pizza-default-rtdb.firebaseio.com"
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private val http=OkHttpClient.Builder().callTimeout(10,TimeUnit.SECONDS).retryOnConnectionFailure(false)
+        .followRedirects(false).followSslRedirects(false).build()
+    private val streamHttp=http.newBuilder().readTimeout(90,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS).build()
+    private val lock=Any()
+    private class Session(code:String){
+        val device=code.substringBefore(":")
+        val secret=code.substringAfter(":")
+        val start=System.currentTimeMillis()
+        val expires=SystemClock.elapsedRealtime()+8*60*60*1000L
+        val seen=LinkedHashMap<String,Long>()
+        @Volatile var call:Call?=null
+        @Volatile var job:Job?=null
+    }
+    @Volatile private var session:Session?=null
+    @Volatile var message="Kapalı"
+        private set
+    fun enabled()=session?.let{SystemClock.elapsedRealtime()<it.expires}==true
+    fun stop(){synchronized(lock){
+        val old=session;session=null;message="Kapalı"
+        old?.call?.cancel();old?.job?.cancel()
+    }}
+    fun start(rt:GatewayRuntime){synchronized(lock){
+        stop()
+        val s=Session(KolArchive.pairingCode())
+        session=s;message="Bağlanıyor"
+        s.job=scope.launch {
+            val expiry=launch {delay(8*60*60*1000L);if(session===s)stop()}
+            try { listen(s,rt) } finally {expiry.cancel();s.call?.cancel();if(session===s){session=null;message="Kapalı"}}
+        }
+    }}
+    private fun active(s:Session)=session===s&&SystemClock.elapsedRealtime()<s.expires
+    private fun sign(s:Session,text:String):String {
+        val mac=Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(s.secret.toByteArray(Charsets.UTF_8),"HmacSHA256"))
+        return mac.doFinal(text.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+    }
+    private fun valid(s:Session,j:JSONObject):Boolean {
+        if(!active(s))return false
         val id=j.optString("id")
-        val issued=j.optLong("issued")
+        val at=j.optLong("issued")
         val action=j.optString("action")
         val sig=j.optString("signature")
         val now=System.currentTimeMillis()
-        s.seen.entries.removeAll { now-it.value>120000 }
-        if(!id.matches(Regex("[a-f0-9]{32}")) || issued<s.start || issued<now-45000 || issued>now+10000 || id in s.seen ||
-            action !in setOf("mute_on","mute_off","takeover_on","takeover_off","sync","reconnect","status") ||
-            !sig.matches(Regex("[a-f0-9]{64}"))) return@use null
-        val expected=signRemote(s.secret,listOf("command-v1",s.id,id,issued,action).joinToString("|"))
-        if(!MessageDigest.isEqual(expected.toByteArray(),sig.toByteArray())) return@use null
+        s.seen.entries.removeAll{now-it.value>120000}
+        if(!id.matches(Regex("[a-f0-9]{32}"))||at<s.start||at<now-45000||at>now+10000||
+            id in s.seen||!sig.matches(Regex("[a-f0-9]{64}")))return false
+        val body=if(action=="approve_order"){
+            val orderId=j.optString("orderId")
+            val minutes=j.optInt("minutes",-1)
+            if(j.optInt("v")!=2||!orderId.matches(Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"))||minutes !in 1..99)return false
+            listOf("command-v2",s.device,id,at,action,orderId,minutes).joinToString("|")
+        }else{
+            if(action !in setOf("mute_on","mute_off","takeover_on","takeover_off","sync","reconnect","status"))return false
+            listOf("command-v1",s.device,id,at,action).joinToString("|")
+        }
+        if(!MessageDigest.isEqual(sign(s,body).toByteArray(),sig.toByteArray()))return false
         s.seen[id]=now
-        j
+        return true
     }
-}
-private suspend fun ackRemote(s:RemoteSession,j:JSONObject,result:String,rt:GatewayRuntime)=withContext(Dispatchers.IO) {
-    val id=j.getString("id")
-    val at=System.currentTimeMillis()
-    val take=rt.settingsFlow.value.takeover
-    val mute=rt.settingsFlow.value.muteEarpiece
-    val ready=KolHybrid.ready.value
-    val sig=signRemote(s.secret,listOf("ack-v1",s.id,id,at,result,take,mute,ready).joinToString("|"))
-    val body=JSONObject().put("id",id).put("at",at).put("outcome",result).put("takeover",take)
-        .put("muted",mute).put("ready",ready).put("signature",sig).toString()
-    remoteHttp.newCall(Request.Builder().url(db+"/remote/"+s.id+"/ack.json")
-        .put(body.toRequestBody("application/json".toMediaType())).build()).execute().use { require(it.isSuccessful) }
-}
-@Composable
-internal fun KolRemotePanel(rt:GatewayRuntime) {
-    val context=LocalContext.current
-    val archive by KolArchive.enabled.collectAsState()
-    val pending by KolArchive.pending.collectAsState()
-    val archiveStatus by KolArchive.status.collectAsState()
-    var session by remember { mutableStateOf<RemoteSession?>(null) }
-    var message by remember { mutableStateOf("Kapalı") }
-    var confirm by remember { mutableStateOf(false) }
-    var confirmArchive by remember { mutableStateOf(false) }
-    Text(archiveStatus+" · Bekleyen kayıt: "+pending, style = MaterialTheme.typography.bodySmall)
-    val currentSettings by rt.settingsFlow.collectAsState()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text("Şifreli görüşme arşivi", Modifier.weight(1f))
-        Switch(checked = archive, onCheckedChange = { if (it) confirmArchive = true else KolArchive.setEnabled(false) }, enabled = !currentSettings.takeover)
-    }
-    if(confirmArchive) AlertDialog(onDismissRequest={confirmArchive=false},title={Text("Görüşmeleri kaydet")},
-        text={Text("Arayan numarası ve yazılı konuşma şifrelenir. Arayan bilgilendirilmelidir. Eşleştirme kodunu güvenli saklayın; kaybolursa arşiv açılamaz.")},
-        confirmButton={TextButton(onClick={KolArchive.setEnabled(true);confirmArchive=false}){Text("Etkinleştir")}},
-        dismissButton={TextButton(onClick={confirmArchive=false}){Text("Vazgeç")}})
-    OutlinedButton(onClick={
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText("KOL AI",KolArchive.pairingCode()))
-    }, modifier = Modifier.fillMaxWidth()) { Text("Eşleştirme kodunu kopyala") }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text("Uzaktan yönetim"); Text(message, style = MaterialTheme.typography.bodySmall) }
-        Switch(checked = session != null, onCheckedChange = { if(it) confirm=true else { session=null;message="Kapalı" } })
-    }
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Uzaktan yönetim açılsın mı?")},
-        text={Text("Kendi deneme SIM kartınızı seçin. Eşleştirme kodunu yalnızca kendi panelinizde kullanın. Uygulamayı açık tutun.")},
-        confirmButton={TextButton(onClick={session=RemoteSession(KolArchive.pairingCode());confirm=false;message="Aktif"}){Text("Aç")}},
-        dismissButton={TextButton(onClick={confirm=false}){Text("Vazgeç")}})
-    val current=session
-    LaunchedEffect(current) {
-        val s=current ?: return@LaunchedEffect
-        while(isActive) {
-            try {
-                val j=readRemote(s)
-                if(j!=null && session===s) {
-                    val outcome=when(j.optString("action")) {
-                        "mute_on"->{rt.setMuteEarpiece(true);"queued"}
-                        "mute_off"->{rt.setMuteEarpiece(false);"queued"}
-                        "takeover_off"->{rt.setTakeover(false);"queued"}
-                        "takeover_on"->{
-                            if(!KolHybrid.ready.value || !KolArchive.enabled.value || KolAiConfig.key.isBlank() || !rt.health.value.holdsDialer ||
-                                rt.health.value.sims.none { it.slot !in rt.settingsFlow.value.inboundExcludedSlots }) "blocked"
-                            else {rt.setTakeover(true);"queued"}
-                        }
-                        "sync"->{
-                            if(rt.settingsFlow.value.takeover || rt.health.value.calls.owned>0) "blocked"
-                            else {KolHybrid.refresh();if(KolHybrid.ready.value) "synced" else "failed"}
-                        }
-                        "reconnect"->{if(rt.settingsFlow.value.takeover){rt.runSetup();"queued"}else "blocked"}
-                        else->"status"
-                    }
-                    delay(700)
-                    if(session===s) ackRemote(s,j,outcome,rt)
-                    message="Aktif · "+when(outcome){"queued"->"Komut alındı";"blocked"->"Komut engellendi";"synced"->"Ayarlar güncellendi";"failed"->"Güncelleme başarısız";else->"Durum gönderildi"}
+    private suspend fun handle(s:Session,j:JSONObject,rt:GatewayRuntime){
+        if(!valid(s,j))return
+        val action=j.optString("action")
+        val outcome=if(action=="sync"){
+            if(!active(s))"blocked" else {KolHybrid.refresh();if(KolHybrid.usable())"synced" else "failed"}
+        }else synchronized(lock){
+            if(!active(s))"blocked" else when(action){
+                "mute_on"->{rt.setMuteEarpiece(true);"queued"}
+                "mute_off"->{rt.setMuteEarpiece(false);"queued"}
+                "takeover_off"->{rt.setTakeover(false);"queued"}
+                "takeover_on"->{
+                    if(!KolHybrid.usable()||!KolArchive.enabled.value||KolAiConfig.key.isBlank()||!rt.health.value.holdsDialer||
+                        rt.health.value.sims.none{it.slot !in rt.settingsFlow.value.inboundExcludedSlots})"blocked"
+                    else {rt.setTakeover(true);"queued"}
                 }
-            } catch(e:CancellationException){throw e} catch(_:Exception){message="Firebase bağlantı hatası"}
-            delay(3000)
+                "reconnect"->if(rt.settingsFlow.value.takeover){rt.runSetup();"queued"}else "blocked"
+                "approve_order"->if(KolDispatch.ready()&&KolArchive.enabled.value&&KolOrders.approve(j.getString("orderId"),j.getInt("minutes")))"queued" else "blocked"
+                else->"status"
+            }
+        }
+        if(!active(s))return
+        val id=j.getString("id");val at=System.currentTimeMillis()
+        val take=rt.settingsFlow.value.takeover;val mute=rt.settingsFlow.value.muteEarpiece;val ready=KolHybrid.usable()
+        val sig=sign(s,listOf("ack-v1",s.device,id,at,outcome,take,mute,ready).joinToString("|"))
+        val body=JSONObject().put("id",id).put("at",at).put("outcome",outcome).put("takeover",take)
+            .put("muted",mute).put("ready",ready).put("signature",sig)
+        runCatching {
+            http.newCall(Request.Builder().url(db+"/remote/"+s.device+"/ack.json")
+                .put(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use{require(it.isSuccessful)}
         }
     }
-    Button(onClick = {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(panel))) }
-            .onFailure { message = "Tarayıcı açılamadı. pizzano.github.io/KOL-AI/index.html adresini aç." }
-    }, modifier = Modifier.fillMaxWidth()) { Text("Yönetim panelini aç") }
+    private suspend fun listen(s:Session,rt:GatewayRuntime){
+        var wait=2000L
+        while(active(s)&&currentCoroutineContext().isActive){
+            try{
+                val call=streamHttp.newCall(Request.Builder().url(db+"/remote/"+s.device+"/command.json")
+                    .header("Accept","text/event-stream").build())
+                s.call=call
+                if(!active(s)){call.cancel();return}
+                call.execute().use{r->
+                    require(r.isSuccessful&&r.header("Content-Type","")?.startsWith("text/event-stream")==true)
+                    message="Aktif · imzalı SSE"
+                    wait=2000
+                    val source=requireNotNull(r.body).source()
+                    var event="";val data=StringBuilder()
+                    while(active(s)&&!source.exhausted()){
+                        val line=source.readUtf8LineStrict(8192L)
+                        when{
+                            line.startsWith("event:")->event=line.substringAfter(':').trim()
+                            line.startsWith("data:")->{require(data.length+line.length<=8192);data.append(line.substringAfter(':').trimStart())}
+                            line.isEmpty()->{
+                                if(event in setOf("cancel","auth_revoked"))error("stream rejected")
+                                if(event=="put"){
+                                    val packet=JSONObject(data.toString())
+                                    if(packet.optString("path")=="/")packet.optJSONObject("data")?.let{handle(s,it,rt)}
+                                }
+                                event="";data.setLength(0)
+                            }
+                        }
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){if(active(s))message="Bağlantı yenileniyor"}
+            finally{s.call=null}
+            if(active(s)){delay(wait);wait=(wait*2).coerceAtMost(60000)}
+        }
+    }
 }
