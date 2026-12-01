@@ -127,6 +127,8 @@ internal object KolHybrid {
     }
     private data class SignedConfig(val revision:Long,val payload:String,val signature:String)
     private val verified=mutableMapOf<String,SignedConfig>()
+    private var menuCacheSignature=""
+    private var menuCacheText=""
     private val liveKinds=mutableSetOf<String>()
     private val lastSeen=mutableMapOf<String,Long>()
     private fun signedPrefs()=app.getSharedPreferences("kol_signed_config_v1",Context.MODE_PRIVATE)
@@ -149,8 +151,16 @@ internal object KolHybrid {
         require(java.security.MessageDigest.isEqual(expected.toByteArray(),sig.toByteArray()))
         return SignedConfig(revision,payload,sig)
     }
+    private fun validatedMenu(catalog:SignedConfig):String {
+        if(menuCacheSignature!=catalog.signature){
+            val parsed=catalogText(JSONObject(catalog.payload))
+            menuCacheText=parsed
+            menuCacheSignature=catalog.signature
+        }
+        return menuCacheText
+    }
     private fun candidate(settings:SignedConfig,catalog:SignedConfig)=
-        parse(JSONObject(settings.payload),catalogText(JSONObject(catalog.payload)),state.value.html)
+        parse(JSONObject(settings.payload),validatedMenu(catalog),state.value.html)
     @Synchronized fun touch(kind:String) {
         if(kind in liveKinds)lastSeen[kind]=android.os.SystemClock.elapsedRealtime()
     }
@@ -167,11 +177,12 @@ internal object KolHybrid {
         return try {
             val next=readEnvelope(kind,raw)
             val old=verified[kind]
-            if(old!=null&&next.revision<old.revision)return false
+            if(old!=null&&next.revision<old.revision){reject(kind);return false}
             require(old==null||next.revision!=old.revision||next.signature==old.signature)
+            if(old?.signature==next.signature&&kind in liveKinds){touch(kind);return true}
             // Validate each component before it can advance the persisted revision.
             if(kind=="settings")parse(JSONObject(next.payload),"",state.value.html)
-            else catalogText(JSONObject(next.payload))
+            else validatedMenu(next)
             val staged=verified.toMutableMap().apply{put(kind,next)}
             val merged=if(staged.keys.containsAll(listOf("settings","catalog")))candidate(staged.getValue("settings"),staged.getValue("catalog"))else null
             if(old?.signature!=next.signature){
@@ -210,7 +221,7 @@ internal object KolHybrid {
             runCatching {
                 val raw=signedPrefs().getString(kind,null)?:return@runCatching
                 val v=readEnvelope(kind,raw)
-                if(kind=="settings")parse(JSONObject(v.payload),"",state.value.html)else catalogText(JSONObject(v.payload))
+                if(kind=="settings")parse(JSONObject(v.payload),"",state.value.html)else validatedMenu(v)
                 verified[kind]=v
             }
         }
