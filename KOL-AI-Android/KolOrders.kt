@@ -77,7 +77,7 @@ internal object KolOrders {
         return true
     }
     @Synchronized fun receive(id: String, caller: String, summary: String): Boolean {
-        if(!initialized || !KolArchive.enabled.value || !uuid.matches(id) || summary.isBlank() || summary.length>1500) return false
+        if(!initialized || !KolArchive.enabled.value || !KolHybrid.usable() || !uuid.matches(id) || summary.isBlank() || summary.length>1500) return false
         return runCatching {
             val l = ledger()
             val rows = l.getJSONObject("rows")
