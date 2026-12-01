@@ -225,7 +225,7 @@ internal object KolHybrid {
         val pickup = j.getInt("pickupMinutes")
         val silence = j.getInt("silenceMs")
         val version = j.getString("version")
-        require(model in setOf("gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime-mini"))
+        require(model in setOf("gpt-live-1.1", "gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime-mini"))
         require(voice in setOf("marin", "cedar", "alloy", "coral", "ash", "ballad", "echo", "sage", "shimmer", "verse"))
         require(greeting.length in 1..300 && instructions.length in 1..18000)
         require(pickup in 5..120 && silence in 400..1800 && version.length in 1..50)
