@@ -40,7 +40,7 @@ edit(app / "GatewayRuntime.kt", [
      'val sideB: CallEndpoint? = if (loopback && KolAiConfig.key.isNotBlank()) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
     ('val inboundTarget = s.inboundTarget.ifBlank { s.username }', 'val inboundTarget = "kol-ai"'),
     ('fun setTakeover(on: Boolean) = worker.execute {\n        refreshRoleState()',
-     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.ready.value || !KolArchive.enabled.value)) { AppLog.i("KOL AI: API anahtarı, Firebase ve şifreli arşiv gerekli"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
+     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.usable() || !KolArchive.enabled.value)) { AppLog.i("KOL AI: API anahtarı, Firebase ve şifreli arşiv gerekli"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
     ('AppLog.i("bridge idle: SIP not configured")', 'AppLog.i("KOL AI: test disabled or API key missing")'),
     ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', 'KolAiConfig.key.isBlank() -> "KOL AI: API key missing"'),
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
@@ -72,7 +72,7 @@ p.write_text(data)
 (app / "KolDispatch.kt").write_text((here / "KolDispatch.kt").read_text())
 (app / "KolOrderAlarm.kt").write_text((here / "KolOrderAlarm.kt").read_text())
 edit(app / "GatewayApp.kt", [
-    ("        GatewayRuntime.get(this).start()", "        KolAiConfig.init(this)\n        KolHybrid.init(this)\n        KolArchive.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
+    ("        GatewayRuntime.get(this).start()", "        KolAiConfig.init(this)\n        KolArchive.init(this)\n        KolHybrid.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
 ])
 v1_assets = root / "app/src/main/assets/kol-v1"
 v1_assets.mkdir(parents=True, exist_ok=True)
