@@ -51,7 +51,7 @@ internal class KolWebCache(private val context:Context,private val url:String) {
     @Synchronized fun promote(page:Page){
         if(page.source!="network")return
         val old=read(latest)
-        if(old?.html==page.html&&old.etag==page.etag)return
+        if(old!=null&&old.html==page.html&&old.etag==page.etag)return
         if(old!=null)write(previous,old)
         write(latest,page)
     }
