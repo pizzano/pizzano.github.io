@@ -182,13 +182,17 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 val args = runCatching { JSONObject(item.getString("arguments")) }.getOrNull()
                 val summary = args?.optString("summary", "")?.trim().orEmpty()
                 val ok = args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
-                    (summaryStored.get() || KolHybrid.saveSummary(id, summary))
-                if (ok && summaryStored.compareAndSet(false, true)) synchronized(transcriptLock) { orderSummary = summary }
+                    (summaryStored.get() || synchronized(transcriptLock) {
+                        orderSummary = summary
+                        val queued = KolArchive.save(id, archiveRecord("order_request", false, true))
+                        if (queued) summaryStored.set(true) else orderSummary = ""
+                        queued
+                    })
                 val callId = item.optString("call_id")
                 if (callId.isBlank()) continue
                 followUp = send(obj("type" to "conversation.item.create", "item" to obj(
                     "type" to "function_call_output", "call_id" to callId,
-                    "output" to obj("saved" to ok, "test_only" to true, "verified" to false).toString()))) || followUp
+                    "output" to obj("saved" to ok, "review_required" to true, "verified" to false).toString()))) || followUp
             }
             if (followUp) {
                 synchronized(lock) { finishAfterAudio = false; responseDone = false; drainedFrames = 0 }
@@ -245,6 +249,16 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         override fun ring() {}
         override fun answer() {}
         override fun sendDtmf(digit: Char, durationMs: Int) {}
+        private fun archiveRecord(cause: String, final: Boolean, confirmed: Boolean): JSONObject = synchronized(transcriptLock) {
+            val rows = JSONArray()
+            turns.values.filter { it.optString("text").isNotBlank() }.forEach { rows.put(it) }
+            obj("id" to id, "caller" to callerNumber.take(80), "startedAt" to startedAt,
+                "endedAt" to System.currentTimeMillis(), "connected" to everConnected,
+                "completed" to final, "model" to callSettings.model, "settingsVersion" to callSettings.version,
+                "cause" to cause, "orderSummary" to orderSummary, "confirmed" to confirmed,
+                "transcript" to rows, "transcriptIncomplete" to (!final || transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
+                "inputTokens" to inputTokens, "outputTokens" to outputTokens, "mode" to "review_required")
+        }
         override fun hangup(cause: HangupCause) {
             if (!ended.compareAndSet(false, true)) return
             connected = false
@@ -252,19 +266,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             ws?.cancel(); ws = null
             synchronized(lock) { playback.clear(); oddByte = null }
             transition(LegState.ENDED, cause)
-            if (archive) {
-                val record = synchronized(transcriptLock) {
-                    val rows = JSONArray()
-                    turns.values.filter { it.optString("text").isNotBlank() }.forEach { rows.put(it) }
-                    obj("id" to id, "caller" to callerNumber.take(80), "startedAt" to startedAt,
-                        "endedAt" to System.currentTimeMillis(), "connected" to everConnected, "model" to callSettings.model,
-                        "settingsVersion" to callSettings.version, "cause" to cause.toString(),
-                        "orderSummary" to orderSummary, "confirmed" to summaryStored.get(),
-                        "transcript" to rows, "transcriptIncomplete" to (transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
-                        "inputTokens" to inputTokens, "outputTokens" to outputTokens,
-                        "mode" to "review_required")
-                }
-                if (!KolArchive.save(id, record)) AppLog.i("KOL AI: encrypted archive could not be queued")
+            if (archive && !KolArchive.save(id, archiveRecord(cause.toString(), true, summaryStored.get()))) {
+                AppLog.i("KOL AI: encrypted archive could not be queued")
             }
             AppLog.i("KOL AI: call ended")
         }
