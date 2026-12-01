@@ -43,7 +43,7 @@ private fun permitted(u: Uri): Boolean {
         "pizzano.github.io" -> isPanel(u)
         "raw.githubusercontent.com" -> p == "/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/config.json"
         "kol-grill-pizza-default-rtdb.firebaseio.com" -> p in setOf("/settings.json", "/catalog.json", "/exampleCalls.json") ||
-            p.startsWith("/archives/") || p.startsWith("/remote/") || p.startsWith("/v1orders/")
+            p.startsWith("/archives/") || p.startsWith("/remote/") || p.startsWith("/v1orders/") || p.startsWith("/v1config/")
         "kol-grill-pizza-1-default-rtdb.firebaseio.com" -> p == "/menu.json"
         else -> false
     }
@@ -125,7 +125,7 @@ private class KolWebClient(
         val cfg = KolHybrid.state.value
         val s = rt.settingsFlow.value
         return JSONObject().put("takeover",s.takeover).put("cellularReady",h.cellularReady)
-            .put("ready",KolHybrid.ready.value).put("version",cfg.version).put("model",cfg.model)
+            .put("ready",KolHybrid.usable()).put("version",cfg.version).put("model",cfg.model)
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
             .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
             .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",KolDispatch.ready()).put("dispatch",KolDispatch.publicStatus()).put("dispatchBusy",dispatchBusy)
@@ -252,7 +252,7 @@ private class KolWebClient(
             }
             "engine.stop" -> { setTakeover(false); true to "Kapatma istendi." }
             "engine.start" -> {
-                if(!KolHybrid.ready.value || KolAiConfig.key.isBlank() || !KolArchive.enabled.value ||
+                if(!KolHybrid.usable() || KolAiConfig.key.isBlank() || !KolArchive.enabled.value ||
                     h.sims.none { it.slot !in s.inboundExcludedSlots }) false to "Firebase, API, arşiv ve aktif SIM gerekli."
                 else ask("Otomatik cevap", "Seçili SIM kartta AI cevaplaması açılsın mı? Bu geliştirme sürümü personel kontrolü içindir.") {
                     setTakeover(true)
