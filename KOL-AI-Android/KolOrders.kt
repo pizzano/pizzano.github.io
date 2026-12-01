@@ -30,6 +30,8 @@ internal object KolOrders {
     private lateinit var app: Context
     @Volatile private var initialized = false
     private var deviceId = ""
+    private var cachedPending: Int? = null
+    private var cachedRevision: Long = 0L
     private lateinit var secret: SecretKeySpec
     private fun prefs() = app.getSharedPreferences("kol_orders_v1", Context.MODE_PRIVATE)
     private fun ledger() = JSONObject(prefs().getString("ledger", "{\"rows\":{},\"dirty\":{}}")!!)
@@ -41,6 +43,7 @@ internal object KolOrders {
         require(parts.size == 2 && parts[0].matches(Regex("[a-f0-9]{32}")) && parts[1].matches(Regex("[a-f0-9]{64}")))
         deviceId = parts[0]
         secret = SecretKeySpec(parts[1].chunked(2).map { it.toInt(16).toByte() }.toByteArray(), "AES")
+        cachedRevision = ledger().optLong("revision",0L)
         initialized = true
         io.scheduleWithFixedDelay({ runCatching { flush() } }, 2, 20, TimeUnit.SECONDS)
     }
@@ -64,7 +67,10 @@ internal object KolOrders {
     private fun put(l: JSONObject, id: String, record: JSONObject): Boolean {
         l.getJSONObject("rows").put(id,seal(id,record))
         l.getJSONObject("dirty").put(id,true)
+        l.put("revision",l.optLong("revision",0L)+1L)
         if(!commit(l)) return false
+        cachedRevision=l.getLong("revision")
+        cachedPending=null
         io.execute { runCatching { flush() } }
         return true
     }
@@ -81,15 +87,21 @@ internal object KolOrders {
                 .put("print","not_configured").put("sms","not_configured").put("confirmed",true))
         }.getOrDefault(false)
     }
-    @Synchronized fun pendingCount(): Int = if(!initialized) 0 else runCatching {
-        val rows=ledger().getJSONObject("rows")
-        rows.keys().asSequence().count { id -> open(id,rows.getJSONObject(id)).optString("state")=="pending" }
-    }.getOrDefault(0)
+    @Synchronized fun revision(): Long = cachedRevision
+    @Synchronized fun pendingCount(): Int {
+        if(!initialized) return 0
+        cachedPending?.let { return it }
+        return runCatching {
+            val rows=ledger().getJSONObject("rows")
+            rows.keys().asSequence().count { id -> open(id,rows.getJSONObject(id)).optString("state")=="pending" }
+                .also { cachedPending=it }
+        }.getOrDefault(0)
+    }
     @Synchronized fun snapshot(): JSONObject {
         if(!initialized) return JSONObject()
         val l=ledger()
         return JSONObject().put("deviceId",deviceId).put("rows",l.getJSONObject("rows"))
-            .put("dispatchReady",false).put("pending",pendingCount()).put("unsynced",l.getJSONObject("dirty").length())
+            .put("dispatchReady",false).put("revision",cachedRevision).put("pending",pendingCount()).put("unsynced",l.getJSONObject("dirty").length())
     }
     @Synchronized fun dismiss(id: String): Boolean {
         if(!initialized || !uuid.matches(id)) return false
