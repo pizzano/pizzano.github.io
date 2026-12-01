@@ -202,6 +202,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                 "session.updated" -> if (!connected) {
                                     connected = true
                                     everConnected = true
+                                    KolAiConfig.connected()
                                     timeout?.cancel(false)
                                     if (transition(LegState.CONNECTED)) {
                                         publishMedia(port)
@@ -233,7 +234,9 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                 }
                                 "error" -> {
                                     // Do not log request bodies, audio, caller data, or credentials.
-                                    AppLog.i("KOL AI: API error " + (event.optJSONObject("error")?.optString("code") ?: "unknown"))
+                                    val errorCode=event.optJSONObject("error")?.optString("code").orEmpty()
+                                    KolAiConfig.failure(code=errorCode)
+                                    AppLog.i("KOL AI: API error")
                                     hangup(HangupCause.UNAVAILABLE)
                                 }
                             }
@@ -243,6 +246,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         }
                     }
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        KolAiConfig.failure(http=response?.code ?: 0)
                         AppLog.i("KOL AI: connection failed, HTTP " + (response?.code ?: 0))
                         hangup(HangupCause.UNAVAILABLE)
                     }
