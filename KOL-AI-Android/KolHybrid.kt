@@ -50,7 +50,7 @@ internal object KolHybrid {
     val history = MutableStateFlow("[]")
     val ready = MutableStateFlow(false)
     val syncing = MutableStateFlow(false)
-    val syncMessage = MutableStateFlow("Firebase må synkroniseres")
+    val syncMessage = MutableStateFlow("Firebase senkronizasyonu gerekli")
     private lateinit var app: Context
     private var initialized = false
     @Synchronized fun init(context: Context) {
@@ -156,7 +156,7 @@ internal object KolHybrid {
         return b.toString()
     }
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
-        if (!syncing.compareAndSet(false, true)) return@withContext "Synkronisering pågår"
+        if (!syncing.compareAndSet(false, true)) return@withContext "Senkronizasyon devam ediyor"
         ready.value = false
         try {
             // Settings and menu must be valid; the optional GitHub view must never block them.
@@ -169,10 +169,10 @@ internal object KolHybrid {
             check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("firebase_snapshot", cached.toString()).commit())
             state.value = next
             ready.value = true
-            syncMessage.value = "Oppdatert: " + next.version + " · Firebase · meny lastet"
+            syncMessage.value = "Güncellendi: " + next.version + " · Firebase · menü yüklendi"
             syncMessage.value
         } catch (_: Exception) {
-            syncMessage.value = "Synkronisering mislyktes. Oppdater før nye testanrop."
+            syncMessage.value = "Senkronizasyon başarısız. Aramaları açmadan önce yenile."
             syncMessage.value
         } finally { syncing.value = false }
     }
@@ -221,99 +221,16 @@ internal object KolHybrid {
 }
 @Composable
 internal fun KolHybridPanel(takeover: Boolean) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by KolHybrid.state.collectAsState()
-    val history by KolHybrid.history.collectAsState()
     val ready by KolHybrid.ready.collectAsState()
     val syncing by KolHybrid.syncing.collectAsState()
-    val syncMessage by KolHybrid.syncMessage.collectAsState()
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("GitHub / Firebase") }
-    var clearConfirm by remember { mutableStateOf(false) }
-    var exportOpen by remember { mutableStateOf(false) }
-    var selectedExport by remember { mutableStateOf<JSONObject?>(null) }
-    var exportBusy by remember { mutableStateOf(false) }
-    fun refresh() {
-        if (takeover || busy) return
-        busy = true
-        scope.launch {
-            try { status = KolHybrid.refresh() } finally { busy = false }
-        }
+    val status by KolHybrid.syncMessage.collectAsState()
+    LaunchedEffect(Unit) { if (!takeover) KolHybrid.refresh() }
+    Text(if (ready) "Firebase: " + settings.version + " · " + settings.model + " · " + settings.voice else status)
+    OutlinedButton(onClick = { scope.launch { KolHybrid.refresh() } }, enabled = !takeover && !syncing) {
+        Text(if (syncing) "Senkronize ediliyor…" else "Firebase ayarlarını yenile")
     }
-    LaunchedEffect(Unit) { if (!takeover) refresh() }
-    Text(if (ready) "Firebase: " + settings.version + " · " + settings.model + " · " + settings.voice else syncMessage)
-    Text(status)
-    OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pizzano.github.io/KOL-AI/index.html"))) } }) { Text("Åpne kontrollpanel") }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { refresh() }, enabled = !takeover && !busy && !syncing) { Text(if (busy || syncing) "Henter…" else "Synkroniser Firebase") }
-        OutlinedButton(onClick = { clearConfirm = true }, enabled = !takeover && !busy) { Text("Slett testhistorikk") }
-    }
-    if (clearConfirm) AlertDialog(onDismissRequest = { clearConfirm = false },
-        title = { Text("Slette testhistorikk?") },
-        confirmButton = { TextButton(onClick = { KolHybrid.clearHistory(); clearConfirm = false }) { Text("Slett") } },
-        dismissButton = { TextButton(onClick = { clearConfirm = false }) { Text("Avbryt") } })
-    val localOrders = remember(history) { JSONArray(history).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } }
-    OutlinedButton(onClick = { exportOpen = !exportOpen }, enabled = !takeover && !exportBusy && localOrders.isNotEmpty()) {
-        Text("Eksporter testbestillinger til Firebase")
-    }
-    if (exportOpen) {
-        Text("Åpen testdatabase: bare egne testbestillinger uten personopplysninger.")
-        for (order in localOrders) {
-            Text(order.optString("summary").take(1500))
-            OutlinedButton(onClick = { selectedExport = order }, enabled = !takeover && !exportBusy) { Text("Kontroller og lagre i Firebase") }
-        }
-    }
-    selectedExport?.let { order ->
-        AlertDialog(onDismissRequest = { selectedExport = null },
-            title = { Text("Kun testdata uten personopplysninger") },
-            text = { Text("Bekreft at dette er din egen testbestilling uten navn, nummer eller andre personopplysninger.\n\n" + order.optString("summary")) },
-            confirmButton = { TextButton(onClick = {
-                selectedExport = null
-                if (!takeover && !exportBusy) {
-                    exportBusy = true
-                    scope.launch {
-                        try { status = KolHybrid.uploadReviewedTestOrder(order.optString("id"), order.optLong("at"), order.optString("summary")) }
-                        finally { exportBusy = false }
-                    }
-                }
-            }) { Text("Lagre testdata") } },
-            dismissButton = { TextButton(onClick = { selectedExport = null }) { Text("Avbryt") } })
-    }
-    var showLocal by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { showLocal = !showLocal }) { Text(if (showLocal) "Skjul lokal historikk" else "Vis lokal testhistorikk") }
-    if (showLocal) {
-    OutlinedButton(onClick = { busy = true; scope.launch { try { status = KolHybrid.refreshWeb() } finally { busy = false } } }, enabled = !takeover && !busy && !syncing) { Text("Oppdater GitHub-visning") }
-    val payload = JSONObject().put("version",settings.version).put("menuReady",settings.menu.isNotBlank())
-        .put("model",settings.model).put("voice",settings.voice).put("pickupMinutes",settings.pickupMinutes)
-        .put("greeting",settings.greeting).put("orders",JSONArray(history)).toString()
-    val latestPayload = rememberUpdatedState(payload)
-    val dashboardHtml = settings.html
-    if (dashboardHtml.isNotBlank()) {
-        key(dashboardHtml) {
-            AndroidView(modifier = Modifier.fillMaxWidth().height(440.dp), factory = {
-                WebView(context).apply {
-                    this.settings.javaScriptEnabled = true
-                    this.settings.allowFileAccess = false
-                    this.settings.allowContentAccess = false
-                    this.settings.blockNetworkLoads = true
-                    this.settings.domStorageEnabled = false
-                    this.settings.javaScriptCanOpenWindowsAutomatically = false
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                            WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            view.evaluateJavascript("window.renderKol && window.renderKol(" + latestPayload.value + ")", null)
-                        }
-                    }
-                    loadDataWithBaseURL("https://kol-ai.invalid/", dashboardHtml, "text/html", "UTF-8", null)
-                }
-            }, update = { w ->
-                w.evaluateJavascript("window.renderKol && window.renderKol(" + payload + ")", null)
-            }, onReset = null, onRelease = { w -> w.destroy() })
-        }
-    } else Text("Webvisning ikke tilgjengelig. Android-kontrollene fungerer fortsatt.")
-    }
-    if (!ready) Text("Synkroniser Firebase før en test.")
+    Text("Ayarlar yalnızca Firebase'den alınır. Aktif görüşmelerde değişmez.")
+    if (!ready) Text("Otomatik cevaplamadan önce Firebase ayarlarını yenile.")
 }
