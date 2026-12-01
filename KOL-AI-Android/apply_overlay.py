@@ -23,8 +23,8 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.v1dev"'),
-    ('versionCode = 8', 'versionCode = 16'),
-    ('versionName = "0.4.3"', 'versionName = "1.0.0-dev2"'),
+    ('versionCode = 8', 'versionCode = 17'),
+    ('versionName = "0.4.3"', 'versionName = "1.1.0-web-engine-test"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/AndroidManifest.xml", [
@@ -37,13 +37,13 @@ edit(app / "GatewayRuntime.kt", [
     ('MutableStateFlow(settingsStore.load())', 'MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER, inboundExcludedSlots = setOf(0, 1)))'),
     ('private var echo: EchoEndpoint? = null', 'private var echo: AutoCloseable? = null'),
     ('val sideB: CallEndpoint? = if (loopback) EchoEndpoint(format = audioFormat()).also { echo = it } else sip',
-     'val sideB: CallEndpoint? = if (loopback && KolAiConfig.key.isNotBlank()) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
+     'val sideB: CallEndpoint? = if (loopback && KolAiConfig.configured) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
     ('val inboundTarget = s.inboundTarget.ifBlank { s.username }', 'val inboundTarget = "kol-ai"'),
     ('fun setTakeover(on: Boolean) = worker.execute {\n        refreshRoleState()',
-     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.usable() || !KolArchive.enabled.value)) { AppLog.i("KOL AI: API anahtarı, Firebase ve şifreli arşiv gerekli"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
+     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (!KolAiConfig.configured || !KolHybrid.usable() || !KolArchive.enabled.value)) { AppLog.i("KOL AI: API anahtarı, Firebase ve şifreli arşiv gerekli"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
     ('AppLog.i("bridge idle: SIP not configured")', 'AppLog.i("KOL AI: test disabled or API key missing")'),
-    ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', 'KolAiConfig.key.isBlank() -> "KOL AI: API key missing"'),
-    ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
+    ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', '!KolAiConfig.configured -> "KOL AI: API key missing"'),
+    ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.configured'),
 ])
 edit(app / "MainActivity.kt", [
     ('        val runtime = GatewayRuntime.get(this)', '        KolHybrid.init(this)\n        KolArchive.init(this)\n        val runtime = GatewayRuntime.get(this)'),
