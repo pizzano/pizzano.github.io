@@ -60,9 +60,14 @@ private class KolWebClient(
     private var port: WebMessagePort? = null
     private var dialogOpen = false
     private var disposed = false
+    private val dispatchIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var dispatchBusy = false
+    private var testedPrint = false
+    private var testedSms = false
 
     fun close() { runCatching { port?.close() }; port = null }
-    fun dispose() { disposed = true; close() }
+    fun dispose() { disposed = true; close(); dispatchIo.shutdown() }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         !request.isForMainFrame || !isPanel(request.url)
@@ -123,7 +128,7 @@ private class KolWebClient(
             .put("ready",KolHybrid.ready.value).put("version",cfg.version).put("model",cfg.model)
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
             .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
-            .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",false)
+            .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",KolDispatch.ready()).put("dispatch",KolDispatch.publicStatus()).put("dispatchBusy",dispatchBusy)
             .put("sims",h.sims.joinToString { "SIM " + it.slot + " " + it.carrier + if(it.slot in s.inboundExcludedSlots) " (kapalı)" else " (açık)" })
     }
     private fun ask(title: String, text: String, action: () -> Unit): Pair<Boolean,String> {
@@ -159,6 +164,44 @@ private class KolWebClient(
             }
         return true to "Yerel anahtar penceresi açıldı."
     }
+    private fun dispatchResult(message:String) {
+        if(!disposed) AlertDialog.Builder(context).setTitle("Epson / SMS").setMessage(message).setPositiveButton("Tamam",null).show()
+    }
+    private fun backgroundDispatch(work:()->String): Pair<Boolean,String> {
+        if(dispatchBusy)return false to "Önceki işlem sürüyor."
+        dispatchBusy=true
+        dispatchIo.execute {
+            val result=runCatching { work() }.getOrDefault("İşlem doğrulanamadı.")
+            main.post { dispatchBusy=false;dispatchResult(result) }
+        }
+        return true to "İşlem başlatıldı."
+    }
+    private fun configureDispatch():Pair<Boolean,String> {
+        if(dispatchBusy||dialogOpen)return false to "Önceki işlem sürüyor."
+        dialogOpen=true
+        val c=KolDispatch.current()
+        val layout=android.widget.LinearLayout(context).apply { orientation=android.widget.LinearLayout.VERTICAL;setPadding(24,12,24,12) }
+        fun field(label:String,value:String,secret:Boolean=false):EditText {
+            layout.addView(android.widget.TextView(context).apply{text=label})
+            return EditText(context).apply {
+                setSingleLine(true);setText(value)
+                if(secret)inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                layout.addView(this)
+            }
+        }
+        val host=field("Epson yerel IP",c.host)
+        val dev=field("Epson device ID",c.device)
+        val url=field("AI Apps Script /exec URL",c.url)
+        val secret=field("64 hex HMAC anahtarı (boş: eskiyi koru)","",true)
+        AlertDialog.Builder(context).setTitle("Yerel güvenli bağlantı ayarları").setView(layout)
+            .setPositiveButton("Kaydet"){_,_->
+                if(KolDispatch.configure(host.text.toString().trim(),dev.text.toString().trim(),url.text.toString().trim(),secret.text.toString().trim())){
+                    testedPrint=false;testedSms=false;dispatchResult("Kaydedildi. Fiş ve SMS testlerini yeniden yap.")
+                }else dispatchResult("Ayarlar geçersiz veya kaydedilemedi.")
+                secret.text.clear()
+            }.setNegativeButton("Vazgeç",null).create().apply{setOnDismissListener{dialogOpen=false;secret.text.clear()};show()}
+        return true to "Yerel ayarlar açıldı."
+    }
     private fun command(action: String, args: JSONObject): Pair<Boolean,String> {
         val s = rt.settingsFlow.value
         val h = rt.health.value
@@ -173,8 +216,39 @@ private class KolWebClient(
             }
             "orders.approve" -> {
                 val minutes=args.optInt("minutes",-1)
-                if(minutes !in 1..99) false to "1–99 dakika seç."
-                else false to "Fiş ve SMS entegrasyonu doğrulanmadan sipariş kabulü açılamaz."
+                val id=args.optString("orderId")
+                val preview=KolOrders.approvalPreview(id,minutes)
+                if(preview==null)false to "Sipariş, dakika, telefon numarası veya gönderim hazırlığı geçersiz."
+                else ask("Godta · Fiş + SMS",preview){ if(!KolOrders.approve(id,minutes))dispatchResult("Onay kaydedilemedi; hiçbir gönderim başlatılmadı.") }
+            }
+            "dispatch.configure" -> configureDispatch()
+            "dispatch.print_test" -> if(dispatchBusy)false to "Test sürüyor." else ask("Test fişi","Epson'a bir test fişi gönderilsin mi?"){
+                KolDispatch.disarm()
+                backgroundDispatch {
+                    val result=KolDispatch.testPrinter()
+                    testedPrint=result=="accepted"
+                    if(testedPrint)"Epson kabul etti. Fiziksel fişi kontrol et." else "Epson sonucu belirsiz. TLS, Wi-Fi ve IP kontrol et. Otomatik tekrar yok."
+                }
+            }
+            "dispatch.sms_test" -> if(dispatchBusy)false to "Test sürüyor." else ask("Test SMS","Apps Script TEST_PHONE numarasına bir test SMS'i gönderilsin mi?"){
+                KolDispatch.disarm()
+                backgroundDispatch {
+                    val result=KolDispatch.testSms()
+                    testedSms=result=="accepted"
+                    if(testedSms)"Gateway kabul etti. Test telefonunda SMS'i kontrol et." else "SMS sonucu belirsiz. Otomatik tekrar yok."
+                }
+            }
+            "dispatch.confirm_tests" -> if(dispatchBusy||!testedPrint||!testedSms)false to "İki test de başarılı olmalı." else ask("Fiziksel test doğrulaması","Test fişini gördün ve kendi telefonunda test SMS'ini aldın mı?"){
+                if(!KolDispatch.confirmTests(true,true))dispatchResult("Test durumu kaydedilemedi.")
+            }
+            "dispatch.verify" -> if(dispatchBusy)false to "Kontrol sürüyor." else backgroundDispatch {
+                val c=KolDispatch.current()
+                if(KolDispatch.verifyLive(c,KolDispatch.health()))"SMS Gateway LIVE modunda doğrulandı." else "Gateway LIVE doğrulanmadı. Ayrı Apps Script kurulumunu kontrol et."
+            }
+            "dispatch.arm" -> if(dispatchBusy)false to "Test sürüyor." else ask("Gerçek gönderimi aç","Onaylanan siparişler gerçek Epson fişi ve müşteri SMS'i oluşturacak. Testler tamamlandı mı?"){
+                if(!KolDispatch.arm())dispatchResult("Testler veya LIVE kontrolü eksik.")
+            }
+            "dispatch.disarm" -> {KolDispatch.disarm();true to "Yeni gönderimler kapatıldı."
             }
             "engine.stop" -> { setTakeover(false); true to "Kapatma istendi." }
             "engine.start" -> {
