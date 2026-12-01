@@ -154,7 +154,7 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
                     val ok=u.scheme=="https" && when(u.host){
                         "pizzano.github.io"->u.path=="/KOL-AI/index.html"
                         "raw.githubusercontent.com"->u.path=="/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/config.json"
-                        "kol-grill-pizza-default-rtdb.firebaseio.com"->u.path=="/settings.json" || u.path=="/testOrders.json" || (u.path?:"").startsWith("/remote/") || (u.path?:"").startsWith("/archives/")
+                        "kol-grill-pizza-default-rtdb.firebaseio.com"->u.path=="/settings.json" || u.path=="/catalog.json" || u.path=="/testOrders.json" || (u.path?:"").startsWith("/remote/") || (u.path?:"").startsWith("/archives/")
                         "kol-grill-pizza-1-default-rtdb.firebaseio.com"->u.path=="/menu.json"
                         else->false
                     }
