@@ -181,9 +181,9 @@ internal object KolHybrid {
     }
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
         if (!syncing.compareAndSet(false, true)) return@withContext "Senkronizasyon devam ediyor"
-        ready.value = false
+        val previouslyReady = ready.value
         try {
-            // Settings and menu must be valid; the optional GitHub view must never block them.
+            // Keep the last validated immutable settings while a new snapshot is checked.
             val rawConfig = get(testSettingsUrl, 80000).trim()
             require(rawConfig != "null") { "Firebase mangler innstillinger" }
             val config = JSONObject(rawConfig)
@@ -196,7 +196,8 @@ internal object KolHybrid {
             syncMessage.value = "Güncellendi: " + next.version + " · Firebase · menü yüklendi"
             syncMessage.value
         } catch (_: Exception) {
-            syncMessage.value = "Senkronizasyon başarısız. Aramaları açmadan önce yenile."
+            ready.value = previouslyReady
+            syncMessage.value = if (previouslyReady) "Senkronizasyon başarısız. Son doğrulanmış ayarlar kullanılıyor." else "Senkronizasyon başarısız. Aramaları açmadan önce yenile."
             syncMessage.value
         } finally { syncing.value = false }
     }
