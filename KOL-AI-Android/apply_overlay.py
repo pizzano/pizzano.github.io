@@ -100,10 +100,13 @@ edit(app / "MainActivity.kt", [
     ("Section(\"Call\")", "Section(\"Aktif görüşme\")"),
     ("Text(\"Grant Shizuku\")", "Text(\"Shizuku izni ver\")"),
     ("Text(\"Re-run setup\")", "Text(\"Bağlantıyı yenile\")"),
-    ("Text(\"Choose dialer in Settings\")", "Text(\"Varsayılan telefon uygulamasını seç\")"),
     ("Text(\"Restore previous dialer\")", "Text(\"Önceki telefon uygulamasına dön\")"),
     ("Text(\"Enable takeover\")", "Text(\"Otomatik cevaplamayı aç\")"),
     ("Text(\"Cancel dialer change\")", "Text(\"Telefon uygulaması değişikliğini iptal et\")"),
     ("Check(\"Call audio access\",", "Check(\"Arama sesi erişimi\","),
     ("Text(\"KI-test: aktiv samtale vises her.\")", "Text(\"Aktif görüşme burada gösterilir.\")"),
 ])
+
+# This label occurs in two native screens.
+p = app / "MainActivity.kt"
+p.write_text(p.read_text().replace('Text("Choose dialer in Settings")', 'Text("Varsayılan telefon uygulamasını seç")'))
