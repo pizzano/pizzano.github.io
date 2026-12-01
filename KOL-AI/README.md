@@ -1,14 +1,18 @@
-# KØL AI v0.2.4 Hybrid (test)
-Package: no.kolgrill.ai.hybrid. Use only your own test SIM; disable takeover in older APKs first.
+# KØL AI 0.3 — Telefon sipariş asistanı
+Panel: https://pizzano.github.io/KOL-AI/index.html
+Package: no.kolgrill.ai.hybrid.
 
-## Single source of truth
-- Firebase https://kol-grill-pizza-default-rtdb.firebaseio.com/settings.json owns mutable AI configuration. The web panel edits it. The APK reads it, validates schema 1, and snapshots it per call. The legacy GitHub config.json is only a one-time seed for an empty database, never a runtime fallback.
-- The existing BETA public menu is read only from https://kol-grill-pizza-1-default-rtdb.firebaseio.com/menu.json. No writes to BETA/DEMO.
-- GitHub holds code and optional WebView presentation. GitHub view updates are independent of Firebase settings and do not grant native privileges. Bundled presentation remains usable on download failure.
-- Android owns SIM selection, default dialer, Shizuku, takeover, local audio mute, and the API key in process memory. These must remain local on an open test database. Synchronize Firebase successfully before enabling new test calls. Active calls retain their settings snapshot.
-- Web panel: https://pizzano.github.io/KOL-AI/index.html. Its published settings do not prove device sync; use the native status to confirm. Sync is explicit/on screen open, not a live command channel.
-- Local test history contains up to 50 unverified model-generated summaries. Explicitly reviewed synthetic test summaries can be exported to Firebase /testOrders; retry uses the same key. Clearing local history does not delete Firebase records. No real customer data, transcripts, audio, credentials, SMS, or production orders in the open database.
-- Remote commands (mute, takeover, SIM, reconnect) require authenticated device/control channel, allowlisted commands, local opt-in, expiry, acknowledgment, and native permission checks. Not implemented. Never accept executable code or arbitrary native commands from Firebase.
+## Data ownership
+Firebase /settings.json is the only runtime source for model, voice, prompt, timing and greeting. The panel's one-time migration imports the old GitHub configuration only into an empty database. Existing BETA public /menu.json is read-only. GitHub hosts code; APK owns Android permissions, Shizuku, SIM selection, local audio, and the API key. Active sessions snapshot validated settings. Use the embedded management WebView or the same browser URL.
 
-## Build and test
-Workflow: KOL AI v0.2 Hybrid APK. Artifact: KOL-AI-Hybrid-v0.2. Debug signing may require reinstall on a different CI signing key. Native changes require APK rebuild; Firebase settings and compatible GitHub view changes do not. Check model, version, menu and successful Firebase sync before a supervised call. Validate real device audio separately. Source and GPL license included.
+## Archive
+Enable encrypted archive on the phone and save its pairing code securely. Each engine-handled call stores caller number (if provided), timestamps, duration inputs, model, configuration version, model-generated transcripts, order summary and usage. AES-256-GCM with random 96-bit IV and record-bound AAD encrypts data before upload. Firebase path /archives/{deviceId}/calls/{callId} contains ciphertext only. The local queue is encrypted and retried while enabled. Order requests are queued at customer confirmation and the same ID updated at call end. No audio recordings. Transcription can be incomplete, especially when a call is interrupted. Old local records are not migrated. Pairing code is stored in private app preferences and panel memory; do not send it to GitHub, Firebase, chat, or others. Reinstalling without backing up the code can make records inaccessible. Open database still permits deletion, denial of service and modification of unsigned settings; encryption does not replace Firebase Authentication, security rules, retention policy and caller privacy notices for production.
+
+## Remote management
+Opt in locally while APK is open. The panel signs allowlisted commands with HMAC-SHA256. The APK checks signature, timestamp, activation time and replay ID. Commands: status, mute_on/off, takeover_on/off, sync, reconnect. Acknowledgments are signed and report requested state; queued is not proof of hardware success. Mute applies to subsequent calls; local hardware support varies. Turning takeover off may restore the previous dialer; turning it back on remotely requires the app to still hold dialer role. No arbitrary code, shell commands, permission changes or SIM selection through Firebase. Remote polling only while the UI session remains active; background or screen-lock behavior not verified.
+
+## Order workflow
+Customer speaks Norwegian; management UI primarily Turkish. Customer-confirmed summaries are order requests awaiting staff review, not kitchen-accepted orders. The new prompt preset in the panel replaces the legacy test prompt; save it to Firebase, then synchronize APK. Actual item/price validation, kitchen integration, SMS, Epson printing, full production authentication and device testing remain necessary. Inform callers about AI and transcription; review lawful processing, retention and access before actual customer use.
+
+## Build
+Workflow KOL AI v0.2 Hybrid APK (legacy workflow name); artifact KOL-AI-Hybrid-v0.2 (legacy artifact name). VersionName 0.3.0-review. Debug signing may require reinstall; preserve pairing code. Native changes require a rebuild, Firebase variables and panel code do not. BETA/DEMO and v0.1 untouched.
