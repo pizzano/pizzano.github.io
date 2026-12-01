@@ -23,15 +23,15 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.v1dev"'),
-    ('versionCode = 8', 'versionCode = 15'),
-    ('versionName = "0.4.3"', 'versionName = "1.0.0-dev1"'),
+    ('versionCode = 8', 'versionCode = 16'),
+    ('versionName = "0.4.3"', 'versionName = "1.0.0-dev2"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/AndroidManifest.xml", [
     ('    <application\n', '    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n    </queries>\n\n    <application\n'),
 ])
 edit(root / "app/src/main/res/values/strings.xml", [
-    ('>Voice SIP Agent<', '>KØL AI V1 DEV<'),
+    ('>Voice SIP Agent<', '>KØL AI<'),
 ])
 edit(app / "GatewayRuntime.kt", [
     ('MutableStateFlow(settingsStore.load())', 'MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER, inboundExcludedSlots = setOf(0, 1)))'),
@@ -57,7 +57,7 @@ end = data.index('@Composable\nprivate fun SettingsSection(', start)
 data = data[:start] + r'''@Composable
 private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modifier, requestDialer: () -> Unit, switchDialer: () -> Unit,
     chooseDialer: () -> Unit, cancelDialer: () -> Unit, setTakeover: (Boolean) -> Unit, roleMessage: String) {
-    KolWebScreen(rt, modifier, requestDialer, chooseDialer, setTakeover)
+    KolMotorScreen(rt, modifier, requestDialer, chooseDialer, setTakeover)
 }
 ''' + '\n' + data[end:]
 p.write_text(data)
@@ -66,8 +66,7 @@ p.write_text(data)
 (app / "KolHybrid.kt").write_text((here / "KolHybrid.kt").read_text())
 (app / "KolArchive.kt").write_text((here / "KolArchive.kt").read_text())
 (app / "KolRemote.kt").write_text((here / "KolRemote.kt").read_text())
-(app / "KolWebScreen.kt").write_text((here / "KolWebScreen.kt").read_text())
-(app / "KolWebCache.kt").write_text((here / "KolWebCache.kt").read_text())
+(app / "KolMotorScreen.kt").write_text((here / "KolMotorScreen.kt").read_text())
 (app / "KolSync.kt").write_text((here / "KolSync.kt").read_text())
 (app / "KolOrders.kt").write_text((here / "KolOrders.kt").read_text())
 (app / "KolDispatch.kt").write_text((here / "KolDispatch.kt").read_text())
@@ -75,9 +74,6 @@ p.write_text(data)
 edit(app / "GatewayApp.kt", [
     ("        GatewayRuntime.get(this).start()", "        KolAiConfig.init(this)\n        KolArchive.init(this)\n        KolHybrid.init(this)\n        KolDispatch.init(this)\n        KolOrders.init(this)\n        KolSync.start()\n        GatewayRuntime.get(this).start()\n        KolOrderAlarm.init(this)"),
 ])
-v1_assets = root / "app/src/main/assets/kol-v1"
-v1_assets.mkdir(parents=True, exist_ok=True)
-shutil.copyfile(here.parent / "KOL-AI" / "v1" / "index.html", v1_assets / "index.html")
 assets = root / "app/src/main/assets/kol"
 assets.mkdir(parents=True, exist_ok=True)
 for name in ("index.html", "style.css", "app.js"):
