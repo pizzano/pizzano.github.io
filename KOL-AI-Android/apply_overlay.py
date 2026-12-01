@@ -23,8 +23,8 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.hybrid"'),
-    ('versionCode = 8', 'versionCode = 10'),
-    ('versionName = "0.4.3"', 'versionName = "0.2.3-test"'),
+    ('versionCode = 8', 'versionCode = 11'),
+    ('versionName = "0.4.3"', 'versionName = "0.2.4-test"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/res/values/strings.xml", [
@@ -37,7 +37,7 @@ edit(app / "GatewayRuntime.kt", [
      'val sideB: CallEndpoint? = if (loopback && KolAiConfig.key.isNotBlank()) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
     ('val inboundTarget = s.inboundTarget.ifBlank { s.username }', 'val inboundTarget = "kol-ai"'),
     ('fun setTakeover(on: Boolean) = worker.execute {\n        refreshRoleState()',
-     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || KolHybrid.state.value.menu.isBlank())) { AppLog.i("KOL AI: enter API key and load menu first"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
+     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.ready.value)) { AppLog.i("KOL AI: enter API key and load menu first"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
     ('AppLog.i("bridge idle: SIP not configured")', 'AppLog.i("KOL AI: test disabled or API key missing")'),
     ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', 'KolAiConfig.key.isBlank() -> "KOL AI: API key missing"'),
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
@@ -48,11 +48,12 @@ edit(app / "MainActivity.kt", [
     ('Text("Voice SIP Agent", style = MaterialTheme.typography.headlineSmall)', 'Text("KØL AI v0.2 – Hybrid (test)", style = MaterialTheme.typography.headlineSmall)'),
     ('val cur by rt.settingsFlow.collectAsState()\n        Section("Takeover") {', '''val cur by rt.settingsFlow.collectAsState()
         val hybrid by KolHybrid.state.collectAsState()
+        val firebaseReady by KolHybrid.ready.collectAsState()
         var keyDraft by remember { mutableStateOf("") }
         var keyReady by remember { mutableStateOf(KolAiConfig.key.isNotBlank()) }
         Section("OpenAI Realtime – test") {
             Text("Kun egne testanrop. Ingen ekte bestilling, utskrift eller SMS. Samtalelyd sendes til OpenAI.")
-            Text("Modell: " + hybrid.model)
+            Text("Modell: " + hybrid.model.ifBlank { "Firebase må synkroniseres" })
             Text(if (keyReady) "API-nøkkel er lagt inn (kun i minnet)." else "Legg inn API-nøkkelen.")
             OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it },
                 label = { Text("API-nøkkel") }, singleLine = true,
@@ -64,7 +65,7 @@ edit(app / "MainActivity.kt", [
             Text("Velg bare test-SIM. Slå av automatisk svar etter testen. Maks 3 minutter per samtale.")
         }
         Section("Takeover") {'''),
-    ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || (keyReady && hybrid.menu.isNotBlank())) {'),
+    ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || (keyReady && firebaseReady)) {'),
     ('cur.takeover -> if (h.cellularReady && !h.loopbackTest) "Ready to bridge calls to the PBX" else h.readinessDetail', 'cur.takeover -> if (h.cellularReady) "KØL AI ready for test calls" else h.readinessDetail'),
     ('''            Check("SIP registration", h.sip.ready,
                 if (h.takeover) h.sip.detail else "Stopped while takeover is off")''', '''            Text("Realtime connects only when a test call arrives.")'''),
