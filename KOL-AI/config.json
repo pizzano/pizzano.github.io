@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "0.2.1",
-  "model": "gpt-realtime-2.1-mini",
+  "version": "0.2.2",
+  "model": "gpt-realtime-2.1",
   "voice": "marin",
   "greeting": "Hei, KØLs KI-assistent. Hva vil du bestille?",
   "pickupMinutes": 15,
