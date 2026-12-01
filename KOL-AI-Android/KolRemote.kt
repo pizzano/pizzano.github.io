@@ -89,7 +89,7 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
     var showWeb by remember { mutableStateOf(true) }
     Text("KØL AI yönetim ve bağlantı")
     Text(archiveStatus+" · Bekleyen kayıt: "+pending)
-    OutlinedButton(onClick={ if(archive) KolArchive.setEnabled(false) else confirmArchive=true }) {
+    OutlinedButton(onClick={ if(archive) KolArchive.setEnabled(false) else confirmArchive=true }, enabled = !rt.settingsFlow.collectAsState().value.takeover) {
         Text(if(archive) "Görüşme arşivini kapat" else "Şifreli görüşme arşivini aç")
     }
     if(confirmArchive) AlertDialog(onDismissRequest={confirmArchive=false},title={Text("Görüşmeleri kaydet")},
@@ -119,7 +119,7 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
                         "mute_off"->{rt.setMuteEarpiece(false);"queued"}
                         "takeover_off"->{rt.setTakeover(false);"queued"}
                         "takeover_on"->{
-                            if(!KolHybrid.ready.value || KolAiConfig.key.isBlank() || !rt.health.value.holdsDialer ||
+                            if(!KolHybrid.ready.value || !KolArchive.enabled.value || KolAiConfig.key.isBlank() || !rt.health.value.holdsDialer ||
                                 rt.health.value.sims.none { it.slot !in rt.settingsFlow.value.inboundExcludedSlots }) "blocked"
                             else {rt.setTakeover(true);"queued"}
                         }
