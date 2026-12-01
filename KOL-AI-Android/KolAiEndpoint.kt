@@ -77,6 +77,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             turn.put("text", (turn.optString("text") + delta).take(4000))
             if (role == "customer") liveLastInput = System.nanoTime()
             else if (closing) liveFarewellText = true
+            Unit
         }
         private fun liveBackendEvent(envelope: JSONObject) {
             val e = envelope.optJSONObject("event") ?: return
@@ -498,7 +499,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 "completed" to final, "model" to callSettings.model, "settingsVersion" to callSettings.version,
                 "cause" to cause, "orderSummary" to orderSummary, "confirmed" to confirmed,
                 "transcript" to rows, "transcriptIncomplete" to (!final || transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
-                "inputTokens" to inputTokens, "outputTokens" to outputTokens,
+                "inputTokens" to (if (live) JSONObject.NULL else inputTokens), "outputTokens" to (if (live) JSONObject.NULL else outputTokens),
                 "usageDetails" to obj("complete" to (!live && final && usageComplete && measuredResponses.isNotEmpty()),
                     "responses" to measuredResponses.size, "inputText" to inputTextTokens, "inputAudio" to inputAudioTokens,
                     "inputImage" to inputImageTokens, "cached" to cachedTokens, "cachedText" to cachedTextTokens,
