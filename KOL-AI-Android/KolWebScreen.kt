@@ -65,9 +65,15 @@ private class KolWebClient(
     private var dispatchBusy = false
     private var testedPrint = false
     private var testedSms = false
+    private val cache=KolWebCache(context,PANEL)
+    @Volatile private var candidate:KolWebCache.Page?=null
+    @Volatile private var fallbackNext=false
+    private var pageReady=false
+    private var generation=0
+    private var currentView:WebView?=null
 
     fun close() { runCatching { port?.close() }; port = null }
-    fun dispose() { disposed = true; close(); dispatchIo.shutdown() }
+    fun dispose() { disposed = true; close(); currentView=null; dispatchIo.shutdown() }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         !request.isForMainFrame || !isPanel(request.url)
@@ -75,27 +81,24 @@ private class KolWebClient(
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         if (!permitted(request.url)) return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
         if (!request.isForMainFrame || !isPanel(request.url)) return null
-        // Stage: bundle an offline UI fallback. No remote executable native code is loaded.
-        val bytes = runCatching {
-            webHttp.newCall(Request.Builder().url(PANEL).header("Cache-Control", "no-cache").build()).execute().use { r ->
-                require(r.isSuccessful)
-                val body = requireNotNull(r.body)
-                require(body.contentLength() <= 350000)
-                val source = body.source()
-                source.request(350001L)
-                require(source.buffer.size <= 350000)
-                val html = source.readUtf8()
-                require(html.startsWith("<!doctype html>", ignoreCase = true) && html.contains("KOL_ENGINE_V1"))
-                html.toByteArray(Charsets.UTF_8)
-            }
-        }.getOrElse { context.assets.open("kol-v1/index.html").use { it.readBytes() } }
-        return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(bytes))
+        val page=cache.load(fallbackNext)
+        fallbackNext=false
+        candidate=page
+        val headers=mapOf("Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://kol-grill-pizza-default-rtdb.firebaseio.com https://kol-grill-pizza-1-default-rtdb.firebaseio.com https://raw.githubusercontent.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+            "Cache-Control" to "no-store","X-Content-Type-Options" to "nosniff")
+        return WebResourceResponse("text/html","UTF-8",200,"OK",headers,ByteArrayInputStream(page.html.toByteArray(Charsets.UTF_8)))
     }
 
-    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { close() }
+    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { close();generation++;pageReady=false;currentView=view }
     override fun onPageFinished(view: WebView, url: String?) {
         if(disposed || !isPanel(url?.let(Uri::parse)) || !isPanel(view.url?.let(Uri::parse))) return
         close()
+        val pageGeneration=generation
+        main.postDelayed({
+            if(!disposed && generation==pageGeneration && !pageReady && candidate?.source=="network"){
+                fallbackNext=true;view.reload()
+            }
+        },10000L)
         val channel = view.createWebMessageChannel()
         val local = channel[0]
         port = local
@@ -109,6 +112,7 @@ private class KolWebClient(
                 val id = j.optString("id")
                 val action = j.optString("action")
                 if(!id.matches(Regex("[0-9]{1,12}"))) return
+                if(action!="panel.ready"&&!pageReady)return
                 val result = runCatching { command(action,j) }.getOrElse { false to "Komut uygulanamadı." }
                 val reply = JSONObject().put("v",1).put("id",id).put("action",action)
                     .put("ok",result.first).put("result",result.second).put("status",snapshot())
@@ -127,6 +131,7 @@ private class KolWebClient(
         return JSONObject().put("takeover",s.takeover).put("cellularReady",h.cellularReady)
             .put("ready",KolHybrid.usable()).put("version",cfg.version).put("model",cfg.model)
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
+            .put("webSource",candidate?.source?:"—").put("syncStatus",KolHybrid.syncMessage.value)
             .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
             .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",KolDispatch.ready()).put("dispatch",KolDispatch.publicStatus()).put("dispatchBusy",dispatchBusy)
             .put("sims",h.sims.joinToString { "SIM " + it.slot + " " + it.carrier + if(it.slot in s.inboundExcludedSlots) " (kapalı)" else " (açık)" })
@@ -206,6 +211,15 @@ private class KolWebClient(
         val s = rt.settingsFlow.value
         val h = rt.health.value
         return when(action) {
+            "panel.ready" -> {
+                pageReady=true
+                candidate?.let { page -> dispatchIo.execute { runCatching { cache.promote(page) } } }
+                true to "Panel bağlantısı doğrulandı."
+            }
+            "panel.rollback" -> ask("Web arayüzünü geri al","Önceki çalışan yerel web sürümü açılsın mı?"){
+                if(cache.rollback()){fallbackNext=true;currentView?.reload()}else dispatchResult("Önceki web sürümü henüz yok.")
+            }
+            "panel.reload" -> {currentView?.reload();true to "Web sürümü kontrol ediliyor."}
             "engine.status" -> true to "Durum"
             "orders.snapshot" -> true to "Siparişler"
             "orders.silence" -> { KolOrderAlarm.silence(); true to "Alarm 60 saniye susturuldu." }
