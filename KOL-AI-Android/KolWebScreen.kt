@@ -43,7 +43,7 @@ private fun permitted(u: Uri): Boolean {
         "pizzano.github.io" -> isPanel(u)
         "raw.githubusercontent.com" -> p == "/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/config.json"
         "kol-grill-pizza-default-rtdb.firebaseio.com" -> p in setOf("/settings.json", "/catalog.json", "/exampleCalls.json") ||
-            p.startsWith("/archives/") || p.startsWith("/remote/")
+            p.startsWith("/archives/") || p.startsWith("/remote/") || p.startsWith("/v1orders/")
         "kol-grill-pizza-1-default-rtdb.firebaseio.com" -> p == "/menu.json"
         else -> false
     }
@@ -104,9 +104,10 @@ private class KolWebClient(
                 val id = j.optString("id")
                 val action = j.optString("action")
                 if(!id.matches(Regex("[0-9]{1,12}"))) return
-                val result = runCatching { command(action) }.getOrElse { false to "Komut uygulanamadı." }
+                val result = runCatching { command(action,j) }.getOrElse { false to "Komut uygulanamadı." }
                 val reply = JSONObject().put("v",1).put("id",id).put("action",action)
                     .put("ok",result.first).put("result",result.second).put("status",snapshot())
+                if(action=="orders.snapshot" && result.first) reply.put("orders",KolOrders.snapshot())
                 runCatching { p.postMessage(WebMessage(reply.toString())) }
             }
         })
@@ -122,6 +123,7 @@ private class KolWebClient(
             .put("ready",KolHybrid.ready.value).put("version",cfg.version).put("model",cfg.model)
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
             .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
+            .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",false)
             .put("sims",h.sims.joinToString { "SIM " + it.slot + " " + it.carrier + if(it.slot in s.inboundExcludedSlots) " (kapalı)" else " (açık)" })
     }
     private fun ask(title: String, text: String, action: () -> Unit): Pair<Boolean,String> {
@@ -157,11 +159,23 @@ private class KolWebClient(
             }
         return true to "Yerel anahtar penceresi açıldı."
     }
-    private fun command(action: String): Pair<Boolean,String> {
+    private fun command(action: String, args: JSONObject): Pair<Boolean,String> {
         val s = rt.settingsFlow.value
         val h = rt.health.value
         return when(action) {
             "engine.status" -> true to "Durum"
+            "orders.snapshot" -> true to "Siparişler"
+            "orders.silence" -> { KolOrderAlarm.silence(); true to "Alarm 60 saniye susturuldu." }
+            "orders.dismiss" -> {
+                val id=args.optString("orderId")
+                if(!id.matches(Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"))) false to "Geçersiz sipariş."
+                else ask("Sipariş talebini kaldır", "Bu talep işleme alınmayacak. SMS veya fiş gönderilmeyecek.") { KolOrders.dismiss(id) }
+            }
+            "orders.approve" -> {
+                val minutes=args.optInt("minutes",-1)
+                if(minutes !in 1..99) false to "1–99 dakika seç."
+                else false to "Fiş ve SMS entegrasyonu doğrulanmadan sipariş kabulü açılamaz."
+            }
             "engine.stop" -> { setTakeover(false); true to "Kapatma istendi." }
             "engine.start" -> {
                 if(!KolHybrid.ready.value || KolAiConfig.key.isBlank() || !KolArchive.enabled.value ||
