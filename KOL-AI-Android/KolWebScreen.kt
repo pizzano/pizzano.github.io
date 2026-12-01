@@ -131,6 +131,7 @@ private class KolWebClient(
         return JSONObject().put("takeover",s.takeover).put("cellularReady",h.cellularReady)
             .put("ready",KolHybrid.usable()).put("version",cfg.version).put("model",cfg.model)
             .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
+            .put("remoteEnabled",KolRemote.enabled()).put("remoteStatus",KolRemote.message)
             .put("webSource",candidate?.source?:"—").put("syncStatus",KolHybrid.syncMessage.value)
             .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
             .put("orderCount",KolOrders.pendingCount()).put("orderRevision",KolOrders.revision()).put("dispatchReady",KolDispatch.ready()).put("dispatch",KolDispatch.publicStatus()).put("dispatchBusy",dispatchBusy)
@@ -220,6 +221,8 @@ private class KolWebClient(
                 if(cache.rollback()){fallbackNext=true;currentView?.reload()}else dispatchResult("Önceki web sürümü henüz yok.")
             }
             "panel.reload" -> {currentView?.reload();true to "Web sürümü kontrol ediliyor."}
+            "remote.enable" -> ask("Uzaktan yönetim","Eşleştirilmiş tarayıcılar 8 saat boyunca imzalı motor ve sipariş onay komutları verebilsin mi?"){KolRemote.start(rt)}
+            "remote.disable" -> {KolRemote.stop();true to "Uzaktan yönetim kapatıldı."}
             "engine.status" -> true to "Durum"
             "orders.snapshot" -> true to "Siparişler"
             "orders.silence" -> { KolOrderAlarm.silence(); true to "Alarm 60 saniye susturuldu." }
@@ -281,7 +284,7 @@ private class KolWebClient(
             "audio.mute" -> { rt.setMuteEarpiece(true); true to "Sonraki arama için ses ayarı istendi." }
             "audio.unmute" -> { rt.setMuteEarpiece(false); true to "Sonraki arama için ses ayarı istendi." }
             "archive.enable" -> if(s.takeover) false to "Önce otomatik cevabı kapat." else ask("Şifreli görüşme arşivi", "Arayan numarası ve metin şifreli saklanır. Müşteri bilgilendirilmelidir.") { if(!rt.settingsFlow.value.takeover) KolArchive.setEnabled(true) }
-            "archive.disable" -> if(s.takeover) false to "Önce otomatik cevabı kapat." else ask("Arşivi kapat", "Yeni görüşme kaydı durdurulsun mu?") { if(!rt.settingsFlow.value.takeover) KolArchive.setEnabled(false) }
+            "archive.disable" -> if(s.takeover) false to "Önce otomatik cevabı kapat." else ask("Arşivi kapat", "Yeni görüşme kaydı durdurulsun mu?") { if(!rt.settingsFlow.value.takeover) { KolRemote.stop(); KolDispatch.disarm(); KolArchive.setEnabled(false) } }
             "archive.copy" -> ask("Eşleştirme kodu", "Arşiv erişim anahtarını panoya kopyala. Yalnızca kendi güvenilir cihazında kullan.") {
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("KOL AI",KolArchive.pairingCode()))
