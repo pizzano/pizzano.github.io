@@ -37,6 +37,7 @@ internal data class HybridSettings(
 internal object KolHybrid {
     private const val base = "https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/"
     private const val menuUrl = "https://kol-grill-pizza-1-default-rtdb.firebaseio.com/menu.json"
+    private const val testSettingsUrl = "https://kol-grill-pizza-default-rtdb.firebaseio.com/settings.json"
     private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS).callTimeout(18, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
@@ -149,14 +150,17 @@ internal object KolHybrid {
     }
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
         try {
-            val config = JSONObject(get(base + "config.json", 80000))
+            // Open test database: read only configuration. Never upload keys, callers or orders.
+            // On an empty database use the GitHub defaults; invalid or unavailable data retains the cached snapshot.
+            val rawConfig = get(testSettingsUrl, 80000).trim()
+            val config = JSONObject(if (rawConfig == "null") get(base + "config.json", 80000) else rawConfig)
             val html = assemble(get(base + "index.html", 100000), get(base + "style.css", 100000), get(base + "app.js", 150000))
             val menu = menuText(JSONObject(get(menuUrl, 2000000)))
             val next = parse(config, menu, html)
             val cached = JSONObject().put("config",config).put("menu",menu).put("html",html)
             check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("snapshot", cached.toString()).commit())
             state.value = next
-            "Oppdatert: " + next.version + " · meny lastet"
+            "Oppdatert: " + next.version + " · " + (if (rawConfig == "null") "GitHub standard" else "Firebase") + " · meny lastet"
         } catch (_: Exception) {
             "Kunne ikke oppdatere. Beholder forrige versjon."
         }
