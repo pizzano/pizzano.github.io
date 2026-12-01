@@ -152,12 +152,12 @@ private class KolWebClient(
             hint = "sk-..."
         }
         AlertDialog.Builder(context).setTitle("OpenAI API anahtarı")
-            .setMessage("Yalnızca telefonun uygulama belleğinde kullanılır. Web sayfasına gönderilmez.")
+            .setMessage("Android Keystore ile şifreli saklanır. Web sayfasına gönderilmez.")
             .setView(input).setPositiveButton("Kullan") { _, _ ->
                 val key = input.text.toString().trim()
-                if(!disposed && !rt.settingsFlow.value.takeover && key.startsWith("sk-") && key.length in 20..512) KolAiConfig.key = key
+                if(!disposed && !rt.settingsFlow.value.takeover && !KolAiConfig.save(key)) dispatchResult("Anahtar kaydedilemedi.")
                 input.text.clear()
-            }.setNeutralButton("Anahtarı kaldır") { _, _ -> if(!rt.settingsFlow.value.takeover) KolAiConfig.key = "" }
+            }.setNeutralButton("Anahtarı kaldır") { _, _ -> if(!rt.settingsFlow.value.takeover && !KolAiConfig.clear()) dispatchResult("Anahtar diskte silinemedi. Uygulama verisini temizle.") }
             .setNegativeButton("Vazgeç", null).create().apply {
                 setOnDismissListener { input.text.clear(); dialogOpen = false }
                 show()
