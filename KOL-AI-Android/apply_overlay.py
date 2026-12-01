@@ -23,8 +23,8 @@ for module in ("app", "telephony", "privileged", "sip-pjsua2"):
     edit(root / module / "build.gradle.kts", [("version = release(37)", "version = release(36)")])
 edit(root / "app/build.gradle.kts", [
     ('applicationId = "io.github.sparkcyf.voicesipagent"', 'applicationId = "no.kolgrill.ai.hybrid"'),
-    ('versionCode = 8', 'versionCode = 11'),
-    ('versionName = "0.4.3"', 'versionName = "0.2.4-test"'),
+    ('versionCode = 8', 'versionCode = 12'),
+    ('versionName = "0.4.3"', 'versionName = "0.3.0-review"'),
     ('dependencies {', 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")'),
 ])
 edit(root / "app/src/main/res/values/strings.xml", [
@@ -43,26 +43,26 @@ edit(app / "GatewayRuntime.kt", [
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
 ])
 edit(app / "MainActivity.kt", [
-    ('        val runtime = GatewayRuntime.get(this)', '        KolHybrid.init(this)\n        val runtime = GatewayRuntime.get(this)'),
-    ('        Section("Health") {', '        Section("KØL AI – Web") { KolHybridPanel(cur.takeover) }\n        Section("Health") {'),
-    ('Text("Voice SIP Agent", style = MaterialTheme.typography.headlineSmall)', 'Text("KØL AI v0.2 – Hybrid (test)", style = MaterialTheme.typography.headlineSmall)'),
+    ('        val runtime = GatewayRuntime.get(this)', '        KolHybrid.init(this)\n        KolArchive.init(this)\n        val runtime = GatewayRuntime.get(this)'),
+    ('        Section("Health") {', '        Section("Yönetim paneli") { KolRemotePanel(rt) }\n        Section("Firebase / Yerel kayıt") { KolHybridPanel(cur.takeover) }\n        Section("Health") {'),
+    ('Text("Voice SIP Agent", style = MaterialTheme.typography.headlineSmall)', 'Text("KØL AI · Telefon sipariş asistanı", style = MaterialTheme.typography.headlineSmall)'),
     ('val cur by rt.settingsFlow.collectAsState()\n        Section("Takeover") {', '''val cur by rt.settingsFlow.collectAsState()
         val hybrid by KolHybrid.state.collectAsState()
         val firebaseReady by KolHybrid.ready.collectAsState()
         var keyDraft by remember { mutableStateOf("") }
         var keyReady by remember { mutableStateOf(KolAiConfig.key.isNotBlank()) }
-        Section("OpenAI Realtime – test") {
-            Text("Kun egne testanrop. Ingen ekte bestilling, utskrift eller SMS. Samtalelyd sendes til OpenAI.")
-            Text("Modell: " + hybrid.model.ifBlank { "Firebase må synkroniseres" })
-            Text(if (keyReady) "API-nøkkel er lagt inn (kun i minnet)." else "Legg inn API-nøkkelen.")
+        Section("OpenAI bağlantısı") {
+            Text("Görüşme sesi OpenAI tarafından işlenir. Siparişler personel kontrolü gerektirir; SMS ve yazdırma henüz bağlı değil.")
+            Text("Model: " + hybrid.model.ifBlank { "Firebase senkronizasyonu gerekli" })
+            Text(if (keyReady) "API anahtarı girildi (yalnızca bellekte)." else "API anahtarını gir.")
             OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it },
-                label = { Text("API-nøkkel") }, singleLine = true,
+                label = { Text("API anahtarı") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), enabled = !cur.takeover,
                 modifier = Modifier.fillMaxWidth())
             Button(onClick = { KolAiConfig.key = keyDraft.trim(); keyDraft = ""; keyReady = KolAiConfig.key.isNotBlank() },
-                enabled = !cur.takeover && keyDraft.trim().startsWith("sk-")) { Text("Bruk nøkkel") }
-            if (keyReady) OutlinedButton(onClick = { KolAiConfig.key = ""; keyReady = false }, enabled = !cur.takeover) { Text("Fjern nøkkel") }
-            Text("Velg bare test-SIM. Slå av automatisk svar etter testen. Maks 3 minutter per samtale.")
+                enabled = !cur.takeover && keyDraft.trim().startsWith("sk-")) { Text("Anahtarı kullan") }
+            if (keyReady) OutlinedButton(onClick = { KolAiConfig.key = ""; keyReady = false }, enabled = !cur.takeover) { Text("Anahtarı kaldır") }
+            Text("Kendi deneme SIM kartını seç. Her görüşme en fazla 3 dakika. Personel kontrolü olmadan gerçek sipariş kabul edilmez.")
         }
         Section("Takeover") {'''),
     ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || (keyReady && firebaseReady)) {'),
@@ -83,8 +83,27 @@ edit(app / "MainActivity.kt", [
 ])
 (app / "KolAiEndpoint.kt").write_text((here / "KolAiEndpoint.kt").read_text())
 (app / "KolHybrid.kt").write_text((here / "KolHybrid.kt").read_text())
+(app / "KolArchive.kt").write_text((here / "KolArchive.kt").read_text())
+(app / "KolRemote.kt").write_text((here / "KolRemote.kt").read_text())
 assets = root / "app/src/main/assets/kol"
 assets.mkdir(parents=True, exist_ok=True)
 for name in ("index.html", "style.css", "app.js"):
     shutil.copyfile(here.parent / "KOL-AI" / name, assets / name)
 print("KØL AI overlay applied; original project is retained under GPL.")
+
+# Translate native controls after applying the upstream overlay.
+edit(app / "MainActivity.kt", [
+    ("Section(\"Takeover\")", "Section(\"Otomatik cevaplama\")"),
+    ("Toggle(\"Take over calls\",", "Toggle(\"Aramaları yapay zekâ cevaplasın\","),
+    ("Toggle(\"Mute call audio on this phone\",", "Toggle(\"Telefon hoparlör sesini kapat\","),
+    ("Section(\"Health\")", "Section(\"Bağlantı durumu\")"),
+    ("Section(\"Call\")", "Section(\"Aktif görüşme\")"),
+    ("Text(\"Grant Shizuku\")", "Text(\"Shizuku izni ver\")"),
+    ("Text(\"Re-run setup\")", "Text(\"Bağlantıyı yenile\")"),
+    ("Text(\"Choose dialer in Settings\")", "Text(\"Varsayılan telefon uygulamasını seç\")"),
+    ("Text(\"Restore previous dialer\")", "Text(\"Önceki telefon uygulamasına dön\")"),
+    ("Text(\"Enable takeover\")", "Text(\"Otomatik cevaplamayı aç\")"),
+    ("Text(\"Cancel dialer change\")", "Text(\"Telefon uygulaması değişikliğini iptal et\")"),
+    ("Check(\"Call audio access\",", "Check(\"Arama sesi erişimi\","),
+    ("Text(\"KI-test: aktiv samtale vises her.\")", "Text(\"Aktif görüşme burada gösterilir.\")"),
+])
