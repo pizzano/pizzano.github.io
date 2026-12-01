@@ -93,7 +93,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         }
         fun open() {
             transition(LegState.RINGING)
-            if (!KolHybrid.ready.value || callSettings.menu.isBlank()) { hangup(HangupCause.UNAVAILABLE); return }
+            if (!KolHybrid.ready.value || callSettings.menu.isBlank() || !archive) { hangup(HangupCause.UNAVAILABLE); return }
             try {
                 timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
                 val request = Request.Builder()
@@ -105,17 +105,17 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         ws = webSocket
                         val formatJson = obj("type" to "audio/pcm", "rate" to 24000)
                         val endTool = obj("type" to "function", "name" to "end_call",
-                            "description" to "End the test call after saying goodbye. Only use when caller explicitly wants to finish.",
+                            "description" to "End the call politely after goodbye, when the caller wants to finish.",
                             "parameters" to obj("type" to "object", "properties" to obj(), "additionalProperties" to false))
                         val summaryTool = obj("type" to "function", "name" to "save_test_order",
-                            "description" to "Save one unverified local test order summary only after the caller explicitly confirms the complete order. Never include personal data. No real order is sent.",
+                            "description" to "Save one order request summary only after the caller explicitly confirms the complete order. Never include personal data in the summary. The restaurant staff must review before accepting.",
                             "parameters" to obj("type" to "object",
                                 "properties" to obj("summary" to obj("type" to "string", "description" to "Short Norwegian list of all items, quantities, sizes, choices and notes; no personal data"),
                                     "confirmed" to obj("type" to "boolean")),
                                 "required" to JSONArray().put("summary").put("confirmed"), "additionalProperties" to false))
                         val session = obj("type" to "realtime",
                             "output_modalities" to JSONArray().put("audio"),
-                            "instructions" to (callSettings.instructions + "\n\n" + callSettings.menu + "\nSimulert hentetid: " + callSettings.pickupMinutes + " minutter. Kun egne testanrop. Opplys alltid at dette er en test; ikke lov ekte bestilling, hentetid, utskrift eller SMS. Ikke samle inn personopplysninger. Bruk save_test_order bare etter eksplisitt bekreftelse. Si ha det før end_call."),
+                            "instructions" to (callSettings.instructions + "\n\n" + callSettings.menu + "\nVeiledende hentetid (ikke bekreftet): " + callSettings.pickupMinutes + " minutter. VIKTIG: Du tar imot et bestillingsønske for personalkontroll, ikke en endelig bekreftet ordre. Ikke lov at kjøkkenet har fått ordren, hentetid, utskrift eller SMS. Opplys at du er KI og at samtalen skrives ned. Ikke be om navn eller telefonnummer. Bruk save_test_order bare etter uttrykkelig bekreftelse. Si at personalet må bekrefte bestillingen. Si ha det før end_call."),
                             "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs)).apply { if (archive) put("transcription", obj("model" to "gpt-4o-mini-transcribe", "language" to "no")) }, "output" to obj("format" to formatJson, "voice" to callSettings.voice)),
                             "tools" to JSONArray().put(endTool).put(summaryTool))
                         if (!send(obj("type" to "session.update", "session" to session))) hangup(HangupCause.UNAVAILABLE)
@@ -216,7 +216,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             override fun setClockListener(listener: FrameClockListener?) {}
             override fun readFrame(): ShortArray {
                 if (connected && !ended.get() && greeted.compareAndSet(false, true)) {
-                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ((if (archive) "Si først: Dette er en KI-assistent. Samtalen blir skrevet ned for oppfølging av bestillingen. Dette er foreløpig en prøvebestilling. " else "Si kort at dette er en test. ") + "Hils så: " + callSettings.greeting)))))
+                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ((if (archive) "Si først: Du snakker med en KI-assistent. Samtalen skrives ned. Personalet må bekrefte bestillingen. " else "Si at personalet må bekrefte bestillingen. ") + "Hils så: " + callSettings.greeting)))))
                         timer.execute { hangup(HangupCause.UNAVAILABLE) }
                 }
                 val samples = ShortArray(480)
@@ -252,12 +252,12 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             ws?.cancel(); ws = null
             synchronized(lock) { playback.clear(); oddByte = null }
             transition(LegState.ENDED, cause)
-            if (archive && everConnected) {
+            if (archive) {
                 val record = synchronized(transcriptLock) {
                     val rows = JSONArray()
                     turns.values.filter { it.optString("text").isNotBlank() }.forEach { rows.put(it) }
                     obj("id" to id, "caller" to callerNumber.take(80), "startedAt" to startedAt,
-                        "endedAt" to System.currentTimeMillis(), "model" to callSettings.model,
+                        "endedAt" to System.currentTimeMillis(), "connected" to everConnected, "model" to callSettings.model,
                         "settingsVersion" to callSettings.version, "cause" to cause.toString(),
                         "orderSummary" to orderSummary, "confirmed" to summaryStored.get(),
                         "transcript" to rows, "transcriptIncomplete" to (transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
