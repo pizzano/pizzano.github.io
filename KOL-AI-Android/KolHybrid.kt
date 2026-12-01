@@ -1,6 +1,8 @@
 package io.github.sparkcyf.voicesipagent.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -26,11 +28,11 @@ import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 internal data class HybridSettings(
-    val version: String = "bundled",
-    val model: String = "gpt-realtime-2.1-mini",
-    val voice: String = "marin",
-    val greeting: String = "Hei, du snakker med KØLs KI-assistent. Hva ønsker du å bestille?",
-    val instructions: String = "Snakk kort på norsk. Dette er kun en test, ingen ekte bestilling.",
+    val version: String = "",
+    val model: String = "",
+    val voice: String = "",
+    val greeting: String = "",
+    val instructions: String = "",
     val pickupMinutes: Int = 15,
     val silenceMs: Int = 700,
     val menu: String = "",
@@ -46,6 +48,9 @@ internal object KolHybrid {
         .followRedirects(false).followSslRedirects(false).build()
     val state = MutableStateFlow(HybridSettings())
     val history = MutableStateFlow("[]")
+    val ready = MutableStateFlow(false)
+    val syncing = MutableStateFlow(false)
+    val syncMessage = MutableStateFlow("Firebase må synkroniseres")
     private lateinit var app: Context
     private var initialized = false
     @Synchronized fun init(context: Context) {
@@ -151,22 +156,32 @@ internal object KolHybrid {
         return b.toString()
     }
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
+        if (!syncing.compareAndSet(false, true)) return@withContext "Synkronisering pågår"
+        ready.value = false
         try {
-            // Open test database: read only configuration. Never upload keys, callers or orders.
-            // Firebase is the sole source of mutable settings; keep only a last-known Firebase snapshot.
+            // Settings and menu must be valid; the optional GitHub view must never block them.
             val rawConfig = get(testSettingsUrl, 80000).trim()
-            if (rawConfig == "null") return@withContext "Firebase mangler innstillinger. Lagre dem i webpanelet først."
+            require(rawConfig != "null") { "Firebase mangler innstillinger" }
             val config = JSONObject(rawConfig)
-            val html = assemble(get(base + "index.html", 100000), get(base + "style.css", 100000), get(base + "app.js", 150000))
             val menu = menuText(JSONObject(get(menuUrl, 2000000)))
-            val next = parse(config, menu, html)
+            val next = parse(config, menu, state.value.html)
             val cached = JSONObject().put("config",config).put("menu",menu).put("html",html)
             check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("firebase_snapshot", cached.toString()).commit())
             state.value = next
-            "Oppdatert: " + next.version + " · Firebase · meny lastet"
+            ready.value = true
+            syncMessage.value = "Oppdatert: " + next.version + " · Firebase · meny lastet"
+            syncMessage.value
         } catch (_: Exception) {
-            "Kunne ikke oppdatere. Beholder forrige versjon."
-        }
+            syncMessage.value = "Synkronisering mislyktes. Oppdater før nye testanrop."
+            syncMessage.value
+        } finally { syncing.value = false }
+    }
+    suspend fun refreshWeb(): String = withContext(Dispatchers.IO) {
+        try {
+            val html = assemble(get(base + "index.html", 100000), get(base + "style.css", 100000), get(base + "app.js", 150000))
+            state.value = state.value.copy(html = html)
+            "GitHub-visning oppdatert"
+        } catch (_: Exception) { "Beholder lokal visning. Firebase-innstillinger er uendret." }
     }
     @Synchronized fun saveSummary(id: String, summary: String): Boolean {
         if (!initialized || summary.isBlank() || summary.length > 1500) return false
@@ -210,6 +225,9 @@ internal fun KolHybridPanel(takeover: Boolean) {
     val scope = rememberCoroutineScope()
     val settings by KolHybrid.state.collectAsState()
     val history by KolHybrid.history.collectAsState()
+    val ready by KolHybrid.ready.collectAsState()
+    val syncing by KolHybrid.syncing.collectAsState()
+    val syncMessage by KolHybrid.syncMessage.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("GitHub / Firebase") }
     var clearConfirm by remember { mutableStateOf(false) }
@@ -224,9 +242,11 @@ internal fun KolHybridPanel(takeover: Boolean) {
         }
     }
     LaunchedEffect(Unit) { if (!takeover) refresh() }
+    Text(if (ready) "Firebase: " + settings.version + " · " + settings.model + " · " + settings.voice else syncMessage)
     Text(status)
+    OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pizzano.github.io/KOL-AI/index.html"))) } }) { Text("Åpne kontrollpanel") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { refresh() }, enabled = !takeover && !busy) { Text(if (busy) "Henter…" else "Oppdater") }
+        OutlinedButton(onClick = { refresh() }, enabled = !takeover && !busy && !syncing) { Text(if (busy || syncing) "Henter…" else "Synkroniser Firebase") }
         OutlinedButton(onClick = { clearConfirm = true }, enabled = !takeover && !busy) { Text("Slett testhistorikk") }
     }
     if (clearConfirm) AlertDialog(onDismissRequest = { clearConfirm = false },
@@ -260,6 +280,10 @@ internal fun KolHybridPanel(takeover: Boolean) {
             }) { Text("Lagre testdata") } },
             dismissButton = { TextButton(onClick = { selectedExport = null }) { Text("Avbryt") } })
     }
+    var showLocal by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { showLocal = !showLocal }) { Text(if (showLocal) "Skjul lokal historikk" else "Vis lokal testhistorikk") }
+    if (showLocal) {
+    OutlinedButton(onClick = { busy = true; scope.launch { try { status = KolHybrid.refreshWeb() } finally { busy = false } } }, enabled = !takeover && !busy && !syncing) { Text("Oppdater GitHub-visning") }
     val payload = JSONObject().put("version",settings.version).put("menuReady",settings.menu.isNotBlank())
         .put("model",settings.model).put("voice",settings.voice).put("pickupMinutes",settings.pickupMinutes)
         .put("greeting",settings.greeting).put("orders",JSONArray(history)).toString()
@@ -290,5 +314,6 @@ internal fun KolHybridPanel(takeover: Boolean) {
             }, onReset = null, onRelease = { w -> w.destroy() })
         }
     } else Text("Webvisning ikke tilgjengelig. Android-kontrollene fungerer fortsatt.")
-    if (settings.menu.isBlank()) Text("Meny mangler. Oppdater før en test.")
+    }
+    if (!ready) Text("Synkroniser Firebase før en test.")
 }
