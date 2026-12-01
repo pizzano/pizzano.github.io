@@ -3,24 +3,20 @@ package io.github.sparkcyf.voicesipagent.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
@@ -86,11 +82,11 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
     var message by remember { mutableStateOf("Kapalı") }
     var confirm by remember { mutableStateOf(false) }
     var confirmArchive by remember { mutableStateOf(false) }
-    var showWeb by remember { mutableStateOf(true) }
-    Text("KØL AI yönetim ve bağlantı")
-    Text(archiveStatus+" · Bekleyen kayıt: "+pending)
-    OutlinedButton(onClick={ if(archive) KolArchive.setEnabled(false) else confirmArchive=true }, enabled = !rt.settingsFlow.collectAsState().value.takeover) {
-        Text(if(archive) "Görüşme arşivini kapat" else "Şifreli görüşme arşivini aç")
+    Text(archiveStatus+" · Bekleyen kayıt: "+pending, style = MaterialTheme.typography.bodySmall)
+    val currentSettings by rt.settingsFlow.collectAsState()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("Şifreli görüşme arşivi", Modifier.weight(1f))
+        Switch(checked = archive, onCheckedChange = { if (it) confirmArchive = true else KolArchive.setEnabled(false) }, enabled = !currentSettings.takeover)
     }
     if(confirmArchive) AlertDialog(onDismissRequest={confirmArchive=false},title={Text("Görüşmeleri kaydet")},
         text={Text("Arayan numarası ve yazılı konuşma şifrelenir. Arayan bilgilendirilmelidir. Eşleştirme kodunu güvenli saklayın; kaybolursa arşiv açılamaz.")},
@@ -99,10 +95,11 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
     OutlinedButton(onClick={
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("KOL AI",KolArchive.pairingCode()))
-    }) { Text("Panel eşleştirme kodunu kopyala") }
-    Text("Uzaktan yönetim: "+message)
-    if(session==null) OutlinedButton(onClick={confirm=true}) { Text("Uzaktan yönetimi aç") }
-    else OutlinedButton(onClick={session=null;message="Kapalı"}){Text("Uzaktan yönetimi kapat")}
+    }, modifier = Modifier.fillMaxWidth()) { Text("Eşleştirme kodunu kopyala") }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text("Uzaktan yönetim"); Text(message, style = MaterialTheme.typography.bodySmall) }
+        Switch(checked = session != null, onCheckedChange = { if(it) confirm=true else { session=null;message="Kapalı" } })
+    }
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Uzaktan yönetim açılsın mı?")},
         text={Text("Kendi deneme SIM kartınızı seçin. Eşleştirme kodunu yalnızca kendi panelinizde kullanın. Uygulamayı açık tutun.")},
         confirmButton={TextButton(onClick={session=RemoteSession(KolArchive.pairingCode());confirm=false;message="Aktif"}){Text("Aç")}},
@@ -138,30 +135,8 @@ internal fun KolRemotePanel(rt:GatewayRuntime) {
             delay(3000)
         }
     }
-    OutlinedButton(onClick={showWeb=!showWeb}){Text(if(showWeb)"Paneli gizle" else "Paneli göster")}
-    if(showWeb) AndroidView(modifier=Modifier.fillMaxWidth().height(620.dp),factory={
-        WebView(context).apply {
-            settings.javaScriptEnabled=true
-            settings.allowFileAccess=false
-            settings.allowContentAccess=false
-            settings.domStorageEnabled=false
-            settings.javaScriptCanOpenWindowsAutomatically=false
-            webViewClient=object:WebViewClient(){
-                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
-                    request.url.scheme!="https" || request.url.host!="pizzano.github.io" || request.url.path!="/KOL-AI/index.html"
-                override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse?{
-                    val u=request.url
-                    val ok=u.scheme=="https" && when(u.host){
-                        "pizzano.github.io"->u.path=="/KOL-AI/index.html"
-                        "raw.githubusercontent.com"->u.path=="/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/config.json"
-                        "kol-grill-pizza-default-rtdb.firebaseio.com"->u.path=="/settings.json" || u.path=="/catalog.json" || u.path=="/testOrders.json" || (u.path?:"").startsWith("/remote/") || (u.path?:"").startsWith("/archives/")
-                        "kol-grill-pizza-1-default-rtdb.firebaseio.com"->u.path=="/menu.json"
-                        else->false
-                    }
-                    return if(ok)null else WebResourceResponse("text/plain","utf-8",ByteArrayInputStream(ByteArray(0)))
-                }
-            }
-            loadUrl(panel)
-        }
-    },onReset=null,onRelease={it.destroy()})
+    Button(onClick = {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(panel))) }
+            .onFailure { message = "Tarayıcı açılamadı. pizzano.github.io/KOL-AI/index.html adresini aç." }
+    }, modifier = Modifier.fillMaxWidth()) { Text("Yönetim panelini aç") }
 }
