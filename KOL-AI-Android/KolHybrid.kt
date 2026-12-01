@@ -119,8 +119,72 @@ internal data class KolAdvanced(
 internal object KolHybrid {
     private const val base = "https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/"
     private const val testDb = "https://kol-grill-pizza-default-rtdb.firebaseio.com"
-    private const val testSettingsUrl = "$testDb/settings.json"
-    private const val catalogUrl = "$testDb/catalog.json"
+    fun configUrl(kind:String):String {
+        require(kind in setOf("settings","catalog"))
+        val id=KolArchive.pairingCode().substringBefore(":")
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        return "$testDb/v1config/$id/$kind.json"
+    }
+    private data class SignedConfig(val revision:Long,val payload:String,val signature:String)
+    private val verified=mutableMapOf<String,SignedConfig>()
+    private val liveKinds=mutableSetOf<String>()
+    private val lastSeen=mutableMapOf<String,Long>()
+    private fun signedPrefs()=app.getSharedPreferences("kol_signed_config_v1",Context.MODE_PRIVATE)
+    private fun readEnvelope(kind:String,raw:String):SignedConfig {
+        val j=JSONObject(raw)
+        require(j.getInt("v")==1)
+        val revision=j.getLong("revision")
+        val payload=j.getString("payload")
+        val sig=j.getString("signature")
+        require(revision in 1..9007199254740991L && sig.matches(Regex("[a-f0-9]{64}")))
+        require(payload.length in 2..(if(kind=="settings")80000 else 2000000))
+        val code=KolArchive.pairingCode()
+        val id=code.substringBefore(":")
+        val secret=code.substringAfter(":")
+        require(secret.matches(Regex("[a-f0-9]{64}")))
+        val mac=javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(Charsets.UTF_8),"HmacSHA256"))
+        val expected=mac.doFinal(("kol-config-v1|"+id+"|"+kind+"|"+revision+"|"+payload).toByteArray(Charsets.UTF_8))
+            .joinToString(""){"%02x".format(it.toInt() and 255)}
+        require(java.security.MessageDigest.isEqual(expected.toByteArray(),sig.toByteArray()))
+        return SignedConfig(revision,payload,sig)
+    }
+    private fun candidate(settings:SignedConfig,catalog:SignedConfig)=
+        parse(JSONObject(settings.payload),catalogText(JSONObject(catalog.payload)),state.value.html)
+    @Synchronized fun touch(kind:String) {
+        if(kind in liveKinds)lastSeen[kind]=android.os.SystemClock.elapsedRealtime()
+    }
+    @Synchronized fun usable():Boolean {
+        val now=android.os.SystemClock.elapsedRealtime()
+        return ready.value && listOf("settings","catalog").all { k -> lastSeen[k]?.let{now-it<=300000L}==true }
+    }
+    @Synchronized fun reject(kind:String) {
+        liveKinds.remove(kind);lastSeen.remove(kind);ready.value=false
+        syncMessage.value="İmzalı Firebase ayarı doğrulanamadı; yeni siparişler engellendi."
+    }
+    @Synchronized fun accept(kind:String,raw:String):Boolean {
+        require(kind in setOf("settings","catalog"))
+        return try {
+            val next=readEnvelope(kind,raw)
+            val old=verified[kind]
+            if(old!=null&&next.revision<old.revision)return false
+            require(old==null||next.revision!=old.revision||next.signature==old.signature)
+            // Validate each component before it can advance the persisted revision.
+            if(kind=="settings")parse(JSONObject(next.payload),"",state.value.html)
+            else catalogText(JSONObject(next.payload))
+            val staged=verified.toMutableMap().apply{put(kind,next)}
+            val merged=if(staged.keys.containsAll(listOf("settings","catalog")))candidate(staged.getValue("settings"),staged.getValue("catalog"))else null
+            if(old?.signature!=next.signature){
+                check(signedPrefs().edit().putString(kind,raw).commit())
+                verified[kind]=next
+            }
+            liveKinds.add(kind);touch(kind)
+            if(merged!=null)state.value=merged
+            ready.value=merged!=null&&liveKinds.containsAll(listOf("settings","catalog"))
+            syncMessage.value=if(ready.value)"İmzalı Firebase ayarları doğrulandı: "+state.value.version else "İmzalı ayarlar ve katalog bekleniyor."
+            true
+        }catch(_:Exception){reject(kind);false}
+    }
     private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS).callTimeout(18, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
@@ -141,10 +205,19 @@ internal object KolHybrid {
                 a.open("kol/style.css").bufferedReader().use { it.readText() },
                 a.open("kol/app.js").bufferedReader().use { it.readText() }))
         }.getOrDefault(HybridSettings())
-        state.value = runCatching {
-            val cached = JSONObject(prefs.getString("catalog_snapshot_v1", "") ?: "")
-            parse(cached.getJSONObject("config"), cached.getString("menu"), cached.getString("html"))
-        }.getOrDefault(bundled)
+        state.value=bundled
+        for(kind in listOf("settings","catalog")){
+            runCatching {
+                val raw=signedPrefs().getString(kind,null)?:return@runCatching
+                val v=readEnvelope(kind,raw)
+                if(kind=="settings")parse(JSONObject(v.payload),"",state.value.html)else catalogText(JSONObject(v.payload))
+                verified[kind]=v
+            }
+        }
+        if(verified.keys.containsAll(listOf("settings","catalog")))runCatching {
+            state.value=candidate(verified.getValue("settings"),verified.getValue("catalog"))
+        }
+        // Cached settings are displayed, but a fresh signed server snapshot is required after restart.
         history.value = runCatching { JSONArray(prefs.getString("test_history", "[]")).toString() }.getOrDefault("[]")
         initialized = true
     }
@@ -257,27 +330,17 @@ internal object KolHybrid {
         require(info.length <= 50000)
         return info.toString()
     }
+    suspend fun refreshKind(kind:String):Boolean=withContext(Dispatchers.IO) {
+        try { accept(kind,get(configUrl(kind),if(kind=="settings")180000 else 4200000)) }
+        catch(_:Exception){syncMessage.value="Firebase bağlantısı kesildi; son imzalı ayarlar sınırlı süre geçerli.";false}
+    }
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
         if (!syncing.compareAndSet(false, true)) return@withContext "Senkronizasyon devam ediyor"
-        val previouslyReady = ready.value
         try {
-            // Keep the last validated immutable settings while a new snapshot is checked.
-            val rawConfig = get(testSettingsUrl, 80000).trim()
-            require(rawConfig != "null") { "Firebase mangler innstillinger" }
-            val config = JSONObject(rawConfig)
-            val menu = catalogText(JSONObject(get(catalogUrl, 2000000)))
-            val next = parse(config, menu, state.value.html)
-            val cached = JSONObject().put("config",config).put("menu",menu).put("html",next.html)
-            check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("catalog_snapshot_v1", cached.toString()).commit())
-            state.value = next
-            ready.value = true
-            syncMessage.value = "Güncellendi: " + next.version + " · Firebase · menü yüklendi"
+            refreshKind("settings")
+            refreshKind("catalog")
             syncMessage.value
-        } catch (_: Exception) {
-            ready.value = previouslyReady
-            syncMessage.value = if (previouslyReady) "Senkronizasyon başarısız. Son doğrulanmış ayarlar kullanılıyor." else "Senkronizasyon başarısız. Aramaları açmadan önce yenile."
-            syncMessage.value
-        } finally { syncing.value = false }
+        } finally { syncing.value=false }
     }
     suspend fun refreshWeb(): String = withContext(Dispatchers.IO) {
         try {
