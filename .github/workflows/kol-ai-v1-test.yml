@@ -1,7 +1,7 @@
 name: KOL AI V1 test APK
 on:
   push:
-    branches: [kol-ai-v1]
+    branches: [kol-ai-v1, kol-ai-live-1.1]
     paths: ['KOL-AI-Android/**', 'KOL-AI/v1/**', '.github/workflows/kol-ai-v1-test.yml']
   workflow_dispatch:
 concurrency:
@@ -44,7 +44,7 @@ jobs:
       - name: Build native dependencies
         working-directory: upstream-voice-agent
         run: bash sip-pjsua2/native/build-pjsua2.sh
-      - name: Build test APK (direct Realtime)
+      - name: Build test APK (Realtime and experimental Live)
         working-directory: upstream-voice-agent
         run: |
           chmod +x gradlew
