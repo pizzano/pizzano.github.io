@@ -52,7 +52,12 @@ internal data class KolAdvanced(
     val paused: Boolean = false,
     val days: Set<Int> = setOf(1,3,4,5,6,7),
     val opens: String = "14:00",
-    val closes: String = "22:00"
+    val closes: String = "22:00",
+    val orderAlarmEnabled: Boolean = true,
+    val orderAlarmRepeatSeconds: Int = 30,
+    val orderAlarmVolume: Int = 80,
+    val orderAlarmLanguage: String = "no",
+    val orderAlarmMessage: String = "Ny telefonbestilling. Vennligst bekreft bestillingen."
 ) {
     fun isOpen(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Oslo"))): Boolean {
         val local = now.withZoneSameInstant(java.time.ZoneId.of("Europe/Oslo"))
@@ -89,7 +94,11 @@ internal data class KolAdvanced(
                 int("idleSeconds",defaults.idleSeconds), int("maxCallSeconds",defaults.maxCallSeconds),
                 str("idleGoodbye",defaults.idleGoodbye), str("closedGoodbye",defaults.closedGoodbye),
                 if(a.has("paused")) a.get("paused").let { require(it is Boolean); it } else defaults.paused,
-                days, str("opens",defaults.opens), str("closes",defaults.closes))
+                days, str("opens",defaults.opens), str("closes",defaults.closes),
+                if(a.has("orderAlarmEnabled")) a.get("orderAlarmEnabled").let { require(it is Boolean); it } else defaults.orderAlarmEnabled,
+                int("orderAlarmRepeatSeconds",defaults.orderAlarmRepeatSeconds),
+                int("orderAlarmVolume",defaults.orderAlarmVolume),
+                str("orderAlarmLanguage",defaults.orderAlarmLanguage), str("orderAlarmMessage",defaults.orderAlarmMessage))
             require(cfg.noiseReduction in setOf("off","near_field","far_field"))
             require(cfg.reasoning in setOf("default","minimal","low","medium","high","xhigh"))
             require(cfg.maxOutputTokens == 0 || cfg.maxOutputTokens in 256..4096)
@@ -98,6 +107,10 @@ internal data class KolAdvanced(
             require(cfg.maxCallSeconds in 30..600)
             require(cfg.idleGoodbye.isNotBlank() && cfg.idleGoodbye.length <= 300 && cfg.closedGoodbye.isNotBlank() && cfg.closedGoodbye.length <= 300)
             require(cfg.opens.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) && cfg.closes.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) && cfg.opens < cfg.closes)
+            require(cfg.orderAlarmRepeatSeconds == 0 || cfg.orderAlarmRepeatSeconds in 10..300)
+            require(cfg.orderAlarmVolume in 0..100)
+            require(cfg.orderAlarmLanguage in setOf("no","tr"))
+            require(cfg.orderAlarmMessage.isNotBlank() && cfg.orderAlarmMessage.length<=200)
             return cfg
         }
     }
