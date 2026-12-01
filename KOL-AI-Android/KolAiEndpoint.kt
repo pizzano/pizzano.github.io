@@ -52,6 +52,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
     private inner class AiLeg(id: String, target: String, private val pcm: PcmFormat, private val callerNumber: String) :
         AbstractCallLeg(id, "kol-ai", LegDirection.OUTBOUND, Party(target), target) {
         private val callSettings = KolHybrid.state.value
+        private val advanced = callSettings.advanced
+        private val orderingOpenAtStart = advanced.isOpen()
         private val archive = KolArchive.enabled.value
         private val startedAt = System.currentTimeMillis()
         private val transcriptLock = Any()
@@ -59,6 +61,50 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         private var orderSummary = ""
         private var inputTokens = 0L
         private var outputTokens = 0L
+        private val measuredResponses = mutableSetOf<String>()
+        private var inputTextTokens = 0L
+        private var inputAudioTokens = 0L
+        private var inputImageTokens = 0L
+        private var cachedTokens = 0L
+        private var cachedTextTokens = 0L
+        private var cachedAudioTokens = 0L
+        private var cachedImageTokens = 0L
+        private var outputTextTokens = 0L
+        private var outputAudioTokens = 0L
+        private var usageComplete = true
+        private fun recordUsage(response: JSONObject?) = synchronized(transcriptLock) {
+            val responseId = response?.optString("id").orEmpty()
+            if (responseId.isBlank()) { usageComplete = false; return@synchronized }
+            if (!measuredResponses.add(responseId)) return@synchronized
+            val usage = response?.optJSONObject("usage")
+            if (usage == null) { usageComplete = false; return@synchronized }
+            val input = usage.optLong("input_tokens", -1)
+            val output = usage.optLong("output_tokens", -1)
+            if (input < 0 || output < 0) { usageComplete = false; return@synchronized }
+            inputTokens += input
+            outputTokens += output
+            val i = usage.optJSONObject("input_token_details")
+            val o = usage.optJSONObject("output_token_details")
+            val c = i?.optJSONObject("cached_tokens_details")
+            val it = i?.optLong("text_tokens", -1) ?: -1
+            val ia = i?.optLong("audio_tokens", -1) ?: -1
+            val ii = i?.optLong("image_tokens", 0) ?: -1
+            val ct = i?.optLong("cached_tokens", -1) ?: -1
+            val cText = c?.optLong("text_tokens", if(ct == 0L) 0 else -1) ?: if(ct == 0L) 0 else -1
+            val cAudio = c?.optLong("audio_tokens", if(ct == 0L) 0 else -1) ?: if(ct == 0L) 0 else -1
+            val cImage = c?.optLong("image_tokens", 0) ?: if(ct == 0L) 0 else -1
+            val ot = o?.optLong("text_tokens", -1) ?: -1
+            val oa = o?.optLong("audio_tokens", -1) ?: -1
+            if (listOf(it,ia,ii,ct,cText,cAudio,cImage,ot,oa).any { n -> n < 0L } ||
+                it+ia+ii != input || ot+oa != output || cText+cAudio+cImage != ct ||
+                cText>it || cAudio>ia || cImage>ii) {
+                usageComplete = false
+                return@synchronized
+            }
+            inputTextTokens += it; inputAudioTokens += ia; inputImageTokens += ii
+            cachedTokens += ct; cachedTextTokens += cText; cachedAudioTokens += cAudio; cachedImageTokens += cImage
+            outputTextTokens += ot; outputAudioTokens += oa
+        }
         private var transcriptionIncomplete = false
         @Volatile private var everConnected = false
         private fun markTurn(event: JSONObject, role: String) = synchronized(transcriptLock) {
@@ -85,6 +131,24 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         private var finishAfterAudio = false
         private var responseDone = false
         private var drainedFrames = 0
+        private var speaking = false
+        private var silentSince = 0L
+        @Volatile private var closing = false
+        private var closingDeadline: java.util.concurrent.ScheduledFuture<*>? = null
+        // Caller silence is measured after the generated audio has drained, not while AI is speaking.
+        private fun beginFarewell(message: String) {
+            closing = true
+            silentSince = 0L
+            responseDone = false
+            finishAfterAudio = true
+            drainedFrames = 0
+            if (!send(obj("type" to "response.create", "response" to obj(
+                    "instructions" to ("Si bare følgende på norsk, uten verktøy eller ekstra ord: " + message),
+                    "tool_choice" to "none")))) {
+                timer.execute { hangup(HangupCause.UNAVAILABLE) }
+            }
+            closingDeadline = timer.schedule({ hangup(HangupCause.NORMAL) }, 12, TimeUnit.SECONDS)
+        }
 
         private fun send(event: JSONObject): Boolean {
             val socket = ws ?: return false
@@ -113,11 +177,23 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                 "properties" to obj("summary" to obj("type" to "string", "description" to "Short Norwegian list of all items, quantities, sizes, choices and notes; no personal data"),
                                     "confirmed" to obj("type" to "boolean")),
                                 "required" to JSONArray().put("summary").put("confirmed"), "additionalProperties" to false))
-                        val session = obj("type" to "realtime",
-                            "output_modalities" to JSONArray().put("audio"),
-                            "instructions" to (callSettings.instructions + "\n\n" + callSettings.menu + "\nVeiledende hentetid (ikke bekreftet): " + callSettings.pickupMinutes + " minutter. VIKTIG: Du tar imot et bestillingsønske for personalkontroll, ikke en endelig bekreftet ordre. Ikke lov at kjøkkenet har fått ordren, hentetid, utskrift eller SMS. Opplys at du er KI og at samtalen skrives ned. Ikke be om navn eller telefonnummer. Bruk save_test_order bare etter uttrykkelig bekreftelse. Si at personalet må bekrefte bestillingen. Si ha det før end_call."),
-                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs)).apply { if (archive) put("transcription", obj("model" to "gpt-4o-mini-transcribe", "language" to "no")) }, "output" to obj("format" to formatJson, "voice" to callSettings.voice)),
-                            "tools" to JSONArray().put(endTool).put(summaryTool))
+                        val inputAudio = obj("format" to formatJson,
+                            "turn_detection" to (if(orderingOpenAtStart) obj("type" to "server_vad", "create_response" to true,
+                                "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs) else JSONObject.NULL),
+                            "noise_reduction" to (if(advanced.noiseReduction == "off") JSONObject.NULL else obj("type" to advanced.noiseReduction)))
+                        if(archive) inputAudio.put("transcription",obj("model" to advanced.transcriptionModel,"language" to "no"))
+                        val rules = if(orderingOpenAtStart) callSettings.instructions + "\n\n" + callSettings.menu +
+                            "\n" + advanced.hoursText() + "\nVeiledende hentetid (ikke bekreftet): " + callSettings.pickupMinutes +
+                            " minutter. VIKTIG: Kun bestillingsønske for personalkontroll. Ikke lov kjøkkenbehandling, hentetid, utskrift eller SMS. Opplys om KI og transkripsjon. Ikke be om navn eller nummer. save_test_order bare etter tydelig bekreftelse. Si ha det før end_call."
+                            else "Restauranten tar ikke imot bestillinger nå. " + advanced.hoursText() +
+                                " Opplys at du er KI og at samtalen skrives ned. Ikke ta imot eller bekreft en ordre. Si bare den korte avslutningsmeldingen."
+                        val session = obj("type" to "realtime", "output_modalities" to JSONArray().put("audio"),
+                            "instructions" to rules,
+                            "audio" to obj("input" to inputAudio, "output" to obj("format" to formatJson,"voice" to callSettings.voice)),
+                            "tools" to (if(orderingOpenAtStart) JSONArray().put(endTool).put(summaryTool) else JSONArray()))
+                        if(advanced.maxOutputTokens > 0) session.put("max_output_tokens",advanced.maxOutputTokens)
+                        if(callSettings.model in setOf("gpt-realtime-2","gpt-realtime-2.1","gpt-realtime-2.1-mini") && advanced.reasoning != "default")
+                            session.put("reasoning",obj("effort" to advanced.reasoning))
                         if (!send(obj("type" to "session.update", "session" to session))) hangup(HangupCause.UNAVAILABLE)
                     }
                     override fun onMessage(webSocket: WebSocket, text: String) {
@@ -131,7 +207,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                     timeout?.cancel(false)
                                     if (transition(LegState.CONNECTED)) {
                                         publishMedia(port)
-                                        maxCall = timer.schedule({ hangup(HangupCause.NORMAL) }, 180, TimeUnit.SECONDS)
+                                        maxCall = timer.schedule({ hangup(HangupCause.NORMAL) }, advanced.maxCallSeconds.toLong(), TimeUnit.SECONDS)
                                         AppLog.i("KOL AI: realtime session ready (test)")
                                     }
                                 }
@@ -142,15 +218,20 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                 "response.output_audio_transcript.done" -> completeTurn(event, "assistant")
                                 "conversation.item.input_audio_transcription.failed" -> synchronized(transcriptLock) { transcriptionIncomplete = true }
                                 "input_audio_buffer.speech_started" -> synchronized(lock) {
-                                    playback.clear(); oddByte = null; finishAfterAudio = false; responseDone = false
+                                    if(!closing) {
+                                        speaking = true; silentSince = 0L
+                                        playback.clear(); oddByte = null; finishAfterAudio = false; responseDone = false
+                                    }
+                                }
+                                "input_audio_buffer.speech_stopped" -> synchronized(lock) {
+                                    speaking = false; silentSince = 0L
                                 }
                                 "response.function_call_arguments.done" -> if (event.optString("name") == "end_call") synchronized(lock) { finishAfterAudio = true }
-                                "response.created" -> synchronized(lock) { responseDone = false; drainedFrames = 0 }
+                                "response.created" -> synchronized(lock) { responseDone = false; drainedFrames = 0; silentSince = 0L }
                                 "response.done" -> {
-                                    synchronized(lock) { responseDone = true }
-                                    val usage = event.optJSONObject("response")?.optJSONObject("usage")
-                                    if (usage != null) synchronized(transcriptLock) { inputTokens += usage.optLong("input_tokens"); outputTokens += usage.optLong("output_tokens") }
-                                    handleSummary(event.optJSONObject("response"))
+                                    recordUsage(event.optJSONObject("response"))
+                                    synchronized(lock) { responseDone = true; silentSince = 0L }
+                                    if(!closing) handleSummary(event.optJSONObject("response"))
                                 }
                                 "error" -> {
                                     // Do not log request bodies, audio, caller data, or credentials.
@@ -181,7 +262,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 if (item.optString("type") != "function_call" || item.optString("name") != "save_test_order") continue
                 val args = runCatching { JSONObject(item.getString("arguments")) }.getOrNull()
                 val summary = args?.optString("summary", "")?.trim().orEmpty()
-                val ok = args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
+                val ok = orderingOpenAtStart && KolHybrid.state.value.advanced.isOpen() && !closing &&
+                    args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
                     (summaryStored.get() || synchronized(transcriptLock) {
                         orderSummary = summary
                         val queued = KolArchive.save(id, archiveRecord("order_request", false, true))
@@ -192,7 +274,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 if (callId.isBlank()) continue
                 followUp = send(obj("type" to "conversation.item.create", "item" to obj(
                     "type" to "function_call_output", "call_id" to callId,
-                    "output" to obj("saved" to ok, "review_required" to true, "verified" to false).toString()))) || followUp
+                    "output" to obj("saved" to ok, "review_required" to true, "verified" to false,
+                        "ordering_open" to (orderingOpenAtStart && KolHybrid.state.value.advanced.isOpen())).toString()))) || followUp
             }
             if (followUp) {
                 synchronized(lock) { finishAfterAudio = false; responseDone = false; drainedFrames = 0 }
@@ -220,7 +303,10 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             override fun setClockListener(listener: FrameClockListener?) {}
             override fun readFrame(): ShortArray {
                 if (connected && !ended.get() && greeted.compareAndSet(false, true)) {
-                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ((if (archive) "Si først: Du snakker med en KI-assistent. Samtalen skrives ned. Personalet må bekrefte bestillingen. " else "Si at personalet må bekrefte bestillingen. ") + "Hils så: " + callSettings.greeting)))))
+                    if(!orderingOpenAtStart) synchronized(lock) {
+                        beginFarewell("Du snakker med en KI-assistent. Samtalen skrives ned. " + advanced.closedGoodbye)
+                    } else if (!send(obj("type" to "response.create", "response" to obj("instructions" to
+                        ("Si kort at du er KI og at samtalen skrives ned. Hils så: " + callSettings.greeting + " Vent deretter på kunden.")))))
                         timer.execute { hangup(HangupCause.UNAVAILABLE) }
                 }
                 val samples = ShortArray(480)
@@ -232,12 +318,21 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                     if (finishAfterAudio && responseDone && playback.isEmpty()) {
                         drainedFrames++
                         if (drainedFrames == 25) timer.execute { hangup(HangupCause.NORMAL) }
-                    } else drainedFrames = 0
+                    } else {
+                        drainedFrames = 0
+                        if(connected && !ended.get() && greeted.get() && !closing && !finishAfterAudio &&
+                            responseDone && playback.isEmpty() && !speaking && advanced.idleSeconds > 0) {
+                            val now = System.nanoTime()
+                            if(silentSince == 0L) silentSince = now
+                            if(now - silentSince >= TimeUnit.SECONDS.toNanos(advanced.idleSeconds.toLong()) + 500000000L)
+                                beginFarewell(advanced.idleGoodbye)
+                        } else silentSince = 0L
+                    }
                 }
                 return resample(samples, pcm.frameSamples)
             }
             override fun writeFrame(frame: ShortArray) {
-                if (!connected || ended.get()) return
+                if (!connected || ended.get() || closing || !orderingOpenAtStart) return
                 val samples = resample(frame, 480)
                 val buf = ByteBuffer.allocate(960).order(ByteOrder.LITTLE_ENDIAN)
                 samples.forEach { buf.putShort(it) }
@@ -257,12 +352,18 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 "completed" to final, "model" to callSettings.model, "settingsVersion" to callSettings.version,
                 "cause" to cause, "orderSummary" to orderSummary, "confirmed" to confirmed,
                 "transcript" to rows, "transcriptIncomplete" to (!final || transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
-                "inputTokens" to inputTokens, "outputTokens" to outputTokens, "mode" to "review_required")
+                "inputTokens" to inputTokens, "outputTokens" to outputTokens,
+                "usageDetails" to obj("complete" to (final && usageComplete && measuredResponses.isNotEmpty()),
+                    "responses" to measuredResponses.size, "inputText" to inputTextTokens, "inputAudio" to inputAudioTokens,
+                    "inputImage" to inputImageTokens, "cached" to cachedTokens, "cachedText" to cachedTextTokens,
+                    "cachedAudio" to cachedAudioTokens, "cachedImage" to cachedImageTokens,
+                    "outputText" to outputTextTokens, "outputAudio" to outputAudioTokens),
+                "orderingOpenAtStart" to orderingOpenAtStart, "mode" to "review_required")
         }
         override fun hangup(cause: HangupCause) {
             if (!ended.compareAndSet(false, true)) return
             connected = false
-            timeout?.cancel(false); maxCall?.cancel(false)
+            timeout?.cancel(false); maxCall?.cancel(false); closingDeadline?.cancel(false)
             ws?.cancel(); ws = null
             synchronized(lock) { playback.clear(); oddByte = null }
             transition(LegState.ENDED, cause)
