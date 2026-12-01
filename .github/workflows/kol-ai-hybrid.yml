@@ -1,9 +1,12 @@
-name: KOL AI v0.2 Hybrid APK
+name: KOL AI Hybrid APK
 on:
   push:
     branches: [kol-ai-hybrid]
     paths: ['KOL-AI-Android/**', '.github/workflows/kol-ai-hybrid.yml']
   workflow_dispatch:
+concurrency:
+  group: kol-ai-hybrid-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -66,13 +69,13 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-Hybrid-v0.2.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-Hybrid.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Android output/overlay-source
           cp -r KOL-AI output/web-source
           cp upstream-voice-agent/LICENSE output/LICENSE
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-Hybrid-v0.2
+          name: KOL-AI-Hybrid
           path: output/
           if-no-files-found: error
