@@ -189,7 +189,7 @@ internal object KolHybrid {
             val config = JSONObject(rawConfig)
             val menu = catalogText(JSONObject(get(catalogUrl, 2000000)))
             val next = parse(config, menu, state.value.html)
-            val cached = JSONObject().put("config",config).put("menu",menu).put("html",html)
+            val cached = JSONObject().put("config",config).put("menu",menu).put("html",next.html)
             check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("catalog_snapshot_v1", cached.toString()).commit())
             state.value = next
             ready.value = true
