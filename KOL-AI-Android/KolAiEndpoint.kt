@@ -52,6 +52,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
 
     private inner class AiLeg(id: String, target: String, private val pcm: PcmFormat) :
         AbstractCallLeg(id, "kol-ai", LegDirection.OUTBOUND, Party(target), target) {
+        private val callSettings = KolHybrid.state.value
+        private val summaryStored = AtomicBoolean(false)
         private val ended = AtomicBoolean(false)
         private val greeted = AtomicBoolean(false)
         @Volatile private var ws: WebSocket? = null
@@ -72,10 +74,11 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         }
         fun open() {
             transition(LegState.RINGING)
+            if (callSettings.menu.isBlank()) { hangup(HangupCause.UNAVAILABLE); return }
             try {
                 timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
                 val request = Request.Builder()
-                    .url("wss://api.openai.com/v1/realtime?model=" + KolAiConfig.model)
+                    .url("wss://api.openai.com/v1/realtime?model=" + callSettings.model)
                     .header("Authorization", "Bearer " + key).build()
                 val socket = client.newWebSocket(request, object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -85,11 +88,17 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         val endTool = obj("type" to "function", "name" to "end_call",
                             "description" to "End the test call after saying goodbye. Only use when caller explicitly wants to finish.",
                             "parameters" to obj("type" to "object", "properties" to obj(), "additionalProperties" to false))
+                        val summaryTool = obj("type" to "function", "name" to "save_test_order",
+                            "description" to "Save one unverified local test order summary only after the caller explicitly confirms the complete order. Never include personal data. No real order is sent.",
+                            "parameters" to obj("type" to "object",
+                                "properties" to obj("summary" to obj("type" to "string", "description" to "Short Norwegian list of all items, quantities, sizes, choices and notes; no personal data"),
+                                    "confirmed" to obj("type" to "boolean")),
+                                "required" to JSONArray().put("summary").put("confirmed"), "additionalProperties" to false))
                         val session = obj("type" to "realtime",
                             "output_modalities" to JSONArray().put("audio"),
-                            "instructions" to "Du er KØL Grill & Pizza sin KI-telefonassistent i en teknisk test. Snakk kort og naturlig på norsk. Si tydelig at dette er en KI-test og at ingen ekte bestilling blir registrert. Ikke oppgi priser eller lov levering. Lytt til kunden, svar på enkle spørsmål og avslutt høflig når kunden ber om det. Si ha det før du bruker end_call.",
-                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to 600)), "output" to obj("format" to formatJson, "voice" to "marin")),
-                            "tools" to JSONArray().put(endTool))
+                            "instructions" to (callSettings.instructions + "\n\n" + callSettings.menu + "\nSimulert hentetid: " + callSettings.pickupMinutes + " minutter. Kun egne testanrop. Opplys alltid at dette er en test; ikke lov ekte bestilling, hentetid, utskrift eller SMS. Ikke samle inn personopplysninger. Bruk save_test_order bare etter eksplisitt bekreftelse. Si ha det før end_call."),
+                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs)), "output" to obj("format" to formatJson, "voice" to callSettings.voice)),
+                            "tools" to JSONArray().put(endTool).put(summaryTool))
                         if (!send(obj("type" to "session.update", "session" to session))) hangup(HangupCause.UNAVAILABLE)
                     }
                     override fun onMessage(webSocket: WebSocket, text: String) {
@@ -116,6 +125,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                     synchronized(lock) { responseDone = true }
                                     val usage = event.optJSONObject("response")?.optJSONObject("usage")
                                     if (usage != null) AppLog.i("KOL AI usage: input=" + usage.optInt("input_tokens") + ", output=" + usage.optInt("output_tokens"))
+                                    handleSummary(event.optJSONObject("response"))
                                 }
                                 "error" -> {
                                     // Do not log request bodies, audio, caller data, or credentials.
@@ -136,6 +146,29 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 })
                 ws = socket
             } catch (_: Exception) { hangup(HangupCause.UNAVAILABLE) }
+        }
+        private fun handleSummary(response: JSONObject?) {
+            if (response?.optString("status") != "completed") return
+            val output = response.optJSONArray("output") ?: return
+            var followUp = false
+            for (i in 0 until output.length()) {
+                val item = output.optJSONObject(i) ?: continue
+                if (item.optString("type") != "function_call" || item.optString("name") != "save_test_order") continue
+                val args = runCatching { JSONObject(item.getString("arguments")) }.getOrNull()
+                val summary = args?.optString("summary", "")?.trim().orEmpty()
+                val ok = args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
+                    (summaryStored.get() || KolHybrid.saveSummary(id, summary))
+                if (ok) summaryStored.set(true)
+                val callId = item.optString("call_id")
+                if (callId.isBlank()) continue
+                followUp = send(obj("type" to "conversation.item.create", "item" to obj(
+                    "type" to "function_call_output", "call_id" to callId,
+                    "output" to obj("saved" to ok, "test_only" to true, "verified" to false).toString()))) || followUp
+            }
+            if (followUp) {
+                synchronized(lock) { finishAfterAudio = false; responseDone = false; drainedFrames = 0 }
+                if (!send(obj("type" to "response.create"))) hangup(HangupCause.UNAVAILABLE)
+            }
         }
         private fun appendAudio(bytes: ByteArray): Unit = synchronized(lock) {
             var i = 0
@@ -158,7 +191,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             override fun setClockListener(listener: FrameClockListener?) {}
             override fun readFrame(): ShortArray {
                 if (connected && !ended.get() && greeted.compareAndSet(false, true)) {
-                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to "Si: Hei! Du snakker med KØL Grill og Pizza sin KI-assistent i en test. Hvordan kan jeg hjelpe deg?"))))
+                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ("Si kort at dette er en test. Hils så: " + callSettings.greeting)))))
                         timer.execute { hangup(HangupCause.UNAVAILABLE) }
                 }
                 val samples = ShortArray(480)
