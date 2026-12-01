@@ -1,0 +1,38 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "deviceOwners": {
+      ".read": false,
+      ".write": false
+    },
+    "exampleCalls": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "v1config": {
+      "$device": {
+        ".read": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid",
+        ".write": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid"
+      }
+    },
+    "archives": {
+      "$device": {
+        ".read": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid",
+        ".write": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid"
+      }
+    },
+    "v1orders": {
+      "$device": {
+        ".read": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid",
+        ".write": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid"
+      }
+    },
+    "remote": {
+      "$device": {
+        ".read": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid",
+        ".write": "auth != null && root.child('deviceOwners').child($device).val() === auth.uid"
+      }
+    }
+  }
+}
