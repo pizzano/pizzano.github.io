@@ -1,0 +1,225 @@
+package io.github.sparkcyf.voicesipagent.app
+
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.text.InputType
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.concurrent.TimeUnit
+
+private const val ORIGIN = "https://pizzano.github.io"
+private const val PANEL_PATH = "/KOL-AI/v1/index.html"
+private const val PANEL = ORIGIN + PANEL_PATH
+private val webHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+    .followRedirects(false).followSslRedirects(false).build()
+
+private fun isPanel(u: Uri?): Boolean = u?.scheme == "https" &&
+    u.host == "pizzano.github.io" && (u.port == -1 || u.port == 443) &&
+    u.encodedPath == PANEL_PATH && u.userInfo == null
+
+private fun permitted(u: Uri): Boolean {
+    if (u.scheme != "https" || (u.port != -1 && u.port != 443) || u.userInfo != null) return false
+    val p = u.encodedPath ?: return false
+    return when(u.host) {
+        "pizzano.github.io" -> isPanel(u)
+        "raw.githubusercontent.com" -> p == "/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/config.json"
+        "kol-grill-pizza-default-rtdb.firebaseio.com" -> p in setOf("/settings.json", "/catalog.json", "/exampleCalls.json") ||
+            p.startsWith("/archives/") || p.startsWith("/remote/")
+        "kol-grill-pizza-1-default-rtdb.firebaseio.com" -> p == "/menu.json"
+        else -> false
+    }
+}
+
+private class KolWebClient(
+    private val context: Context,
+    private val rt: GatewayRuntime,
+    private val requestDialer: () -> Unit,
+    private val chooseDialer: () -> Unit,
+    private val setTakeover: (Boolean) -> Unit,
+    private val refresh: () -> Unit
+) : WebViewClient() {
+    private var port: WebMessagePort? = null
+    private var dialogOpen = false
+    private var disposed = false
+
+    fun close() { runCatching { port?.close() }; port = null }
+    fun dispose() { disposed = true; close() }
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+        !request.isForMainFrame || !isPanel(request.url)
+
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        if (!permitted(request.url)) return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(byteArrayOf()))
+        if (!request.isForMainFrame || !isPanel(request.url)) return null
+        // Stage: bundle an offline UI fallback. No remote executable native code is loaded.
+        val bytes = runCatching {
+            webHttp.newCall(Request.Builder().url(PANEL).header("Cache-Control", "no-cache").build()).execute().use { r ->
+                require(r.isSuccessful)
+                val body = requireNotNull(r.body)
+                require(body.contentLength() <= 350000)
+                val source = body.source()
+                source.request(350001L)
+                require(source.buffer.size <= 350000)
+                val html = source.readUtf8()
+                require(html.startsWith("<!doctype html>", ignoreCase = true) && html.contains("KOL_ENGINE_V1"))
+                html.toByteArray(Charsets.UTF_8)
+            }
+        }.getOrElse { context.assets.open("kol-v1/index.html").use { it.readBytes() } }
+        return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(bytes))
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { close() }
+    override fun onPageFinished(view: WebView, url: String?) {
+        if(disposed || !isPanel(url?.let(Uri::parse)) || !isPanel(view.url?.let(Uri::parse))) return
+        close()
+        val channel = view.createWebMessageChannel()
+        val local = channel[0]
+        port = local
+        local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+            override fun onMessage(p: WebMessagePort, message: WebMessage) {
+                if(disposed || port !== p || !isPanel(view.url?.let(Uri::parse))) return
+                val raw = message.data ?: return
+                if(raw.length > 512) return
+                val j = runCatching { JSONObject(raw) }.getOrNull() ?: return
+                if(j.optInt("v") != 1) return
+                val id = j.optString("id")
+                val action = j.optString("action")
+                if(!id.matches(Regex("[0-9]{1,12}"))) return
+                val result = runCatching { command(action) }.getOrElse { false to "Komut uygulanamadı." }
+                val reply = JSONObject().put("v",1).put("id",id).put("action",action)
+                    .put("ok",result.first).put("result",result.second).put("status",snapshot())
+                runCatching { p.postMessage(WebMessage(reply.toString())) }
+            }
+        })
+        runCatching { view.postWebMessage(WebMessage("KOL_ENGINE_V1", arrayOf(channel[1])), Uri.parse(ORIGIN)) }
+            .onFailure { close(); runCatching { channel[1].close() } }
+    }
+
+    private fun snapshot(): JSONObject {
+        val h = rt.health.value
+        val cfg = KolHybrid.state.value
+        val s = rt.settingsFlow.value
+        return JSONObject().put("takeover",s.takeover).put("cellularReady",h.cellularReady)
+            .put("ready",KolHybrid.ready.value).put("version",cfg.version).put("model",cfg.model)
+            .put("shizuku",h.shizuku.name).put("archive",KolArchive.enabled.value)
+            .put("keyReady",KolAiConfig.key.isNotBlank()).put("calls",h.calls.owned)
+            .put("sims",h.sims.joinToString { "SIM " + it.slot + " " + it.carrier + if(it.slot in s.inboundExcludedSlots) " (kapalı)" else " (açık)" })
+    }
+    private fun ask(title: String, text: String, action: () -> Unit): Pair<Boolean,String> {
+        if(dialogOpen) return false to "Açık onay penceresini kapat."
+        dialogOpen = true
+        AlertDialog.Builder(context).setTitle(title).setMessage(text)
+            .setPositiveButton("Onayla") { _, _ -> if(!disposed) action() }
+            .setNegativeButton("Vazgeç", null).create().apply {
+                setOnDismissListener { dialogOpen = false }
+                show()
+            }
+        return true to "Telefonda onay bekleniyor."
+    }
+    private fun keyDialog(): Pair<Boolean,String> {
+        if(rt.settingsFlow.value.takeover) return false to "Önce otomatik cevabı kapat."
+        if(dialogOpen) return false to "Açık onay penceresini kapat."
+        dialogOpen = true
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+            hint = "sk-..."
+        }
+        AlertDialog.Builder(context).setTitle("OpenAI API anahtarı")
+            .setMessage("Yalnızca telefonun uygulama belleğinde kullanılır. Web sayfasına gönderilmez.")
+            .setView(input).setPositiveButton("Kullan") { _, _ ->
+                val key = input.text.toString().trim()
+                if(!disposed && !rt.settingsFlow.value.takeover && key.startsWith("sk-") && key.length in 20..512) KolAiConfig.key = key
+                input.text.clear()
+            }.setNeutralButton("Anahtarı kaldır") { _, _ -> if(!rt.settingsFlow.value.takeover) KolAiConfig.key = "" }
+            .setNegativeButton("Vazgeç", null).create().apply {
+                setOnDismissListener { input.text.clear(); dialogOpen = false }
+                show()
+            }
+        return true to "Yerel anahtar penceresi açıldı."
+    }
+    private fun command(action: String): Pair<Boolean,String> {
+        val s = rt.settingsFlow.value
+        val h = rt.health.value
+        return when(action) {
+            "engine.status" -> true to "Durum"
+            "engine.stop" -> { setTakeover(false); true to "Kapatma istendi." }
+            "engine.start" -> {
+                if(!KolHybrid.ready.value || KolAiConfig.key.isBlank() || !KolArchive.enabled.value ||
+                    h.sims.none { it.slot !in s.inboundExcludedSlots }) false to "Firebase, API, arşiv ve aktif SIM gerekli."
+                else ask("Otomatik cevap", "Seçili SIM kartta AI cevaplaması açılsın mı? Bu geliştirme sürümü personel kontrolü içindir.") {
+                    setTakeover(true)
+                }
+            }
+            "config.refresh" -> { refresh(); true to "Ayar yenileme istendi." }
+            "key.edit" -> keyDialog()
+            "shizuku.permission" -> ask("Shizuku", "Shizuku izin isteği açılsın mı?") { rt.shizuku.requestPermission() }
+            "shizuku.setup" -> if(s.takeover) { rt.runSetup(); true to "Bağlantı yenileme istendi." } else false to "Önce otomatik cevabı başlat."
+            "dialer.request" -> ask("Telefon izni", "Varsayılan telefon uygulaması seçilsin mi?") { requestDialer() }
+            "dialer.settings" -> { chooseDialer(); true to "Android ayarları açılıyor." }
+            "audio.mute" -> { rt.setMuteEarpiece(true); true to "Sonraki arama için ses ayarı istendi." }
+            "audio.unmute" -> { rt.setMuteEarpiece(false); true to "Sonraki arama için ses ayarı istendi." }
+            "archive.enable" -> if(s.takeover) false to "Önce otomatik cevabı kapat." else ask("Şifreli görüşme arşivi", "Arayan numarası ve metin şifreli saklanır. Müşteri bilgilendirilmelidir.") { if(!rt.settingsFlow.value.takeover) KolArchive.setEnabled(true) }
+            "archive.disable" -> if(s.takeover) false to "Önce otomatik cevabı kapat." else ask("Arşivi kapat", "Yeni görüşme kaydı durdurulsun mu?") { if(!rt.settingsFlow.value.takeover) KolArchive.setEnabled(false) }
+            "archive.copy" -> ask("Eşleştirme kodu", "Arşiv erişim anahtarını panoya kopyala. Yalnızca kendi güvenilir cihazında kullan.") {
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("KOL AI",KolArchive.pairingCode()))
+            }
+            "sim.0.on", "sim.0.off", "sim.1.on", "sim.1.off" -> {
+                val slot = action.split(".")[1].toInt()
+                val on = action.endsWith(".on")
+                if(h.calls.owned>0) false to "Aktif görüşme bitmeli."
+                else ask("SIM " + slot, if(on) "Bu SIM'de gelen aramaları AI cevaplasın mı?" else "Bu SIM normal telefon aramalarına dönsün mü?") {
+                    if(rt.health.value.calls.owned == 0) rt.setSimInbound(slot,on)
+                }
+            }
+            else -> false to "Desteklenmeyen komut."
+        }
+    }
+}
+
+@Composable
+internal fun KolWebScreen(rt: GatewayRuntime, modifier: Modifier, requestDialer: () -> Unit,
+    chooseDialer: () -> Unit, setTakeover: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    BackHandler {
+        AlertDialog.Builder(context).setTitle("KØL AI güvenli kontrol")
+            .setMessage("Web paneli çalışmasa bile otomatik cevabı buradan kapatabilirsin.")
+            .setPositiveButton("Otomatik cevabı kapat") { _, _ -> setTakeover(false) }
+            .setNegativeButton("Panele dön",null).show()
+    }
+    AndroidView(modifier=modifier.fillMaxSize(), factory={ ctx ->
+        WebView(ctx).apply {
+            setBackgroundColor(0xff0b211d.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = KolWebClient(ctx,rt,requestDialer,chooseDialer,setTakeover) { scope.launch { KolHybrid.refresh() } }
+            loadUrl(PANEL)
+        }
+    }, onReset=null, onRelease={ v -> (v.webViewClient as? KolWebClient)?.dispose(); v.stopLoading(); v.destroy() })
+}
