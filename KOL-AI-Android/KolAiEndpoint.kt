@@ -266,8 +266,12 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                     args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
                     (summaryStored.get() || synchronized(transcriptLock) {
                         orderSummary = summary
-                        val queued = KolArchive.save(id, archiveRecord("order_request", false, true))
-                        if (queued) summaryStored.set(true) else orderSummary = ""
+                        val queued = KolOrders.receive(id, callerNumber, summary)
+                        if (queued) {
+                            summaryStored.set(true)
+                            // Separate order ledger is authoritative; conversation archive is best-effort.
+                            KolArchive.save(id, archiveRecord("order_request", false, true))
+                        } else orderSummary = ""
                         queued
                     })
                 val callId = item.optString("call_id")
