@@ -1,0 +1,88 @@
+name: KOL PC Bridge test APK
+on:
+  push:
+    branches: [kol-ai-pc-bridge-test]
+    paths: ['KOL-AI-Android/**', 'KOL-AI/v1/**', '.github/workflows/kol-pc-bridge-test.yml']
+  workflow_dispatch:
+concurrency:
+  group: kol-pc-bridge-test-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: V1 source and functional regression checks
+        run: node KOL-AI/v1/tests/check.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: sparkcyf/android-voice-sip-agent
+          ref: ac3f6a8700197f4f0eac3b6baaddda31fe997591
+          path: upstream-voice-agent
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply KOL AI changes
+        run: python3 KOL-AI-Android/apply_pc_overlay.py upstream-voice-agent
+      - name: Install SDK and native build dependencies
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          "$SDKMANAGER" --version
+          (yes || true) | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358"
+          sudo apt-get update
+          sudo apt-get install -y swig autoconf automake libtool make patch perl
+      - name: Build native dependencies
+        working-directory: upstream-voice-agent
+        run: bash sip-pjsua2/native/build-pjsua2.sh
+      - name: Build isolated PC bridge test APK
+        working-directory: upstream-voice-agent
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --console=plain
+      - name: Test cellular media bridge
+        working-directory: upstream-voice-agent
+        run: ./gradlew :gateway:test --console=plain
+      - name: Diagnose legacy SIP tests (not used by the Realtime test)
+        id: legacy_sip
+        if: always()
+        continue-on-error: true
+        working-directory: upstream-voice-agent
+        run: ./gradlew :sip:test --console=plain
+      - name: Record legacy SIP test status
+        if: always()
+        run: |
+          echo "Legacy SIP tests: ${{ steps.legacy_sip.outcome }} (diagnostic only, not a release gate for PC bridge diagnostics)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KOL-PC-Bridge-Test-test-reports
+          path: |
+            upstream-voice-agent/sip/build/reports/tests/
+            upstream-voice-agent/gateway/build/reports/tests/
+          if-no-files-found: warn
+      - name: Package corresponding source
+        run: |
+          mkdir -p output
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-PC-Bridge-Test.apk
+          git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
+          cp -r KOL-AI-Android output/overlay-source
+          cp -r KOL-AI output/web-source
+          cp upstream-voice-agent/LICENSE output/LICENSE
+          (cd output && sha256sum KOL-PC-Bridge-Test.apk > SHA256SUMS.txt)
+          echo 'Test APK only: isolated app ID; only personal test caller permitted; no ChatGPT or real order integration; device testing pending.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KOL-PC-Bridge-Test
+          path: output/
+          if-no-files-found: error
