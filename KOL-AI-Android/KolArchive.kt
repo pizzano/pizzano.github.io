@@ -40,6 +40,7 @@ internal object KolArchive {
         key = p.getString("key",null) ?: hex(ByteArray(32).also(random::nextBytes))
         check(p.edit().putString("id",id).putString("key",key).commit())
         enabled.value = p.getBoolean("enabled",false)
+        status.value = if(enabled.value) "Şifreli arşiv açık" else "Arşiv kapalı"
         pending.value = queue().length()
         initialized = true
         io.scheduleWithFixedDelay({ runCatching { flush() } }, 1, 20, TimeUnit.SECONDS)
