@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.ByteArrayInputStream
@@ -37,7 +39,8 @@ internal data class HybridSettings(
 internal object KolHybrid {
     private const val base = "https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/"
     private const val menuUrl = "https://kol-grill-pizza-1-default-rtdb.firebaseio.com/menu.json"
-    private const val testSettingsUrl = "https://kol-grill-pizza-default-rtdb.firebaseio.com/settings.json"
+    private const val testDb = "https://kol-grill-pizza-default-rtdb.firebaseio.com"
+    private const val testSettingsUrl = "$testDb/settings.json"
     private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS).callTimeout(18, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
@@ -51,13 +54,12 @@ internal object KolHybrid {
         val prefs = app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE)
         val bundled = runCatching {
             val a = app.assets
-            parse(JSONObject(a.open("kol/config.json").bufferedReader().use { it.readText() }),
-                "", assemble(a.open("kol/index.html").bufferedReader().use { it.readText() },
+            HybridSettings(html = assemble(a.open("kol/index.html").bufferedReader().use { it.readText() },
                 a.open("kol/style.css").bufferedReader().use { it.readText() },
                 a.open("kol/app.js").bufferedReader().use { it.readText() }))
         }.getOrDefault(HybridSettings())
         state.value = runCatching {
-            val cached = JSONObject(prefs.getString("snapshot", "") ?: "")
+            val cached = JSONObject(prefs.getString("firebase_snapshot", "") ?: "")
             parse(cached.getJSONObject("config"), cached.getString("menu"), cached.getString("html"))
         }.getOrDefault(bundled)
         history.value = runCatching { JSONArray(prefs.getString("test_history", "[]")).toString() }.getOrDefault("[]")
@@ -151,16 +153,17 @@ internal object KolHybrid {
     suspend fun refresh(): String = withContext(Dispatchers.IO) {
         try {
             // Open test database: read only configuration. Never upload keys, callers or orders.
-            // On an empty database use the GitHub defaults; invalid or unavailable data retains the cached snapshot.
+            // Firebase is the sole source of mutable settings; keep only a last-known Firebase snapshot.
             val rawConfig = get(testSettingsUrl, 80000).trim()
-            val config = JSONObject(if (rawConfig == "null") get(base + "config.json", 80000) else rawConfig)
+            if (rawConfig == "null") return@withContext "Firebase mangler innstillinger. Lagre dem i webpanelet først."
+            val config = JSONObject(rawConfig)
             val html = assemble(get(base + "index.html", 100000), get(base + "style.css", 100000), get(base + "app.js", 150000))
             val menu = menuText(JSONObject(get(menuUrl, 2000000)))
             val next = parse(config, menu, html)
             val cached = JSONObject().put("config",config).put("menu",menu).put("html",html)
-            check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("snapshot", cached.toString()).commit())
+            check(app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().putString("firebase_snapshot", cached.toString()).commit())
             state.value = next
-            "Oppdatert: " + next.version + " · " + (if (rawConfig == "null") "GitHub standard" else "Firebase") + " · meny lastet"
+            "Oppdatert: " + next.version + " · Firebase · meny lastet"
         } catch (_: Exception) {
             "Kunne ikke oppdatere. Beholder forrige versjon."
         }
@@ -175,6 +178,28 @@ internal object KolHybrid {
         history.value = next.toString()
         return true
     }
+    // Only a locally reviewed, explicitly approved synthetic test summary may leave the phone.
+    // No transcript, caller number, API key or actual production order is uploaded.
+    suspend fun uploadReviewedTestOrder(id: String, at: Long, summary: String): String = withContext(Dispatchers.IO) {
+        try {
+            require(id.matches(Regex("[a-fA-F0-9-]{36}")) && at > 0 && summary.length in 1..1500)
+            require(!summary.contains("@") && !Regex("(?:\\d[ .()-]*){8}").containsMatchIn(summary)) {
+                "Mulig personlig informasjon"
+            }
+            val body = JSONObject().put("at", at).put("summary", summary).put("testOnly", true)
+                .put("verified", false).toString()
+            val request = Request.Builder().url("$testDb/testOrders/$at-$id.json")
+                .put(body.toRequestBody("application/json".toMediaType())).build()
+            client.newCall(request).execute().use { response ->
+                require(response.isSuccessful) { "HTTP " + response.code }
+                val returned = JSONObject(requireNotNull(response.body).string())
+                require(returned.optBoolean("testOnly") && returned.optString("summary") == summary && returned.optLong("at") == at)
+            }
+            "Testbestilling lagret i Firebase"
+        } catch (_: Exception) {
+            "Kunne ikke bekrefte lagring. Beholder lokal testhistorikk."
+        }
+    }
     @Synchronized fun clearHistory() {
         if (app.getSharedPreferences("kol_hybrid", Context.MODE_PRIVATE).edit().remove("test_history").commit()) history.value = "[]"
     }
@@ -188,6 +213,9 @@ internal fun KolHybridPanel(takeover: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("GitHub / Firebase") }
     var clearConfirm by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
+    var selectedExport by remember { mutableStateOf<JSONObject?>(null) }
+    var exportBusy by remember { mutableStateOf(false) }
     fun refresh() {
         if (takeover || busy) return
         busy = true
@@ -205,6 +233,33 @@ internal fun KolHybridPanel(takeover: Boolean) {
         title = { Text("Slette testhistorikk?") },
         confirmButton = { TextButton(onClick = { KolHybrid.clearHistory(); clearConfirm = false }) { Text("Slett") } },
         dismissButton = { TextButton(onClick = { clearConfirm = false }) { Text("Avbryt") } })
+    val localOrders = remember(history) { JSONArray(history).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } }
+    OutlinedButton(onClick = { exportOpen = !exportOpen }, enabled = !takeover && !exportBusy && localOrders.isNotEmpty()) {
+        Text("Eksporter testbestillinger til Firebase")
+    }
+    if (exportOpen) {
+        Text("Åpen testdatabase: bare egne testbestillinger uten personopplysninger.")
+        for (order in localOrders) {
+            Text(order.optString("summary").take(1500))
+            OutlinedButton(onClick = { selectedExport = order }, enabled = !takeover && !exportBusy) { Text("Kontroller og lagre i Firebase") }
+        }
+    }
+    selectedExport?.let { order ->
+        AlertDialog(onDismissRequest = { selectedExport = null },
+            title = { Text("Kun testdata uten personopplysninger") },
+            text = { Text("Bekreft at dette er din egen testbestilling uten navn, nummer eller andre personopplysninger.\n\n" + order.optString("summary")) },
+            confirmButton = { TextButton(onClick = {
+                selectedExport = null
+                if (!takeover && !exportBusy) {
+                    exportBusy = true
+                    scope.launch {
+                        try { status = KolHybrid.uploadReviewedTestOrder(order.optString("id"), order.optLong("at"), order.optString("summary")) }
+                        finally { exportBusy = false }
+                    }
+                }
+            }) { Text("Lagre testdata") } },
+            dismissButton = { TextButton(onClick = { selectedExport = null }) { Text("Avbryt") } })
+    }
     val payload = JSONObject().put("version",settings.version).put("menuReady",settings.menu.isNotBlank())
         .put("model",settings.model).put("voice",settings.voice).put("pickupMinutes",settings.pickupMinutes)
         .put("greeting",settings.greeting).put("orders",JSONArray(history)).toString()
