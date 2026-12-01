@@ -33,7 +33,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
     override fun addStatusListener(listener: EndpointStatusListener) {}
     override fun removeStatusListener(listener: EndpointStatusListener) {}
     @Synchronized override fun dial(target: String, caller: Party, line: Int?): CallLeg {
-        val leg = AiLeg(UUID.randomUUID().toString(), target, format)
+        val leg = AiLeg(UUID.randomUUID().toString(), target, format, caller.number.orEmpty())
         if (closed || active?.state?.let { it != LegState.ENDED } == true) {
             leg.hangup(HangupCause.UNAVAILABLE); return leg
         }
@@ -49,9 +49,29 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         client.connectionPool.evictAll()
     }
 
-    private inner class AiLeg(id: String, target: String, private val pcm: PcmFormat) :
+    private inner class AiLeg(id: String, target: String, private val pcm: PcmFormat, private val callerNumber: String) :
         AbstractCallLeg(id, "kol-ai", LegDirection.OUTBOUND, Party(target), target) {
         private val callSettings = KolHybrid.state.value
+        private val archive = KolArchive.enabled.value
+        private val startedAt = System.currentTimeMillis()
+        private val transcriptLock = Any()
+        private val turns = linkedMapOf<String, JSONObject>()
+        private var orderSummary = ""
+        private var inputTokens = 0L
+        private var outputTokens = 0L
+        private var transcriptionIncomplete = false
+        @Volatile private var everConnected = false
+        private fun markTurn(event: JSONObject, role: String) = synchronized(transcriptLock) {
+            if (!archive || ended.get() || turns.size >= 160) return@synchronized
+            val itemId = event.optString("item_id")
+            if (itemId.isBlank()) return@synchronized
+            turns.putIfAbsent(itemId, obj("role" to role, "text" to "", "at" to System.currentTimeMillis()))
+        }
+        private fun completeTurn(event: JSONObject, role: String) = synchronized(transcriptLock) {
+            if (!archive || ended.get()) return@synchronized
+            markTurn(event, role)
+            turns[event.optString("item_id")]?.put("text",event.optString("transcript").take(4000))
+        }
         private val summaryStored = AtomicBoolean(false)
         private val ended = AtomicBoolean(false)
         private val greeted = AtomicBoolean(false)
@@ -96,7 +116,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                         val session = obj("type" to "realtime",
                             "output_modalities" to JSONArray().put("audio"),
                             "instructions" to (callSettings.instructions + "\n\n" + callSettings.menu + "\nSimulert hentetid: " + callSettings.pickupMinutes + " minutter. Kun egne testanrop. Opplys alltid at dette er en test; ikke lov ekte bestilling, hentetid, utskrift eller SMS. Ikke samle inn personopplysninger. Bruk save_test_order bare etter eksplisitt bekreftelse. Si ha det før end_call."),
-                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs)), "output" to obj("format" to formatJson, "voice" to callSettings.voice)),
+                            "audio" to obj("input" to obj("format" to formatJson, "turn_detection" to obj("type" to "server_vad", "create_response" to true, "interrupt_response" to true, "silence_duration_ms" to callSettings.silenceMs)).apply { if (archive) put("transcription", obj("model" to "gpt-4o-mini-transcribe", "language" to "no")) }, "output" to obj("format" to formatJson, "voice" to callSettings.voice)),
                             "tools" to JSONArray().put(endTool).put(summaryTool))
                         if (!send(obj("type" to "session.update", "session" to session))) hangup(HangupCause.UNAVAILABLE)
                     }
@@ -107,6 +127,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                             when (event.optString("type")) {
                                 "session.updated" -> if (!connected) {
                                     connected = true
+                                    everConnected = true
                                     timeout?.cancel(false)
                                     if (transition(LegState.CONNECTED)) {
                                         publishMedia(port)
@@ -115,6 +136,11 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                     }
                                 }
                                 "response.output_audio.delta" -> appendAudio(Base64.decode(event.getString("delta"), Base64.DEFAULT))
+                                "input_audio_buffer.committed" -> markTurn(event, "customer")
+                                "response.output_audio_transcript.delta" -> markTurn(event, "assistant")
+                                "conversation.item.input_audio_transcription.completed" -> completeTurn(event, "customer")
+                                "response.output_audio_transcript.done" -> completeTurn(event, "assistant")
+                                "conversation.item.input_audio_transcription.failed" -> synchronized(transcriptLock) { transcriptionIncomplete = true }
                                 "input_audio_buffer.speech_started" -> synchronized(lock) {
                                     playback.clear(); oddByte = null; finishAfterAudio = false; responseDone = false
                                 }
@@ -123,7 +149,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                                 "response.done" -> {
                                     synchronized(lock) { responseDone = true }
                                     val usage = event.optJSONObject("response")?.optJSONObject("usage")
-                                    if (usage != null) AppLog.i("KOL AI usage: input=" + usage.optInt("input_tokens") + ", output=" + usage.optInt("output_tokens"))
+                                    if (usage != null) synchronized(transcriptLock) { inputTokens += usage.optLong("input_tokens"); outputTokens += usage.optLong("output_tokens") }
                                     handleSummary(event.optJSONObject("response"))
                                 }
                                 "error" -> {
@@ -157,7 +183,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                 val summary = args?.optString("summary", "")?.trim().orEmpty()
                 val ok = args?.optBoolean("confirmed") == true && summary.length in 1..1500 &&
                     (summaryStored.get() || KolHybrid.saveSummary(id, summary))
-                if (ok) summaryStored.set(true)
+                if (ok && summaryStored.compareAndSet(false, true)) synchronized(transcriptLock) { orderSummary = summary }
                 val callId = item.optString("call_id")
                 if (callId.isBlank()) continue
                 followUp = send(obj("type" to "conversation.item.create", "item" to obj(
@@ -190,7 +216,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             override fun setClockListener(listener: FrameClockListener?) {}
             override fun readFrame(): ShortArray {
                 if (connected && !ended.get() && greeted.compareAndSet(false, true)) {
-                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ("Si kort at dette er en test. Hils så: " + callSettings.greeting)))))
+                    if (!send(obj("type" to "response.create", "response" to obj("instructions" to ((if (archive) "Si først: Dette er en KI-assistent. Samtalen blir skrevet ned for oppfølging av bestillingen. Dette er foreløpig en prøvebestilling. " else "Si kort at dette er en test. ") + "Hils så: " + callSettings.greeting)))))
                         timer.execute { hangup(HangupCause.UNAVAILABLE) }
                 }
                 val samples = ShortArray(480)
@@ -226,7 +252,21 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             ws?.cancel(); ws = null
             synchronized(lock) { playback.clear(); oddByte = null }
             transition(LegState.ENDED, cause)
-            AppLog.i("KOL AI: test call ended")
+            if (archive && everConnected) {
+                val record = synchronized(transcriptLock) {
+                    val rows = JSONArray()
+                    turns.values.filter { it.optString("text").isNotBlank() }.forEach { rows.put(it) }
+                    obj("id" to id, "caller" to callerNumber.take(80), "startedAt" to startedAt,
+                        "endedAt" to System.currentTimeMillis(), "model" to callSettings.model,
+                        "settingsVersion" to callSettings.version, "cause" to cause.toString(),
+                        "orderSummary" to orderSummary, "confirmed" to summaryStored.get(),
+                        "transcript" to rows, "transcriptIncomplete" to (transcriptionIncomplete || turns.values.any { it.optString("text").isBlank() }),
+                        "inputTokens" to inputTokens, "outputTokens" to outputTokens,
+                        "mode" to "review_required")
+                }
+                if (!KolArchive.save(id, record)) AppLog.i("KOL AI: encrypted archive could not be queued")
+            }
+            AppLog.i("KOL AI: call ended")
         }
     }
 }
