@@ -16,7 +16,6 @@ import java.nio.ByteOrder
 /** Private, supervised proof of concept. Key intentionally never persisted or logged. */
 internal object KolAiConfig {
     @Volatile var key: String = ""
-    const val model = "gpt-realtime-2.1-mini"
 }
 private fun obj(vararg fields: Pair<String, Any?>): JSONObject =
     JSONObject().apply { fields.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
@@ -74,7 +73,7 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
         }
         fun open() {
             transition(LegState.RINGING)
-            if (callSettings.menu.isBlank()) { hangup(HangupCause.UNAVAILABLE); return }
+            if (!KolHybrid.ready.value || callSettings.menu.isBlank()) { hangup(HangupCause.UNAVAILABLE); return }
             try {
                 timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
                 val request = Request.Builder()
