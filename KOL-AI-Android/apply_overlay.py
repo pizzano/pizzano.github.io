@@ -43,8 +43,8 @@ edit(app / "GatewayRuntime.kt", [
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
 ])
 edit(app / "MainActivity.kt", [
-    ('        val runtime = GatewayRuntime.get(this)', '        KolHybrid.init(this)\\n        val runtime = GatewayRuntime.get(this)'),
-    ('        Section("Health") {', '        Section("KØL AI – Web") { KolHybridPanel(cur.takeover) }\\n        Section("Health") {'),
+    ('        val runtime = GatewayRuntime.get(this)', '        KolHybrid.init(this)\n        val runtime = GatewayRuntime.get(this)'),
+    ('        Section("Health") {', '        Section("KØL AI – Web") { KolHybridPanel(cur.takeover) }\n        Section("Health") {'),
     ('Text("Voice SIP Agent", style = MaterialTheme.typography.headlineSmall)', 'Text("KØL AI v0.2 – Hybrid (test)", style = MaterialTheme.typography.headlineSmall)'),
     ('val cur by rt.settingsFlow.collectAsState()\n        Section("Takeover") {', '''val cur by rt.settingsFlow.collectAsState()
         val hybrid by KolHybrid.state.collectAsState()
