@@ -13,10 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Private, supervised proof of concept. Key intentionally never persisted or logged. */
-internal object KolAiConfig {
-    @Volatile var key: String = ""
-}
+// API credentials are stored by KolAiConfig in Android Keystore-backed local storage.
 private fun obj(vararg fields: Pair<String, Any?>): JSONObject =
     JSONObject().apply { fields.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
 
