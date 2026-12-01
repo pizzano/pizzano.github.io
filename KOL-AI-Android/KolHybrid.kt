@@ -36,8 +36,73 @@ internal data class HybridSettings(
     val pickupMinutes: Int = 15,
     val silenceMs: Int = 700,
     val menu: String = "",
-    val html: String = ""
+    val html: String = "",
+    val advanced: KolAdvanced = KolAdvanced()
 )
+
+internal data class KolAdvanced(
+    val noiseReduction: String = "off",
+    val reasoning: String = "default",
+    val maxOutputTokens: Int = 0,
+    val transcriptionModel: String = "gpt-4o-mini-transcribe",
+    val idleSeconds: Int = 5,
+    val maxCallSeconds: Int = 180,
+    val idleGoodbye: String = "Beklager, jeg får ikke svar. Ring oss gjerne igjen. Ha det.",
+    val closedGoodbye: String = "Hei, KØL Grill & Pizza. Vi tar dessverre ikke imot bestillinger nå. Ha det.",
+    val paused: Boolean = false,
+    val days: Set<Int> = setOf(1,3,4,5,6,7),
+    val opens: String = "14:00",
+    val closes: String = "22:00"
+) {
+    fun isOpen(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Oslo"))): Boolean {
+        val local = now.withZoneSameInstant(java.time.ZoneId.of("Europe/Oslo"))
+        val time = local.toLocalTime()
+        return !paused && local.dayOfWeek.value in days &&
+            !time.isBefore(java.time.LocalTime.parse(opens)) && time.isBefore(java.time.LocalTime.parse(closes))
+    }
+    fun hoursText(): String {
+        val names = listOf("mandag","tirsdag","onsdag","torsdag","fredag","lørdag","søndag")
+        return if(paused) "Bestilling midlertidig stanset." else "Åpent " +
+            days.sorted().joinToString(", ") { names[it-1] } + " kl. " + opens + "–" + closes + " (Europe/Oslo)."
+    }
+    companion object {
+        fun parse(j: JSONObject): KolAdvanced {
+            val defaults = KolAdvanced()
+            val a = if(j.has("advanced")) j.getJSONObject("advanced") else return defaults
+            fun str(k: String, d: String) = if(a.has(k)) a.getString(k) else d
+            fun int(k: String, d: Int): Int {
+                if(!a.has(k)) return d
+                val n = a.get(k)
+                require(n is Number && n.toDouble().isFinite() && n.toDouble() == n.toInt().toDouble())
+                return n.toInt()
+            }
+            val days = if(a.has("days")) a.getJSONArray("days").let { arr ->
+                (0 until arr.length()).map { i ->
+                    val n = arr.get(i)
+                    require(n is Number && n.toDouble() == n.toInt().toDouble())
+                    n.toInt().also { require(it in 1..7) }
+                }.toSet()
+            } else defaults.days
+            val cfg = KolAdvanced(
+                str("noiseReduction",defaults.noiseReduction), str("reasoning",defaults.reasoning),
+                int("maxOutputTokens",defaults.maxOutputTokens), str("transcriptionModel",defaults.transcriptionModel),
+                int("idleSeconds",defaults.idleSeconds), int("maxCallSeconds",defaults.maxCallSeconds),
+                str("idleGoodbye",defaults.idleGoodbye), str("closedGoodbye",defaults.closedGoodbye),
+                if(a.has("paused")) a.get("paused").let { require(it is Boolean); it } else defaults.paused,
+                days, str("opens",defaults.opens), str("closes",defaults.closes))
+            require(cfg.noiseReduction in setOf("off","near_field","far_field"))
+            require(cfg.reasoning in setOf("default","minimal","low","medium","high","xhigh"))
+            require(cfg.maxOutputTokens == 0 || cfg.maxOutputTokens in 256..4096)
+            require(cfg.transcriptionModel in setOf("gpt-4o-mini-transcribe","gpt-4o-transcribe","whisper-1"))
+            require(cfg.idleSeconds == 0 || cfg.idleSeconds in 5..30)
+            require(cfg.maxCallSeconds in 30..600)
+            require(cfg.idleGoodbye.isNotBlank() && cfg.idleGoodbye.length <= 300 && cfg.closedGoodbye.isNotBlank() && cfg.closedGoodbye.length <= 300)
+            require(cfg.opens.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) && cfg.closes.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) && cfg.opens < cfg.closes)
+            return cfg
+        }
+    }
+}
+
 internal object KolHybrid {
     private const val base = "https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-hybrid/KOL-AI/"
     private const val testDb = "https://kol-grill-pizza-default-rtdb.firebaseio.com"
@@ -102,7 +167,7 @@ internal object KolHybrid {
         require(greeting.length in 1..300 && instructions.length in 1..18000)
         require(pickup in 5..120 && silence in 400..1800 && version.length in 1..50)
         require(menu.length <= 50000 && html.length <= 350000)
-        return HybridSettings(version, model, voice, greeting, instructions, pickup, silence, menu, html)
+        return HybridSettings(version, model, voice, greeting, instructions, pickup, silence, menu, html, KolAdvanced.parse(j))
     }
     private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }
