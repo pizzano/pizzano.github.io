@@ -29,4 +29,11 @@ const sig=Buffer.from(await webcrypto.subtle.sign('HMAC',signKey,enc.encode(fixt
 check('Real HMAC WebCrypto/Node parity',()=>assert.equal(sig,createHmac('sha256',secret).update(fixture).digest('hex')));
 const gas=read('KOL-AI/v1/integrations/ai-sms.gs');
 check('Apps Script syntax',()=>new vm.Script(gas));
+check('Experimental Live 1.1 protocol and Realtime regression markers',()=>{
+    assert(html.includes('value="gpt-live-1.1"'));
+    assert(hybrid.includes('"gpt-live-1.1"'));
+    for(const marker of ['wss://api.openai.com/v1/live/sessions','session.start','session.started','session.input_audio.append','session.output_audio.delta','session.input_transcript.delta','session.output_transcript.delta','response.event','response.output_item.done','response.item.create','session.close'])assert(engine.includes(marker),marker);
+    for(const marker of ['wss://api.openai.com/v1/realtime?model=','session.update','response.output_audio.delta','input_audio_buffer.append','conversation.item.create'])assert(engine.includes(marker),marker);
+    assert(engine.includes('!live && final && usageComplete'));
+});
 console.log('TOTAL '+count+' source and functional checks; not Android or hardware verification');
