@@ -183,8 +183,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
                             "noise_reduction" to (if(advanced.noiseReduction == "off") JSONObject.NULL else obj("type" to advanced.noiseReduction)))
                         if(archive) inputAudio.put("transcription",obj("model" to advanced.transcriptionModel,"language" to "no"))
                         val rules = if(orderingOpenAtStart) callSettings.instructions + "\n\n" + callSettings.menu +
-                            "\n" + advanced.hoursText() + "\nVeiledende hentetid (ikke bekreftet): " + callSettings.pickupMinutes +
-                            " minutter. VIKTIG: Kun bestillingsønske for personalkontroll. Ikke lov kjøkkenbehandling, hentetid, utskrift eller SMS. Opplys om KI og transkripsjon. Ikke be om navn eller nummer. save_test_order bare etter tydelig bekreftelse. Si ha det før end_call."
+                            "\n" + advanced.hoursText() +
+                            "\nVIKTIG: Kun bestillingsønske for personalkontroll. Personalet bestemmer hentetid etter samtalen. Ikke oppgi eller anslå antall minutter, selv om kunden spør. Si kort at personalet fastsetter hentetiden. Ikke lov kjøkkenbehandling, utskrift eller SMS i denne utviklingsversjonen. Gjenta ikke informasjonen uoppfordret. Opplys om KI og transkripsjon. Ikke be om navn eller nummer. save_test_order bare etter tydelig bekreftelse. Si ha det før end_call."
                             else "Restauranten tar ikke imot bestillinger nå. " + advanced.hoursText() +
                                 " Opplys at du er KI og at samtalen skrives ned. Ikke ta imot eller bekreft en ordre. Si bare den korte avslutningsmeldingen."
                         val session = obj("type" to "realtime", "output_modalities" to JSONArray().put("audio"),
