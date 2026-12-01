@@ -16,6 +16,14 @@ internal object KolAiConfig {
     private lateinit var app:Context
     @Volatile var key:String=""
         private set
+    @Volatile var status="Henüz canlı görüşme doğrulanmadı"
+        private set
+    fun connected(){status="Son Realtime oturumu başarılı"}
+    fun failure(http:Int=0,code:String=""){
+        val hard=http in setOf(401,402,403)||code in setOf("insufficient_quota","billing_hard_limit_reached","invalid_api_key")
+        status=if(hard)"OpenAI anahtar/kredi hatası; otomatik cevap kapatıldı" else "Son Realtime bağlantısı başarısız"
+        if(hard)runCatching{GatewayRuntime.get(app).setTakeover(false)}
+    }
     private fun prefs()=app.getSharedPreferences("kol_ai_key_v1",Context.MODE_PRIVATE)
     private fun encryptionKey():SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
@@ -47,6 +55,7 @@ internal object KolAiConfig {
                 .put("data",Base64.encodeToString(c.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
             check(prefs().edit().putString("encrypted",j.toString()).commit())
             key=value
+            status="Yeni anahtar kaydedildi; canlı test bekliyor"
             true
         }.getOrDefault(false)
     }
