@@ -37,7 +37,7 @@ edit(app / "GatewayRuntime.kt", [
      'val sideB: CallEndpoint? = if (loopback && KolAiConfig.key.isNotBlank()) KolAiEndpoint(audioFormat(), KolAiConfig.key).also { echo = it } else null'),
     ('val inboundTarget = s.inboundTarget.ifBlank { s.username }', 'val inboundTarget = "kol-ai"'),
     ('fun setTakeover(on: Boolean) = worker.execute {\n        refreshRoleState()',
-     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.ready.value)) { AppLog.i("KOL AI: enter API key and load menu first"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
+     'fun setTakeover(on: Boolean) = worker.execute {\n        if (on && (KolAiConfig.key.isBlank() || !KolHybrid.ready.value || !KolArchive.enabled.value)) { AppLog.i("KOL AI: API anahtarı, Firebase ve şifreli arşiv gerekli"); return@execute }\n        if (on) _health.update { it.copy(loopbackTest = true) }\n        refreshRoleState()'),
     ('AppLog.i("bridge idle: SIP not configured")', 'AppLog.i("KOL AI: test disabled or API key missing")'),
     ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ' + chr(36) + '{h.sip.detail}"', 'KolAiConfig.key.isBlank() -> "KOL AI: API key missing"'),
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)', 'val ready = c.problem == null && h.loopbackTest && KolAiConfig.key.isNotBlank()'),
@@ -49,6 +49,7 @@ edit(app / "MainActivity.kt", [
     ('val cur by rt.settingsFlow.collectAsState()\n        Section("Takeover") {', '''val cur by rt.settingsFlow.collectAsState()
         val hybrid by KolHybrid.state.collectAsState()
         val firebaseReady by KolHybrid.ready.collectAsState()
+        val archiveReady by KolArchive.enabled.collectAsState()
         var keyDraft by remember { mutableStateOf("") }
         var keyReady by remember { mutableStateOf(KolAiConfig.key.isNotBlank()) }
         Section("OpenAI bağlantısı") {
@@ -62,10 +63,10 @@ edit(app / "MainActivity.kt", [
             Button(onClick = { KolAiConfig.key = keyDraft.trim(); keyDraft = ""; keyReady = KolAiConfig.key.isNotBlank() },
                 enabled = !cur.takeover && keyDraft.trim().startsWith("sk-")) { Text("Anahtarı kullan") }
             if (keyReady) OutlinedButton(onClick = { KolAiConfig.key = ""; keyReady = false }, enabled = !cur.takeover) { Text("Anahtarı kaldır") }
-            Text("Kendi deneme SIM kartını seç. Her görüşme en fazla 3 dakika. Personel kontrolü olmadan gerçek sipariş kabul edilmez.")
+            Text("SIM kartını seç ve şifreli görüşme arşivini aç. Her görüşme en fazla 3 dakika. Siparişler personel kontrolü gerektirir.")
         }
         Section("Takeover") {'''),
-    ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || (keyReady && firebaseReady)) {'),
+    ('Toggle("Take over calls", cur.takeover, setTakeover) {', 'Toggle("Take over calls", cur.takeover, setTakeover, enabled = cur.takeover || (keyReady && firebaseReady && archiveReady)) {'),
     ('cur.takeover -> if (h.cellularReady && !h.loopbackTest) "Ready to bridge calls to the PBX" else h.readinessDetail', 'cur.takeover -> if (h.cellularReady) "KØL AI ready for test calls" else h.readinessDetail'),
     ('''            Check("SIP registration", h.sip.ready,
                 if (h.takeover) h.sip.detail else "Stopped while takeover is off")''', '''            Text("Realtime connects only when a test call arrives.")'''),
