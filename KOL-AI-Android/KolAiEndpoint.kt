@@ -21,7 +21,8 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
     CallEndpoint, AutoCloseable {
     override val name = "kol-ai"
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+        .readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
     private val timer = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var closed = false
     @Volatile private var active: AiLeg? = null
@@ -158,9 +159,12 @@ internal class KolAiEndpoint(private val format: PcmFormat, private val key: Str
             if (!KolHybrid.usable() || callSettings.menu.isBlank() || !archive) { hangup(HangupCause.UNAVAILABLE); return }
             try {
                 timeout = timer.schedule({ if (!connected) hangup(HangupCause.UNAVAILABLE) }, 12, TimeUnit.SECONDS)
+                val relay = KolAiConfig.relay
+                if (!KolAiConfig.supports(callSettings.model)) { hangup(HangupCause.UNAVAILABLE); return }
                 val request = Request.Builder()
-                    .url("wss://api.openai.com/v1/realtime?model=" + callSettings.model)
-                    .header("Authorization", "Bearer " + key).build()
+                    .url((relay?.url ?: "wss://api.openai.com/v1/realtime") + "?model=" + callSettings.model)
+                    .header("Authorization", "Bearer " + (relay?.token ?: key))
+                    .build()
                 val socket = client.newWebSocket(request, object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         if (ended.get()) { webSocket.cancel(); return }

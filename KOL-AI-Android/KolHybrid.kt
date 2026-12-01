@@ -147,7 +147,7 @@ internal object KolHybrid {
     }
     @Synchronized fun usable():Boolean {
         val now=android.os.SystemClock.elapsedRealtime()
-        return ready.value && listOf("settings","catalog").all { k -> lastSeen[k]?.let{now-it<=300000L}==true }
+        return ready.value && KolAiConfig.supports(state.value.model) && listOf("settings","catalog").all { k -> lastSeen[k]?.let{now-it<=300000L}==true }
     }
     @Synchronized fun reject(kind:String) {
         liveKinds.remove(kind);lastSeen.remove(kind);ready.value=false
@@ -225,7 +225,7 @@ internal object KolHybrid {
         val pickup = j.getInt("pickupMinutes")
         val silence = j.getInt("silenceMs")
         val version = j.getString("version")
-        require(model in setOf("gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime-mini"))
+        require(model.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}")))
         require(voice in setOf("marin", "cedar", "alloy", "coral", "ash", "ballad", "echo", "sage", "shimmer", "verse"))
         require(greeting.length in 1..300 && instructions.length in 1..18000)
         require(pickup in 5..120 && silence in 400..1800 && version.length in 1..50)

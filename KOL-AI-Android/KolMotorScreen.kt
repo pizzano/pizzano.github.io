@@ -74,6 +74,22 @@ private fun editKey(ctx:Context,rt:GatewayRuntime){
         .setNegativeButton("Vazgeç",null).create().apply{setOnDismissListener{input.text.clear()};show()}
 }
 
+private fun editRelay(ctx:Context,rt:GatewayRuntime){
+    if(rt.settingsFlow.value.takeover){tell(ctx,"Önce otomatik cevaplamayı kapat.");return}
+    val fields=android.widget.LinearLayout(ctx).apply{orientation=android.widget.LinearLayout.VERTICAL;setPadding(32,8,32,8)}
+    val url=EditText(ctx).apply{isSingleLine=true;hint="wss://sunucu/v1/phone";setText(KolAiConfig.relay?.url.orEmpty())}
+    val token=EditText(ctx).apply{isSingleLine=true;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;hint="Sunucu erişim kodu"}
+    fields.addView(url);fields.addView(token)
+    AlertDialog.Builder(ctx).setTitle("5. Web AI motoru")
+        .setMessage("Yalnız kendi güvenilir sunucunu bağla. Ses ve sipariş verisi bu sunucu üzerinden geçer. OpenAI anahtarını buraya yazma.")
+        .setView(fields).setPositiveButton("Kaydet"){_,_->
+            if(rt.settingsFlow.value.takeover||!KolAiConfig.saveRelay(url.text.toString().trim(),token.text.toString().trim()))
+                tell(ctx,"Bağlantı bilgileri geçersiz. wss adresini ve ayrı erişim kodunu kontrol et.")
+            token.text.clear()
+        }.setNeutralButton("Doğrudan moda dön"){_,_->if(!rt.settingsFlow.value.takeover&&!KolAiConfig.clearRelay())tell(ctx,"Bağlantı kaldırılamadı.")}
+        .setNegativeButton("Vazgeç",null).create().apply{setOnDismissListener{token.text.clear()};show()}
+}
+
 @Composable internal fun KolMotorScreen(rt:GatewayRuntime,modifier:Modifier,requestDialer:()->Unit,
     chooseDialer:()->Unit,setTakeover:(Boolean)->Unit){
     val ctx=LocalContext.current
@@ -88,7 +104,8 @@ private fun editKey(ctx:Context,rt:GatewayRuntime){
     // Read non-Flow status fields once per local UI tick; no network polling.
     val remote=remember(heartbeat){KolRemote.enabled()}
     val signed=remember(heartbeat,syncMessage){KolHybrid.usable()}
-    val key=remember(heartbeat){KolAiConfig.key.isNotBlank()}
+    val key=remember(heartbeat){KolAiConfig.configured}
+    val relay=remember(heartbeat){KolAiConfig.relay!=null}
     val ready=cur.takeover&&h.cellularReady&&signed&&key&&archive
     Column(modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=14.dp)){
         Text("KØL AI",fontSize=32.sp,fontWeight=FontWeight.Bold,color=ink)
@@ -105,21 +122,23 @@ private fun editKey(ctx:Context,rt:GatewayRuntime){
         Spacer(Modifier.height(18.dp))
         Group("Bağlantılar"){
             val shizuku=h.shizuku.name=="CONNECTED"
-            StatusRow("Shizuku",if(shizuku)"Bağlı" else "Kontrol et",shizuku){
+            StatusRow("1. Shizuku",if(shizuku)"Bağlı" else "Kontrol et",shizuku){
                 AlertDialog.Builder(ctx).setTitle("Shizuku").setMessage("Shizuku durumunu ve izinlerini kontrol et.")
                     .setPositiveButton("İzin iste"){_,_->runCatching{rt.shizuku.requestPermission()}}
                     .setNeutralButton("Shizuku aç"){_,_->val intent=ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api");if(intent!=null)ctx.startActivity(intent)else tell(ctx,"Shizuku uygulamasını aç.")}
                     .setNegativeButton("Vazgeç",null).show()
             }
             Line()
-            StatusRow("Firebase",if(syncing)"Yenileniyor" else if(signed)"Bağlı" else "Ayar gerekli",if(syncing)null else signed){scope.launch{KolHybrid.refresh();tell(ctx,KolHybrid.syncMessage.value)}}
+            StatusRow("2. Firebase",if(syncing)"Yenileniyor" else if(signed)"Bağlı" else "Ayar gerekli",if(syncing)null else signed){scope.launch{KolHybrid.refresh();tell(ctx,KolHybrid.syncMessage.value)}}
             Line()
-            StatusRow("Telefon izni",if(h.holdsDialer)"Hazır" else "İzin gerekli",h.holdsDialer){
+            StatusRow("3. Telefon izni",if(h.holdsDialer)"Hazır" else "İzin gerekli",h.holdsDialer){
                 AlertDialog.Builder(ctx).setTitle("Telefon uygulaması").setMessage("Android varsayılan telefon uygulaması izni.")
                     .setPositiveButton("İzin ver"){_,_->requestDialer()}.setNeutralButton("Ayarlar"){_,_->chooseDialer()}.setNegativeButton("Vazgeç",null).show()
             }
             Line()
-            StatusRow("OpenAI",if(key)"Anahtar kayıtlı" else "Anahtar gerekli",if(key)null else false){editKey(ctx,rt)}
+            StatusRow("4. OpenAI",if(relay)"Web sunucusunda" else if(key)"Anahtar kayıtlı" else "Anahtar gerekli",if(relay||key)null else false){editKey(ctx,rt)}
+            Line()
+            StatusRow("5. Web AI motoru",if(relay)"Kayıtlı · "+KolAiConfig.status else "Doğrudan mod",null){editRelay(ctx,rt)}
         }
         Spacer(Modifier.height(18.dp))
         Group("SIM kartlar"){
@@ -154,7 +173,7 @@ private fun editKey(ctx:Context,rt:GatewayRuntime){
             LinkRow("Web panelini aç"){runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://pizzano.github.io/KOL-AI/v1/index.html")))}.onFailure{tell(ctx,"Tarayıcı açılamadı.")}}
         }
         Spacer(Modifier.height(18.dp))
-        Text("KØL AI · Motor 1.0.0-dev2",fontSize=12.sp,color=secondary,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+        Text("KØL AI · Motor 1.1.0-web-engine-test",fontSize=12.sp,color=secondary,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
         Text("Test sürümü · Gerçek müşteri fiş/SMS gönderimi kapalı",fontSize=11.sp,color=secondary,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
         Spacer(Modifier.height(12.dp))
     }

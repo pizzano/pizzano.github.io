@@ -108,7 +108,7 @@ internal object KolRemote {
                 "mute_off"->{rt.setMuteEarpiece(false);"queued"}
                 "takeover_off"->{rt.setTakeover(false);"queued"}
                 "takeover_on"->{
-                    if(!KolHybrid.usable()||!KolArchive.enabled.value||KolAiConfig.key.isBlank()||!rt.health.value.holdsDialer||
+                    if(!KolHybrid.usable()||!KolArchive.enabled.value||!KolAiConfig.configured||!rt.health.value.holdsDialer||
                         rt.health.value.sims.none{it.slot !in rt.settingsFlow.value.inboundExcludedSlots})"blocked"
                     else {rt.setTakeover(true);"queued"}
                 }
@@ -126,7 +126,7 @@ internal object KolRemote {
         val id=j.getString("id");val at=System.currentTimeMillis()
         val take=rt.settingsFlow.value.takeover;val mute=rt.settingsFlow.value.muteEarpiece;val ready=KolHybrid.usable()
         val detail=JSONObject().put("dispatch",KolDispatch.publicStatus()).put("shizuku",rt.health.value.shizuku.name)
-            .put("cellularReady",rt.health.value.cellularReady).put("keyReady",KolAiConfig.key.isNotBlank())
+            .put("cellularReady",rt.health.value.cellularReady).put("keyReady",KolAiConfig.configured).put("webEngine",KolAiConfig.relay!=null).put("engineProtocol",1)
             .put("calls",rt.health.value.calls.owned).put("archive",KolArchive.enabled.value).toString()
         val sig=sign(s,listOf("ack-v2",s.device,id,at,outcome,take,mute,ready,detail).joinToString("|"))
         val body=JSONObject().put("v",2).put("id",id).put("at",at).put("outcome",outcome).put("takeover",take)
