@@ -75,7 +75,10 @@ internal object KolDispatch {
         cfg=c;true
     }.getOrDefault(false)
     fun current()=cfg
-    fun ready()=cfg.armed&&cfg.printVerified&&cfg.smsTestVerified&&cfg.liveVerified&&KolHybrid.usable()
+    // Release gate: Firebase Auth migration and real device verification are not complete.
+    // Test printing and the gateway TEST_PHONE are still available.
+    private const val productionEnabled=false
+    fun ready()=productionEnabled&&cfg.armed&&cfg.printVerified&&cfg.smsTestVerified&&cfg.liveVerified&&KolHybrid.usable()
     fun smsNumber(raw:String):String? {
         val s=raw.replace(Regex("[\\s().-]"),"")
         val n=when{ s.startsWith("+47")->s.drop(3);s.startsWith("0047")->s.drop(4);s.length==10&&s.startsWith("47")->s.drop(2);else->s }
@@ -92,12 +95,12 @@ internal object KolDispatch {
         return JSONObject().put("printerHost",c.host).put("printerDevice",c.device)
             .put("smsConfigured",validUrl(c.url)&&c.secret.isNotBlank())
             .put("printVerified",c.printVerified).put("smsTestVerified",c.smsTestVerified)
-            .put("liveVerified",c.liveVerified).put("ready",ready())
+            .put("liveVerified",c.liveVerified).put("productionEnabled",productionEnabled).put("ready",ready())
     }
     @Synchronized fun disarm(){cfg=cfg.copy(armed=false)}
     @Synchronized fun arm():Boolean {
         val c=cfg
-        if(!c.printVerified||!c.smsTestVerified||!c.liveVerified||!KolHybrid.usable())return false
+        if(!productionEnabled||!c.printVerified||!c.smsTestVerified||!c.liveVerified||!KolHybrid.usable())return false
         cfg=c.copy(armed=true);return true
     }
     private fun xml(s:String)=s.filter{it=='\n'||it=='\t'||it.code>=32}.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
