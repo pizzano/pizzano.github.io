@@ -71,6 +71,36 @@ internal object KolConsentAudio {
         }
         return out.toByteArray()
     }
+    // Play only the local announcement through the phone speaker, never over a call.
+    fun preview(ctx:Context,done:(Boolean)->Unit){
+        Thread{
+            var track:android.media.AudioTrack?=null
+            var ok=false
+            try{
+                check(KolBrowserBus.session==null&&!KolBrowserBus.ready())
+                val pcm=load(ctx)
+                check(pcm.isNotEmpty())
+                val t=android.media.AudioTrack.Builder()
+                    .setAudioAttributes(android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(AudioFormat.Builder().setSampleRate(24000)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(pcm.size).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+                track=t
+                check(t.state==android.media.AudioTrack.STATE_INITIALIZED)
+                check(t.write(pcm,0,pcm.size)==pcm.size)
+                t.play()
+                val end=android.os.SystemClock.elapsedRealtime()+pcm.size/48L+100L
+                while(android.os.SystemClock.elapsedRealtime()<end&&KolBrowserBus.session==null&&!KolBrowserBus.ready())Thread.sleep(30)
+                ok=KolBrowserBus.session==null&&!KolBrowserBus.ready()
+            }catch(_:Exception){}finally{
+                runCatching{track?.stop()};runCatching{track?.release()}
+                android.os.Handler(android.os.Looper.getMainLooper()).post{done(ok)}
+            }
+        }.start()
+    }
     fun available(ctx:Context)=load(ctx).isNotEmpty()
     fun durationSeconds(ctx:Context)=load(ctx).size/48000.0
     // A recording made by the operator, never an active telephone conversation.
