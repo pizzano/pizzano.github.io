@@ -76,7 +76,7 @@ internal object KolWarmBrowser {
     private fun probe(w:WebView,g:Int){
         if(slot!==w||generation!=g||checking||ready||!trusted(w.url))return
         checking=true
-        w.evaluateJavascript("""Boolean(location.pathname.replace(/\\/$/,'')==='/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project'&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
+        w.evaluateJavascript("""Boolean((location.pathname==='/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project'||location.pathname==='/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project/')&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
             if(result=="true"){ready=true;status="ChatGPT önceden hazır"}
