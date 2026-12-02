@@ -24,6 +24,8 @@ internal object KolBrowserBus {
         val id=UUID.randomUUID().toString()
         val startedAt=System.nanoTime()
         @Volatile var connectedInMs=0L
+        @Volatile var firstMediaInMs=0L
+        @Volatile var greetingDetail="Karşılama bekleniyor"
         @Volatile var answeredInMs=0L
         @Volatile var pageInMs=0L
         @Volatile var disclosureInMs=0L
@@ -31,7 +33,7 @@ internal object KolBrowserBus {
         @Volatile var micInMs=0L
         @Volatile var warm=false
         fun elapsed()=(System.nanoTime()-startedAt)/1_000_000L
-        fun timings()="Cevap: ${answeredInMs}ms • Sayfa: ${pageInMs}ms • Bilgi: ${disclosureInMs}ms • Voice: ${voiceClickInMs}ms • Mic: ${micInMs}ms • Çift yön: ${connectedInMs}ms"
+        fun timings()="İlk ses: ${firstMediaInMs}ms • Cevap: ${answeredInMs}ms • Sayfa: ${pageInMs}ms • Bilgi: ${disclosureInMs}ms • Voice: ${voiceClickInMs}ms • Mic: ${micInMs}ms • Çift yön: ${connectedInMs}ms"
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
@@ -43,6 +45,10 @@ internal object KolBrowserBus {
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
+        private set
+    @Volatile var lastConnectionMs=0L
+        private set
+    @Volatile var lastGreeting="Henüz denenmedi"
         private set
     @Volatile var lastTimings="Henüz arama ölçülmedi"
         private set
@@ -62,6 +68,8 @@ internal object KolBrowserBus {
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
+            lastConnectionMs=s.connectedInMs
+            lastGreeting=s.greetingDetail
             lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
             s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
             session=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
@@ -114,6 +122,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override fun readFrame():ShortArray{
                 val session=s?:return pcm.silence()
                 if(ended.get())return pcm.silence()
+                if(session.firstMediaInMs==0L)session.firstMediaInMs=session.elapsed()
                 // Start the local ring immediately on the first available telephone PCM frame.
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
                 if(initialToneFrame<10){
