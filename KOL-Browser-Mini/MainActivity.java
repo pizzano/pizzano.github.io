@@ -54,6 +54,7 @@ public final class MainActivity extends Activity {
         bar.addView(mic,new LinearLayout.LayoutParams(0,-2,1.3f));root.addView(bar);
         status=new TextView(this);status.setPadding(12,4,12,8);status.setTextColor(Color.WHITE);
         root.addView(status);show("Mikrofon: kapalı");
+        root.addView(button("Mikrofon testi (yerel)",()->testMic()));
         web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
@@ -100,6 +101,12 @@ public final class MainActivity extends Activity {
             @Override public void onPermissionRequestCanceled(PermissionRequest req){show("WebView: mikrofon isteği iptal edildi.");}
         });
         web.loadUrl(HOME);
+    }
+    private void testMic(){
+        if(!trusted(current())||!micEnabled||!granted()){show("Önce chatgpt.com üzerinde Mikrofonu aç düğmesine basın.");return;}
+        show("Yerel mikrofon testi çalışıyor...");
+        web.evaluateJavascript("(async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});const t=s.getAudioTracks()[0];const result=t&&t.readyState===\'live\'?\'OK: ses akışı açıldı\':\'HATA: ses akışı yok\';s.getTracks().forEach(t=>t.stop());document.documentElement.dataset.kolMicTest=result;}catch(e){document.documentElement.dataset.kolMicTest=e.name+\': \'+e.message;}})();",null);
+        web.postDelayed(()->{if(!trusted(current()))return;web.evaluateJavascript("document.documentElement.dataset.kolMicTest||\'Yanıt yok; yeniden deneyin\'",value->show("Test: "+value));},2000);
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
