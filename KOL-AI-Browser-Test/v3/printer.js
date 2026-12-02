@@ -1,0 +1,1 @@
+window.KOLPrinter={bind(send){$("print").onclick=()=>send("print",{text:$("draft").value,ip:$("ip").value,protocol:$("protocol").value,font:Number($("font").value)})}};

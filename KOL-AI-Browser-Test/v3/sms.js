@@ -1,0 +1,1 @@
+window.KOLSms={bind(send){$("sms").onclick=()=>send("sms",{text:$("draft").value})}};
