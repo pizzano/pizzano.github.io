@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-// Deliberately input-only. A successful PCM submission is not proof of remote recognition.
+// Experimental duplex: only an explicitly armed session may send or receive PCM.
 internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
     val web=WebView(ctx)
     private val handler=Handler(Looper.getMainLooper())
@@ -39,22 +39,42 @@ internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
                 val session=KolBrowserBus.session
                 if(lastSession!=null&&session==null){
                     web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)
+                    lastSession=null
                     publishReady(false)
+                    web.loadUrl("https://chatgpt.com/")
+                    handler.postDelayed(this,40)
+                    return
                 }
                 lastSession=session
                 val frames=JSONArray()
                 if(session!=null)repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                 busy=true
-                val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok};})())"
+                val activeJs=if(session!=null)"a.begin();a.tryVoice();" else ""
+                val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;$activeJs const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                 web.evaluateJavascript(js){raw->
                     busy=false
                     if(closed||!loaded||!trusted(web.url)||!KolBrowserBus.digital)return@evaluateJavascript
                     val state=runCatching{JSONObject(JSONTokener(raw?:"null").nextValue() as String)}.getOrNull()
-                    val r=state?.optBoolean("ready")==true
-                    publishReady(r)
+                    val available=state?.optBoolean("installed")==true&&state.optBoolean("activated")
+                    publishReady(available)
                     packets=state?.optInt("packets")?:0
-                    detail=if(r)"Dijital mikrofon hazır • $packets PCM paketi" else "ChatGPT'de sesli sohbeti manuel başlat"
-                    if(session!=null&&r&&state?.optBoolean("ok")==true&&frames.length()>0&&KolBrowserBus.session===session)session.lastGood=System.nanoTime()
+                    val inputReady=state?.optBoolean("micReady")==true
+                    val returnReady=state?.optBoolean("returnReady")==true
+                    val returned=state?.optInt("remoteFrames")?:0
+                    val clicks=state?.optInt("clicks")?:0
+                    detail=if(session==null){
+                        if(available)"ChatGPT hazır • izinli test aramasını hazırla" else "Oturum aç ve ChatGPT sayfasına bir kez dokun"
+                    }else "Voice: $clicks deneme • Giriş: $inputReady ($packets PCM) • Dönüş: $returnReady ($returned PCM)"
+                    if(session!=null&&KolBrowserBus.session===session){
+                        session.voiceReady=inputReady&&returnReady
+                        val output=state?.optJSONArray("output")
+                        if(session.voiceReady&&output!=null){
+                            repeat(minOf(output.length(),6)){i->
+                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{KolPcm.offer(session.output,it)}
+                            }
+                        }
+                        if(session.voiceReady&&state?.optBoolean("ok")==true&&(frames.length()>0||(output?.length()?:0)>0))session.lastGood=System.nanoTime()
+                    }
                 }
             }
             handler.postDelayed(this,40)
