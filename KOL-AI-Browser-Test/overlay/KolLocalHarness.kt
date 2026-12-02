@@ -19,7 +19,7 @@ internal class KolLocalHarness(ctx:Context):AutoCloseable {
         override fun run(){
             if(closed)return
             val s=KolBrowserBus.session
-            if(loaded&&!busy&&s!=null){
+            if(loaded&&!busy&&s!=null&&!KolBrowserBus.digital){
                 val frames=mutableListOf<ByteArray>();repeat(4){s.input.poll()?.let{frames.add(it)}}
                 if(frames.isNotEmpty())exchange(frames){result->
                     if(KolBrowserBus.session===s&&result!=null){result.forEach{KolPcm.offer(s.output,it)};s.lastGood=System.nanoTime()}
@@ -52,7 +52,7 @@ internal class KolLocalHarness(ctx:Context):AutoCloseable {
         }
     }
     fun selfTest(done:(Boolean)->Unit){
-        if(KolBrowserBus.session!=null){done(false);return}
+        if(KolBrowserBus.session!=null||KolBrowserBus.digital){done(false);return}
         val frames=List(4){j->KolPcm.encode(ShortArray(480){i->((i*191+j*31)%65536-32768).toShort()})}
         exchange(frames){result->val ok=result!=null&&frames.indices.all{frames[it].contentEquals(result[it])};KolBrowserBus.verified(ok);done(ok)}
     }
