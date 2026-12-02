@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at dette er en test. Snakk kort på norsk. Spør hva testpersonen ønsker. Bruk kun oppgitt meny. Gjenta antall, størrelse og tilvalg og spør om det stemmer. Ikke lov ekte bestilling, SMS eller hentetid. Lag et kort sammendrag merket TEST."
 @Composable internal fun KolBrowserScreen(rt:GatewayRuntime,modifier:Modifier,requestDialer:()->Unit,chooseDialer:()->Unit,setTakeover:(Boolean)->Unit){
     val ctx=LocalContext.current
@@ -22,7 +23,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     val store=remember{KolLocalStore(ctx)};val harness=remember{KolLocalHarness(ctx)}
     DisposableEffect(Unit){onDispose{KolBrowserBus.disarm();rt.setTakeover(false);harness.close();store.close()}}
     var tick by remember{mutableIntStateOf(0)};LaunchedEffect(Unit){while(true){delay(400);tick++}}
-    var digital by remember{mutableStateOf(false)}
+    var digital by remember{KolBrowserBus.selectDigital(true);mutableStateOf(true)}
     val remote=if(digital) remember{KolDigitalMicHarness(ctx)} else null
     DisposableEffect(remote){onDispose{remote?.close()}}
     var notice by remember{mutableStateOf("")};var number by remember{mutableStateOf("")}
@@ -35,12 +36,13 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
     fun persist(id:String,value:String){notice=runCatching{store.save(id,value);"Yerel kayıt tamamlandı"}.getOrElse{"Kayıt başarısız"}}
     val scroll=rememberScrollState()
+    val scope=rememberCoroutineScope()
     var browserY by remember{mutableIntStateOf(0)}
     val activeSession=remember(tick){KolBrowserBus.session}
     LaunchedEffect(activeSession,digital){if(activeSession!=null&&digital)scroll.animateScrollTo(browserY.coerceIn(0,scroll.maxValue))}
     Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.3 • Otomatik Voice ve çift yönlü PCM deneyi")
+        Text("V0.3 • ChatGPT bağlantısı varsayılan")
         Text("1. Shizuku: "+when(h.shizuku.name){
             "CONNECTED"->"Bağlı"
             "STOPPED"->"Bağlantı kapalı"
@@ -83,9 +85,14 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         Text(h.readinessDetail)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Yerel sesi sustur (deneysel)");Switch(checked=cur.muteEarpiece,enabled=editable,onCheckedChange={rt.setMuteEarpiece(it)})}
         Text(if(digital)"ChatGPT modu: yalnızca izinli test numarası; iki PCM kanalı hazırlanır." else "Yerel echo: arayan kişi kendi sesini geri alır.")
-        HorizontalDivider();Text("4. ChatGPT Browser (bağımsız test)")
-        Button(enabled=editable&&!digital,onClick={KolBrowserBus.disarm();ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("chatgpt.com aç")}
-        Text("Bu düğme yalnızca ayrı fiziksel mikrofon testi içindir.")
+        HorizontalDivider();Text("4. ChatGPT bağlantısı")
+        Button(onClick={
+            if(!digital&&editable){KolBrowserBus.selectDigital(true);digital=true;tick++}
+            scope.launch{delay(350);scroll.animateScrollTo(browserY.coerceIn(0,scroll.maxValue))}
+        },enabled=digital||editable){Text("ChatGPT dijital bağlantısını aç")}
+        Text("Bu düğme ayrı tarayıcı açmaz ve hazır test aramasını kapatmaz.")
+        OutlinedButton(enabled=editable&&!digital,onClick={ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("Bağımsız fiziksel mikrofon testi")}
+        Text("Fiziksel mikrofon testi telefon görüşmesine bağlı değildir.")
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Test menüsü")},modifier=Modifier.fillMaxWidth(),minLines=2)
         Button(onClick={persist("prompt",prompt);persist("menu",menu)}){Text("Prompt ve menüyü kaydet")}
