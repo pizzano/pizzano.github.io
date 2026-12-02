@@ -85,7 +85,7 @@ internal object KolWarmBrowser {
     }
     fun take(activity:Context):WebView?{
         val w=slot?:return null
-        if(!ready||!trusted(w.url)||Uri.parse(w.url).path!="/"||SystemClock.elapsedRealtime()-created>300000L){
+        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"||SystemClock.elapsedRealtime()-created>300000L){
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)
