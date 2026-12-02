@@ -1,53 +1,142 @@
-// Document-start, top-level HTTPS origin only. No privileged native object exposed.
+// Experimental, origin-scoped WebRTC media bridge. No Android Java interface.
 (() => {
  'use strict';
  if(window!==window.top || location.origin!=='https://chatgpt.com')return;
- if(!navigator.mediaDevices || !window.AudioContext)return;
- const md=navigator.mediaDevices;
+ if(!navigator.mediaDevices||!window.AudioContext||!window.RTCPeerConnection)return;
+ const md=navigator.mediaDevices, NativePC=window.RTCPeerConnection;
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
+ let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
+ let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0;
+ const muted=new Map();
  const live=()=>tracks.some(t=>t.readyState==='live');
  function init(){
    if(!context||context.state==='closed'){
      context=new AudioContext();
-     destination=context.createMediaStreamDestination();
-     next=0;
+     destination=context.createMediaStreamDestination();next=0;
    }
  }
- // Only this WebView uses a virtual source. No fallback to hardware microphone.
+ function muteRemoteElements(){
+   if(!active||!remoteTrack)return;
+   for(const el of document.querySelectorAll('audio,video')){
+     const stream=el.srcObject;
+     if(stream&&typeof stream.getAudioTracks==='function'&&stream.getAudioTracks().includes(remoteTrack)){
+       if(!muted.has(el))muted.set(el,el.muted);
+       el.muted=true;
+     }
+   }
+ }
+ function disconnectRemote(){
+   if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch(e){}}
+   if(remoteSource)try{remoteSource.disconnect()}catch(e){}
+   if(silent)try{silent.disconnect()}catch(e){}
+   processor=remoteSource=silent=null;
+   for(const [el,value] of muted)el.muted=value;
+   muted.clear();
+   queue=[];pos=0;phase=0;remoteFrames=0;remotePeak=0;
+ }
+ function captureRemote(){
+   if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor)return;
+   try{
+     init();
+     remoteSource=context.createMediaStreamSource(new MediaStream([remoteTrack]));
+     processor=context.createScriptProcessor(2048,1,1);
+     silent=context.createGain();silent.gain.value=0;
+     processor.onaudioprocess=e=>{
+       if(!active)return;
+       const input=e.inputBuffer.getChannelData(0);
+       const hz=e.inputBuffer.sampleRate||context.sampleRate;
+       for(let i=0;i<input.length;i++){
+         phase+=24000;
+         while(phase>=hz){
+           phase-=hz;
+           const v=Math.max(-1,Math.min(1,input[i]));
+           frame[pos++]=Math.round(v*(v<0?32768:32767));
+           if(pos===480){
+             const bytes=new Uint8Array(960),view=new DataView(bytes.buffer);
+             remotePeak=0;
+             for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
+             if(queue.length>=10)queue.shift();
+             queue.push(btoa(String.fromCharCode(...bytes)));
+             remoteFrames++;pos=0;
+           }
+         }
+       }
+       e.outputBuffer.getChannelData(0).fill(0);
+     };
+     remoteSource.connect(processor);processor.connect(silent);silent.connect(context.destination);
+     muteRemoteElements();
+   }catch(e){disconnectRemote();}
+ }
+ try{
+   const Wrapped=new Proxy(NativePC,{construct(target,args,newTarget){
+     const pc=Reflect.construct(target,args,newTarget);
+     pc.addEventListener('track',e=>{
+       if(e.track.kind!=='audio')return;
+       if(remoteTrack&&remoteTrack.readyState==='live'&&remoteTrack!==e.track)return;
+       remoteTrack=e.track;
+       remoteTrack.addEventListener('ended',()=>{if(remoteTrack===e.track){disconnectRemote();remoteTrack=null;}},{once:true});
+       captureRemote();
+     });
+     return pc;
+   }});
+   window.RTCPeerConnection=Wrapped;
+ }catch(e){return;}
  async function getVirtualMedia(constraints){
-   if(!constraints||!constraints.audio||constraints.video)throw new DOMException('Only digital audio is available','NotSupportedError');
-   init();
-   requested++;
+   if(!active||!constraints||!constraints.audio||constraints.video)throw new DOMException('Digital audio must be armed first','NotAllowedError');
+   init();requested++;
    if(context.state!=='running')await context.resume();
-   if(context.state!=='running')throw new DOMException('Tap Voice to activate the digital source','NotAllowedError');
+   if(context.state!=='running')throw new DOMException('Tap the page to activate audio','NotAllowedError');
    const track=destination.stream.getAudioTracks()[0].clone();
    tracks=tracks.filter(t=>t.readyState==='live');tracks.push(track);
    return new MediaStream([track]);
  }
  try{Object.defineProperty(md,'getUserMedia',{value:getVirtualMedia,writable:false,configurable:false});}
  catch(e){return;}
- // Input is transient signed 16-bit little-endian mono, 24 kHz / 20 ms.
- const status=()=>({ready:!!context&&context.state==='running'&&live(),requested,packets,peak});
+ function status(){
+   const micReady=active&&!!context&&context.state==='running'&&live();
+   const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
+   return {installed:true,activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks};
+ }
  function push(encoded){
-   if(!status().ready||!Array.isArray(encoded)||encoded.length>6)return false;
-   let now=context.currentTime;
+   if(!status().micReady||!Array.isArray(encoded)||encoded.length>6)return false;
+   const now=context.currentTime;
    if(next<now+0.015||next>now+0.22)next=now+0.035;
-   for(const frame of encoded){
-     const raw=atob(frame);if(raw.length!==960)return false;
-     const b=new Uint8Array(960);for(let i=0;i<960;i++)b[i]=raw.charCodeAt(i);
-     const view=new DataView(b.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
+   for(const packet of encoded){
+     const raw=atob(packet);if(raw.length!==960)return false;
+     const bytes=new Uint8Array(960);for(let i=0;i<960;i++)bytes[i]=raw.charCodeAt(i);
+     const view=new DataView(bytes.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
      peak=0;for(let i=0;i<480;i++){out[i]=view.getInt16(i*2,true)/32768;peak=Math.max(peak,Math.abs(out[i]));}
      const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
    }
    return true;
  }
+ function begin(){
+   if(active)return;
+   active=true;clicks=0;lastClick=0;packets=0;requested=0;queue=[];
+   captureRemote();
+ }
+ const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
+ const selectors=['button[data-testid="composer-speech-button"]','button[data-testid="voice-mode-button"]'];
+ function tryVoice(){
+   if(!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
+   const buttons=[...document.querySelectorAll('button')];
+   const b=buttons.find(x=>{
+     const a=(x.getAttribute('aria-label')||'').trim().toLowerCase();
+     const t=(x.innerText||'').trim().toLowerCase();
+     return !x.disabled&&x.getAttribute('aria-disabled')!=='true'&&x.getClientRects().length>0&&
+       (labels.has(a)||labels.has(t)||selectors.some(s=>x.matches(s)));
+   });
+   if(!b)return false;
+   lastClick=Date.now();clicks++;b.click();return true;
+ }
+ function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
  function stop(){
-   tracks.forEach(t=>t.stop());tracks=[];
+   active=false;tracks.forEach(t=>t.stop());tracks=[];
+   disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- // Called by the hosting WebView only. Does not expose any Android methods.
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,push,stop}),configurable:false,writable:false});
- // Browser activation is normally required by Web Audio.
- document.addEventListener('pointerdown',()=>{if(context&&context.state==='suspended')context.resume().catch(()=>{});},{capture:true,passive:true});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,begin,tryVoice,push,take,stop}),configurable:false,writable:false});
+ // Browser activation remains a real user interaction. Never simulate system permission consent.
+ document.addEventListener('pointerdown',()=>{try{init();if(context.state==='suspended')context.resume().catch(()=>{});}catch(e){}},{capture:true,passive:true});
 })();
