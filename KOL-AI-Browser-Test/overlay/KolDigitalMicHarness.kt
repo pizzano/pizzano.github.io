@@ -50,7 +50,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             if(!valid(g)){busy=false;return@evaluateJavascript}
             if(visible!="true"){
                 busy=false;report("ChatGPT sayfasının görünmesi bekleniyor")
-                nextInstall=android.os.SystemClock.elapsedRealtime()+700
+                nextInstall=android.os.SystemClock.elapsedRealtime()+200
             }else{
                 installAttempts++
                 report("Dijital mikrofon hazırlanıyor")
@@ -59,7 +59,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     if(!valid(g))return@evaluateJavascript
                     installed=result=="true"
                     if(!installed){
-                        nextInstall=android.os.SystemClock.elapsedRealtime()+1000
+                        nextInstall=android.os.SystemClock.elapsedRealtime()+500
                         report("Dijital ses bileşeni yüklenemedi")
                     }
                 }
@@ -92,7 +92,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.micReady=micPrepared&&inputReady
                         val wasReady=session.voiceReady
                         session.voiceReady=session.micReady&&returnReady
-                        if(session.voiceReady&&!wasReady)session.lastGood=System.nanoTime()
+                        if(session.voiceReady&&!wasReady){
+                            session.lastGood=System.nanoTime()
+                            if(session.connectedInMs==0L)session.connectedInMs=(session.lastGood-session.startedAt)/1_000_000L
+                        }
                         report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
