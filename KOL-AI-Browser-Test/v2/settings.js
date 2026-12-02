@@ -13,10 +13,10 @@ window.KolSettings = {
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
-  "micLeadMs": 150,
-  "outputBufferFrames": 12,
-  "pollMs": 20,
-  "revision": 8,
+  "micLeadMs": 180,
+  "outputBufferFrames": 18,
+  "pollMs": 15,
+  "revision": 9,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -73,7 +73,7 @@ window.KolSettings = {
   ],
   "remoteSpeechThreshold": 18,
   "callerSpeechThreshold": 45,
-  "localStt": true,
+  "localStt": false,
   "localHistory": true,
   "printEnabled": true,
   "smsEnabled": true,
@@ -114,12 +114,11 @@ window.KolSettings = {
   "directPrintEnabled": true,
   "receiptFontSize": 30,
   "readerSelectors": [
-    "p > span",
-    "[data-testid=\"voice-commentary-message\"]"
+    "p > span"
   ],
   "assistantSelector": "",
-  "domProbeMs": 200,
-  "paragraphProbeMs": 500,
+  "domProbeMs": 600,
+  "paragraphProbeMs": 1500,
   "muteScanMs": 200,
   "initialSilenceFrames": 0,
   "localOutputMute": false
