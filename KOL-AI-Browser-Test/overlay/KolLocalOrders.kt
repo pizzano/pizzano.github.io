@@ -27,7 +27,10 @@ internal object KolLocalOrders {
         d.listFiles()?.filter{it.extension=="enc"}?.sortedByDescending{it.lastModified()}?.drop(100)?.forEach{it.delete()}
     }
     @Synchronized fun last(ctx:Context):String{
-        val f=dir(ctx).listFiles()?.filter{it.extension=="enc"}?.maxByOrNull{it.lastModified()}?:return ""
+        return history(ctx).firstOrNull().orEmpty()
+    }
+    @Synchronized fun history(ctx:Context):List<String> = dir(ctx).listFiles()?.filter{it.extension=="enc"}?.sortedByDescending{it.lastModified()}?.take(100)?.mapNotNull{runCatching{read(it)}.getOrNull()}?:emptyList()
+    private fun read(f:File):String{
         val b=f.readBytes();val n=b[0].toInt();require(n==12&&b.size>n+1)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(1,n+1)))}
         return cipher.doFinal(b.copyOfRange(n+1,b.size)).toString(Charsets.UTF_8)

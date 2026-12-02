@@ -20,6 +20,7 @@ class KolCallBrowserActivity:Activity(){
     private var greetingInitialized=false
     private var greetingTick=0L
     private var ending=false
+    private var postCall:KolPostCallSummary?=null
     private var duplexReadyAt=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
@@ -29,7 +30,13 @@ class KolCallBrowserActivity:Activity(){
     private val watch=object:Runnable{
         override fun run(){
             val s=ownSession
-            if(s==null||KolBrowserBus.session!==s){finish();return}
+            if(s==null){finish();return}
+            if(KolBrowserBus.session!==s){
+                if(KolBrowserBus.summarySessionId==s.id&&!isFinishing){
+                    if(postCall==null)startSummary(s)
+                }else finish()
+                return
+            }
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
             if(harness?.rendererGone==true){
                 if(s.voiceClickInMs==0L&&!coldRetried){
@@ -74,15 +81,32 @@ class KolCallBrowserActivity:Activity(){
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
             if((s.autoEndRequested||s.localSpeech?.shouldEnd()==true)&&s.voiceReady&&!ending){
                 ending=true
-                val finishCall={if(!isFinishing){if(KolBrowserBus.session===s)KolBrowserBus.finish(s);finish()}}
-                handler.postDelayed({finishCall()},800L)
-                harness?.endVoice{finishCall()}?:finishCall()
+                KolBrowserBus.finish(s)
+                handler.post(this)
                 return
             }
             mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
             status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()+" • "+(s.localSpeech?.status?:"Yerel STT: yok")
             handler.postDelayed(this,100)
         }
+    }
+    private fun startSummary(s:KolBrowserBus.Session){
+        val bridge=harness
+        if(bridge==null||bridge.rendererGone){KolBrowserBus.summaryStatus="Özet alınamadı • tarayıcı yok";KolBrowserBus.releaseSummary(s.id);finish();return}
+        mic.visibility=android.view.View.GONE
+        status.text="Telefon ses bağlantısı kapandı • yazılı sipariş özeti bekleniyor"
+        postCall=KolPostCallSummary(this,s,bridge.web,{status.text=it}){result->
+            if(isDestroyed||isFinishing)return@KolPostCallSummary
+            if(result!=null){
+                KolBrowserBus.pendingDraft=result
+                KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
+                if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,result)}}.start()
+            }else KolBrowserBus.summaryStatus="Özet alınamadı • sohbet geçmişini kontrol et"
+            KolBrowserBus.releaseSummary(s.id)
+            // No automatic printing or SMS; operator checks the extracted order first.
+            finish()
+        }
+        postCall?.start()
     }
     private fun activateMic(s:KolBrowserBus.Session){
         if(KolBrowserBus.session!==s||!s.answered||!s.disclosurePlayed||isFinishing)return
@@ -114,8 +138,8 @@ class KolCallBrowserActivity:Activity(){
         layout.addView(mic)
         val bar=LinearLayout(this)
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
-        bar.addView(Button(this).apply{text="Yenile";setOnClickListener{autoStarted=false;harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
-        bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Yenile";setOnClickListener{if(KolBrowserBus.session===s){autoStarted=false;harness?.web?.reload()}}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{if(KolBrowserBus.session===s){KolBrowserBus.finish(s);handler.removeCallbacks(watch);handler.post(watch)}}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(Button(this).apply{text="HTML teşhisini kopyala";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copy(this@KolCallBrowserActivity,it)}}})
         layout.addView(bar)
         setContentView(layout)
@@ -139,10 +163,13 @@ class KolCallBrowserActivity:Activity(){
             return
         }
         harness=bridge
+        s.summaryUiReady=true
         browserContainer.addView(bridge.web,LinearLayout.LayoutParams(-1,-1))
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
+        postCall?.close();postCall=null
+        ownSession?.let{it.summaryUiReady=false;KolBrowserBus.releaseSummary(it.id)}
         greeting=null
         wakeLock?.let{if(it.isHeld)it.release()};wakeLock=null
         harness?.close();harness=null

@@ -1,0 +1,60 @@
+package io.github.sparkcyf.voicesipagent.app
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.Base64
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import javax.xml.parsers.DocumentBuilderFactory
+import java.io.ByteArrayInputStream
+
+internal object KolEpsonPrinter {
+    fun print(title:String,receipt:String,font:Int):String {
+        require(receipt.isNotBlank()&&receipt.length<=6000&&font in 22..36)
+        val width=576
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.BLACK;textSize=font.toFloat();typeface=Typeface.MONOSPACE}
+        val wrapped=mutableListOf<String>()
+        fun wrap(line:String){
+            var rest=line
+            if(rest.isEmpty()){wrapped.add("");return}
+            while(paint.measureText(rest)>width-24){
+                val cut=paint.breakText(rest,true,(width-24).toFloat(),null).coerceAtLeast(1)
+                val split=rest.lastIndexOf(' ',cut-1).takeIf{it>0}?:cut
+                wrapped.add(rest.substring(0,split));rest=rest.substring(split).trimStart()
+            }
+            wrapped.add(rest)
+        }
+        wrap(title);wrap("TELEFONBESTILLING");wrap("")
+        receipt.lines().forEach(::wrap)
+        val step=font+9;val height=(wrapped.size+2)*step
+        require(height in 1..16000)
+        val bmp=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(bmp);canvas.drawColor(Color.WHITE)
+        wrapped.forEachIndexed{i,line->canvas.drawText(line,12f,((i+1)*step).toFloat(),paint)}
+        val pixels=IntArray(width);val bytes=ByteArray(width/8*height)
+        for(y in 0 until height){
+            bmp.getPixels(pixels,0,width,0,y,width,1)
+            for(x in 0 until width){if(Color.red(pixels[x])<150){val index=y*(width/8)+x/8;bytes[index]=(bytes[index].toInt() or (128 shr (x%8))).toByte()}}
+        }
+        bmp.recycle()
+        val raster=Base64.encodeToString(bytes,Base64.NO_WRAP)
+        val xml="""<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"><image width="$width" height="$height" align="left">$raster</image><feed line="3"/><cut type="feed"/></epos-print></s:Body></s:Envelope>"""
+        val conn=URL("https://192.168.1.25/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000").openConnection() as HttpsURLConnection
+        try{
+            conn.instanceFollowRedirects=false;conn.connectTimeout=5000;conn.readTimeout=15000;conn.requestMethod="POST";conn.doOutput=true
+            conn.setRequestProperty("Content-Type","text/xml; charset=utf-8");conn.setRequestProperty("SOAPAction","\"\"")
+            val data=xml.toByteArray(Charsets.UTF_8);conn.setFixedLengthStreamingMode(data.size)
+            conn.outputStream.use{it.write(data)}
+            require(conn.responseCode==200)
+            val raw=conn.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val b=ByteArray(2048);while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=65536);out.write(b,0,n)};out.toByteArray()}
+            val factory=DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true;setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);setFeature("http://xml.org/sax/features/external-general-entities",false);setFeature("http://xml.org/sax/features/external-parameter-entities",false)}
+            val doc=factory.newDocumentBuilder().parse(ByteArrayInputStream(raw));val nodes=doc.getElementsByTagNameNS("*","response")
+            require(nodes.length==1)
+            val result=nodes.item(0) as org.w3c.dom.Element
+            return if(result.getAttribute("success") in setOf("true","1"))"Epson yazdırmayı onayladı" else "Epson hata bildirdi • fişi kontrol et"
+        }finally{conn.disconnect()}
+    }
+}

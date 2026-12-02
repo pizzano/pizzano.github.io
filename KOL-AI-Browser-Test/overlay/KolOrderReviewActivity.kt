@@ -16,6 +16,8 @@ class KolOrderReviewActivity:Activity(){
     private lateinit var editor:EditText
     private lateinit var state:TextView
     private var printWeb:WebView?=null
+    private var printing=false
+    private var printedText:String?=null
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         val config=KolExtensionConfig.get(this)
@@ -28,10 +30,25 @@ class KolOrderReviewActivity:Activity(){
         if(config.localHistory)button("Yerel kaydet"){val t=editor.text.toString().trim();if(t.isBlank())return@button
             state.text=if(runCatching{KolLocalOrders.save(this,t)}.isSuccess)"Yerel kayıt tamam" else "Kayıt başarısız"}
         if(config.localHistory)button("Son yerel kayıt"){state.text=runCatching{editor.setText(KolLocalOrders.last(this));"Son kayıt açıldı"}.getOrDefault("Kayıt yok")}
+        if(config.localHistory)button("Yerel geçmişi aç"){val orders=runCatching{KolLocalOrders.history(this)}.getOrDefault(emptyList());if(orders.isNotEmpty())android.app.AlertDialog.Builder(this).setTitle("Yerel siparişler").setItems(orders.map{it.replace("\n"," ").take(90)}.toTypedArray()){_,i->editor.setText(orders[i])}.show() else state.text="Kayıt yok"}
         button("Bekleyen taslağı temizle"){KolBrowserBus.pendingDraft="";editor.setText("");state.text="Bekleyen taslak temizlendi"}
         button("Yerel geçmişi sil"){android.app.AlertDialog.Builder(this).setMessage("Yerel siparişleri sil?").setPositiveButton("Sil"){_,_->KolLocalOrders.clear(this);state.text="Yerel kayıtlar silindi"}.setNegativeButton("İptal",null).show()}
         if(config.smsEnabled)button("SMS taslağı"){val t=editor.text.toString().trim();if(t.isNotBlank())runCatching{startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")).putExtra("sms_body",config.smsPrefix+" "+t))}.onFailure{state.text="SMS uygulaması açılamadı"}}
-        if(config.printEnabled)button("Fiş önizleme / yazdır"){val t=editor.text.toString().trim();if(t.isBlank())return@button
+        if(config.printEnabled&&config.directPrintEnabled)button("Epson • doğrudan yazdır"){
+            val t=editor.text.toString().trim()
+            if(t.isBlank()||printing)return@button
+            val again=printedText==t
+            android.app.AlertDialog.Builder(this).setMessage(if(again)"Bu fiş daha önce gönderildi veya sonucu belirsiz. Yazıcıyı kontrol ettin mi?" else "Siparişi kontrol ettin mi? Epson'a gönderilsin mi?")
+                .setPositiveButton("Yazdır"){_,_->
+                    if(!printing){printing=true;printedText=t;state.text="Epson'a gönderiliyor"
+                        Thread{
+                            val result=runCatching{KolEpsonPrinter.print(config.receiptTitle,t,config.receiptFontSize)}.getOrElse{"Epson: bağlantı / sertifika / yazdırma hatası. Fişi kontrol et; otomatik tekrar yok."}
+                            runOnUiThread{printing=false;if(!isDestroyed)state.text=result}
+                        }.start()
+                    }
+                }.setNegativeButton("İptal",null).show()
+        }
+        if(config.printEnabled)button("Android fiş önizleme / yazdır"){val t=editor.text.toString().trim();if(t.isBlank())return@button
             printWeb?.destroy();val web=WebView(this);printWeb=web
             web.settings.javaScriptEnabled=false;web.settings.blockNetworkLoads=true
             web.webViewClient=object:WebViewClient(){override fun onPageFinished(v:WebView,url:String?){

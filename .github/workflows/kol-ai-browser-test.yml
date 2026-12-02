@@ -1,4 +1,4 @@
-name: KOL AI Browser v1.2.1 Live Caption APK
+name: KOL AI Browser v1.3.0 Post Call Summary APK
 # Build v0.9.7.
 on:
   push:
@@ -25,6 +25,7 @@ jobs:
         run: |
           node --check KOL-AI-Browser-Test/overlay/digital-mic.js
           node --check KOL-AI-Browser-Test/overlay/kol-extension.js
+          node --check KOL-AI-Browser-Test/overlay/summary.js
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies
@@ -69,14 +70,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v121.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v130.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v121.apk > SHA256SUMS.txt)
-          echo 'v1.2.1: read observed Voice live caption test ID, remote caption and farewell configuration, two-way silence gate. Whisper optional for caption path. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v130.apk > SHA256SUMS.txt)
+          echo 'v1.3.0: release cellular leg before bounded post-call summary, local draft review, direct Epson ePOS HTTPS with normal TLS, configurable one-second initial ring. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v121-APK
+          name: KOL-AI-v130-APK
           path: output/
           if-no-files-found: error

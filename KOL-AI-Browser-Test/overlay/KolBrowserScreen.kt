@@ -90,7 +90,7 @@ import kotlinx.coroutines.delay
     LaunchedEffect(Unit){while(true){if(KolBrowserBus.session==null)KolExtensionConfig.refresh(ctx);delay(60000)}}
     LaunchedEffect(stopped,announcementReady){
         while(!stopped){
-            if(KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
+            if(KolBrowserBus.session==null&&KolBrowserBus.summarySessionId==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
             delay(1000)
         }
     }
@@ -125,7 +125,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v1.2.1",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v1.3.0",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }
@@ -133,7 +133,7 @@ import kotlinx.coroutines.delay
                     Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                             Text(if(activeSession!=null)"●" else if(ready)"●" else "○",color=if(ready)mint else gold,style=MaterialTheme.typography.headlineLarge)
-                            Text(when{activeSession!=null->"Görüşme aktif";stopped->"Sistem durduruldu";ready->"Aramaya hazır";else->"Hazırlanıyor"},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
+                            Text(when{activeSession!=null->"Görüşme aktif";KolBrowserBus.summarySessionId!=null->"Sipariş özeti hazırlanıyor";stopped->"Sistem durduruldu";ready->"Aramaya hazır";else->"Hazırlanıyor"},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
                             Text(selectedSim?.let{"SIM "+(it.slot+1)+" · "+(it.carrier?:"")}?: "SIM seçimi gerekli",color=muted)
                             Text(if(gatewayReady)"Gateway aktif" else h.readinessDetail,style=MaterialTheme.typography.bodySmall,color=muted)
                         }
@@ -162,6 +162,10 @@ import kotlinx.coroutines.delay
                         }
                     }
                     if(!ready&&!stopped)Button(onClick={showSettings=true},modifier=Modifier.fillMaxWidth()){Text("Eksik kurulumu kontrol et")}
+                    if(KolBrowserBus.summarySessionId!=null||KolBrowserBus.pendingDraft.isNotBlank()){
+                        Text(KolBrowserBus.summaryStatus,color=muted)
+                        OutlinedButton(enabled=KolBrowserBus.summarySessionId==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))},modifier=Modifier.fillMaxWidth()){Text("Sipariş özetini aç / yazdır")}
+                    }
                     if(activeSession!=null){
                         Text(activeSession.browserDetail,color=muted)
                         Button(onClick={openBrowser()},enabled=answered,modifier=Modifier.fillMaxWidth()){Text("Görüşmeyi aç")}
@@ -206,7 +210,7 @@ import kotlinx.coroutines.delay
                     Text(warmStatus)
                     Text(remember(tick){KolBrowserBus.lastTimings},style=MaterialTheme.typography.bodySmall)
                     Text(lastGreeting,style=MaterialTheme.typography.bodySmall)
-                    Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing){Text(if(answered)"Görüşmeyi aç" else "ChatGPT aç")}
+                    Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing&&KolBrowserBus.summarySessionId==null){Text(if(answered)"Görüşmeyi aç" else "ChatGPT aç")}
                     HorizontalDivider()
                     OutlinedButton(enabled=activeSession==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}){Text("Yerel siparişler / STT modeli")}
                     Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium,color=gold)

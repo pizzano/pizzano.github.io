@@ -43,6 +43,7 @@ internal object KolBrowserBus {
         val input=ArrayBlockingQueue<ByteArray>(24)
         val output=ArrayBlockingQueue<ByteArray>(24)
         @Volatile var autoEndRequested=false
+        @Volatile var summaryUiReady=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
         @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
@@ -52,6 +53,10 @@ internal object KolBrowserBus {
     @Volatile var lastConnectionMs=0L
         private set
     @Volatile var pendingDraft=""
+    @Volatile var summarySessionId:String?=null
+        private set
+    @Volatile var summaryStatus="Sipariş özeti bekleniyor"
+    @Synchronized fun releaseSummary(id:String){if(summarySessionId==id){summarySessionId=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"}}
     @Volatile var lastGreeting="Henüz denenmedi"
         private set
     @Volatile var lastTimings="Henüz arama ölçülmedi"
@@ -67,7 +72,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
-        if(!enabled||session!=null||!digital)return null
+        if(!enabled||session!=null||summarySessionId!=null||!digital)return null
         return Session().also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
     }
     @Synchronized fun finish(s:Session){
@@ -76,11 +81,12 @@ internal object KolBrowserBus {
             lastGreeting=s.greetingDetail
             lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
             s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
-            session=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
+            if(enabled&&s.summaryUiReady&&s.remoteConfig.summaryEnabled&&s.connectedInMs>0){summarySessionId=s.id;summaryStatus="Sipariş özeti hazırlanıyor"}
+            session=null;status=if(summarySessionId!=null)"Sipariş özeti hazırlanıyor" else if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
         }
     }
     @Synchronized fun disarm(){
-        enabled=false
+        enabled=false;summarySessionId=null
         session?.let{it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
         session=null;status="Otomatik cevaplama kapalı"
     }
@@ -133,11 +139,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(session.firstMediaInMs==0L)session.firstMediaInMs=session.elapsed()
                 // Start the local ring immediately on the first available telephone PCM frame.
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
-                if(initialToneFrame<10){
+                if(initialToneFrame<session.remoteConfig.initialRingFrames){
                     val offset=initialToneFrame++*480
                     val first=waitTone.copyOfRange(offset,offset+480)
                     for(i in first.indices){
-                        val left=4800-offset-i
+                        val left=session.remoteConfig.initialRingFrames*480-offset-i
                         first[i]=(first[i]*minOf(1.0,left/240.0)).toInt().toShort()
                     }
                     return KolPcm.resample(first,pcm.frameSamples)
@@ -145,7 +151,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(!session.disclosurePlayed){
                     val offset=disclosureFrame*KolPcm.BYTES
                     disclosureFrame++
-                    if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
+                    if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,minOf(offset+KolPcm.BYTES,disclosure.size)).copyOf(KolPcm.BYTES),pcm.frameSamples)
                     session.disclosureInMs=session.elapsed()
                     session.disclosurePlayed=true
                 }
@@ -215,7 +221,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         override fun sendDtmf(digit:Char,durationMs:Int){}
         override fun hangup(cause:HangupCause){
             if(!ended.compareAndSet(false,true))return
-            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank())KolBrowserBus.pendingDraft=draft;KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
+            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=draft;KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
         }
     }

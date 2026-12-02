@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v5.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v6.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Ikke gjenta hele bestillingen underveis. Oppsummer én gang når kunden er ferdig, be om bekreftelse, og avslutt etter bekreftelse med «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert uten systembekreftelse."
@@ -33,7 +33,10 @@ internal object KolExtensionConfig {
         val sttConfidencePercent:Int=85,val receiptTitle:String="KØL Grill & Pizza",val smsPrefix:String="KØL Grill & Pizza: ",
         val captionTestIds:List<String> = listOf("voice-commentary-message"),
         val completionPhrases:List<String> = listOf("Takk for bestillingen","Tusen takk for bestillingen"),
-        val farewellPhrases:List<String> = listOf("Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Vi ses")){
+        val farewellPhrases:List<String> = listOf("Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Vi ses"),
+        val summaryEnabled:Boolean=true,val summaryPrompt:String="Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",val summaryTimeoutMs:Int=45000,val summaryStableMs:Int=1500,
+        val summaryStopLabels:List<String> = listOf("Stop generating","Stopp generering","Stop response"),val summaryStopIds:List<String> = listOf("stop-button"),
+        val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
             .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
             .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
@@ -52,7 +55,7 @@ internal object KolExtensionConfig {
         require(s.startsWith(PREFIX)&&s.endsWith(";"))
         val o=JSONObject(s.removePrefix(PREFIX).dropLast(1))
         val version=o.optInt("apiVersion")
-        require(version in 1..5)
+        require(version in 1..6)
         require(o.get("enabled") is Boolean&&o.get("greeting") is String)
         fun boundedText(v:String,max:Int)=v.trim().also{require(it.length in 1..max&&it.none{c->c.isISOControl()})}
         val greeting=boundedText(o.getString("greeting"),160)
@@ -61,7 +64,8 @@ internal object KolExtensionConfig {
         val extra=setOf("revision","autoUnmute","startLabels","unmuteLabels","endLabels","composerLabels","sendLabels","roleAttributes","voiceStartTestIds","sendTestIds","remoteSpeechThreshold","callerSpeechThreshold")
         val engine=setOf("localStt","localHistory","printEnabled","smsEnabled","sttConfidencePercent","receiptTitle","smsPrefix")
         val captions=setOf("captionTestIds","completionPhrases","farewellPhrases")
-        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version==5&&it in captions)})
+        val post=setOf("summaryEnabled","summaryPrompt","summaryTimeoutMs","summaryStableMs","summaryStopLabels","summaryStopIds","initialRingFrames","directPrintEnabled","receiptFontSize")
+        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version==6&&it in post)})
         fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
         require(o.get("autoEnd") is Boolean)
         val arr=o.getJSONArray("endPhrases")
@@ -85,7 +89,9 @@ internal object KolExtensionConfig {
         fun flag(k:String):Boolean{require(o.get(k) is Boolean);return o.getBoolean(k)}
         val local=controls.copy(localStt=flag("localStt"),localHistory=flag("localHistory"),printEnabled=flag("printEnabled"),smsEnabled=flag("smsEnabled"),sttConfidencePercent=number("sttConfidencePercent",80..98),receiptTitle=boundedText(o.getString("receiptTitle"),100),smsPrefix=boundedText(o.getString("smsPrefix"),100))
         if(version==4)return local
-        return local.copy(captionTestIds=ids("captionTestIds"),completionPhrases=strings("completionPhrases"),farewellPhrases=strings("farewellPhrases"))
+        val live=local.copy(captionTestIds=ids("captionTestIds"),completionPhrases=strings("completionPhrases"),farewellPhrases=strings("farewellPhrases"))
+        if(version==5)return live
+        return live.copy(summaryEnabled=flag("summaryEnabled"),summaryPrompt=boundedText(o.getString("summaryPrompt"),1000),summaryTimeoutMs=number("summaryTimeoutMs",15000..60000),summaryStableMs=number("summaryStableMs",1000..5000),summaryStopLabels=strings("summaryStopLabels"),summaryStopIds=ids("summaryStopIds"),initialRingFrames=number("initialRingFrames",10..50),directPrintEnabled=flag("directPrintEnabled"),receiptFontSize=number("receiptFontSize",22..36))
     }
     fun get(ctx:Context):Config{
         synchronized(this){
