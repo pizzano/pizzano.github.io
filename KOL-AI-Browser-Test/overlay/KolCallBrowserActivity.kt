@@ -67,7 +67,7 @@ class KolCallBrowserActivity:Activity(){
                 }
                 runCatching{greeting?.tick()}
             }
-            greeting?.let{status.text=status.text.toString()+" • "+it.status}
+            greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
             mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
             status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()
             handler.postDelayed(this,100)
