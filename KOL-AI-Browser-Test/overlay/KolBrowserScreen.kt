@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
     val answered=remember(tick){activeSession?.answered==true}
     val armed=remember(tick){KolBrowserBus.ready()}
     val status=remember(tick){KolBrowserBus.status}
-    LaunchedEffect(cur.takeover,armed){if(cur.takeover&&!armed)rt.setTakeover(false)}
+    LaunchedEffect(cur.takeover,armed){if(cur.takeover&&!KolBrowserBus.ready())rt.setTakeover(false)}
     val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
     val activeSlots=h.sims.map{it.slot}.toSet()
     val selectedSlots=activeSlots-cur.inboundExcludedSlots
@@ -115,7 +115,7 @@ import kotlinx.coroutines.delay
         Text("Gelen aramalar için SIM seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""))
-            RadioButton(selected=sim.slot in selectedSlots,enabled=editable,onClick={selectOnly(sim.slot)})
+            RadioButton(selected=selectedSlots.singleOrNull()==sim.slot,enabled=editable,onClick={selectOnly(sim.slot)})
         }}
         Text(if(stopped)"Sistem durduruldu" else if(cur.takeover||h.takeoverOnPending)"Otomatik cevaplama aktif" else "Otomatik başlatma • hazırlık bekleniyor")
         if(!announcementReady||stopped){
@@ -136,7 +136,7 @@ import kotlinx.coroutines.delay
         if(!cur.takeover){
             if(!connected)Text("Shizuku bağlantısı gerekli",color=MaterialTheme.colorScheme.error)
             if(!h.holdsDialer)Text("Varsayılan telefon uygulaması gerekli",color=MaterialTheme.colorScheme.error)
-            if(!oneSim)Text("Bir SIM seç",color=MaterialTheme.colorScheme.error)
+            if(!oneSim)Text("Yalnızca bir SIM seçin",color=MaterialTheme.colorScheme.error)
         }
         HorizontalDivider()
         if(activeSession!=null){
