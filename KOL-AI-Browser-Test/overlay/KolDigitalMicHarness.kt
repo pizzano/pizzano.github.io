@@ -79,7 +79,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         val clicks=state?.optInt("clicks")?:0
                         val inCount=state?.optInt("packets")?:0
                         val outCount=state?.optInt("remoteFrames")?:0
-                        session.voiceReady=micPrepared&&inputReady&&returnReady
+                        session.micReady=micPrepared&&inputReady
+                        session.voiceReady=session.micReady&&returnReady
                         report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Mavi Voice düğmesine sen bas"
@@ -118,7 +119,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){
                 generation++;loaded=false;busy=false;installed=false;installAttempts=0;nextInstall=0
-                session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
+                session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
                 if(trusted(url)){loaded=true;report("ChatGPT yüklendi • Mikrofonu etkinleştir düğmesine bas") }
@@ -144,11 +145,12 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }
     fun retryMic(){
         if(closed||KolBrowserBus.session!==session||!session.transferAllowed)return
+        web.settings.mediaPlaybackRequiresUserGesture=false
         if(!installed){nextInstall=0;installAttempts=0;return}
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.prepareMic()",null)
     }
     override fun close(){
-        closed=true;handler.removeCallbacksAndMessages(null);session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
+        closed=true;handler.removeCallbacksAndMessages(null);session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)
         web.stopLoading();web.destroy()
     }
