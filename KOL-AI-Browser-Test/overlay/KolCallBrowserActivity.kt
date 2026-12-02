@@ -18,6 +18,8 @@ class KolCallBrowserActivity:Activity(){
     private lateinit var status:TextView
     private lateinit var mic:Button
     private var autoStarted=false
+    private var voicePrompt:KolVoicePrompt?=null
+    private var voicePromptInitialized=false
     private val watch=object:Runnable{
         override fun run(){
             val s=ownSession
@@ -30,6 +32,16 @@ class KolCallBrowserActivity:Activity(){
                         if(!s.transferAllowed)activateMic(s)
                     }
                 }
+            }
+            // Independent, best-effort prompt after duplex audio is already established.
+            // No prompt state is used by the v0.9 Voice activation path above.
+            if(s.voiceReady){
+                if(!voicePromptInitialized){
+                    voicePromptInitialized=true
+                    voicePrompt=runCatching{harness?.let{KolVoicePrompt(this@KolCallBrowserActivity,s,it.web)}}.getOrNull()
+                }
+                runCatching{voicePrompt?.tick()}
+                voicePrompt?.let{status.text=status.text.toString()+" • "+it.status}
             }
             handler.postDelayed(this,100)
         }
@@ -84,6 +96,7 @@ class KolCallBrowserActivity:Activity(){
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
+        voicePrompt=null
         harness?.close();harness=null
         ownSession?.let{s->
             if(KolBrowserBus.session===s){
