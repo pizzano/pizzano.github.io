@@ -74,7 +74,7 @@ import kotlinx.coroutines.delay
     }
     LaunchedEffect(stopped,announcementReady){
         while(!stopped){
-            if(KolBrowserBus.session==null&&announcementReady)KolWarmBrowser.ensure(ctx)
+            if(KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
             delay(1000)
         }
     }
@@ -95,6 +95,7 @@ import kotlinx.coroutines.delay
         Text("Pil optimizasyonu: "+if(batteryExempt)"Kısıtlama yok" else "Kontrol et")
         OutlinedButton(onClick={runCatching{ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}.onFailure{notice="Pil ayarları açılamadı"}}){Text("Pil ayarlarını aç")}
         Text(remember(tick){KolWarmBrowser.status})
+        Text(remember(tick){KolBrowserBus.lastTimings},style=MaterialTheme.typography.bodySmall)
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
