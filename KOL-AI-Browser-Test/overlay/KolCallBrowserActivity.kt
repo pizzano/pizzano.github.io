@@ -8,6 +8,9 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 
 class KolCallBrowserActivity:Activity(){
     private val handler=Handler(Looper.getMainLooper())
@@ -42,12 +45,19 @@ class KolCallBrowserActivity:Activity(){
                 .setPositiveButton("Evet, onay verdi"){_,_->
                     if(KolBrowserBus.session===s){
                         s.input.clear();s.output.clear();s.transferAllowed=true
-                        s.browserDetail="Dijital mikrofon hazırlanıyor"
+                        s.browserDetail="Dijital mikrofon hazırlanıyor • ardından Voice otomatik denenecek"
                         harness?.retryMic()
                     }
                 }.show()
         }
         layout.addView(mic)
+        layout.addView(Button(this).apply{text="Kayıtlı promptu kopyala";setOnClickListener{
+            runCatching{val store=KolLocalStore(this@KolCallBrowserActivity);try{
+                val text=(store.get("prompt")?:"")+"\n\n"+(store.get("menu")?:"")
+                val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("KOL",text))
+            }finally{store.close()}}
+        }})
         val bar=LinearLayout(this)
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Yenile";setOnClickListener{harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
