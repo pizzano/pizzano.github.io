@@ -44,6 +44,8 @@ internal object KolBrowserBus {
     }
     @Volatile var pageVerified=false
         private set
+    @Volatile var lastTimings="Henüz arama ölçülmedi"
+        private set
     @Volatile var status="Otomatik cevaplama kapalı"
     @Volatile private var enabled=false
     @Volatile var session:Session?=null
@@ -60,6 +62,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
+            lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
             s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
             session=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
         }
