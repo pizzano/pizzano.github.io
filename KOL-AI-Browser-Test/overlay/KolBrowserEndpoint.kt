@@ -9,7 +9,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 // No remote WebView, network, order processing, microphone or recording in this test path.
 internal object KolBrowserBus {
-    val localOnly = true
+    val localOnly = true // disables legacy SIP, not the explicitly armed WebView microphone
+    @Volatile var digital=false
+        private set
+    @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
     class Session {
         val input=ArrayBlockingQueue<ByteArray>(8)
         val output=ArrayBlockingQueue<ByteArray>(8)
@@ -22,7 +25,7 @@ internal object KolBrowserBus {
     private var armedUntil=0L
     @Volatile var session:Session?=null
         private set
-    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!ok){allowed=null;session=null};status=if(ok)"Yerel PCM testi başarılı" else "Yerel PCM hazır değil"}
+    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!ok){allowed=null;session=null};status=if(ok){if(digital)"Dijital mikrofon hazır" else "Yerel PCM testi başarılı"}else "PCM hazır değil"}
     @Synchronized fun arm(number:String):Boolean {
         if(!pageVerified||session!=null)return false
         allowed=KolPcm.tester(number)?:return false
@@ -37,7 +40,7 @@ internal object KolBrowserBus {
         val n=KolPcm.tester(number)?:return null
         if(!ready()||session!=null||allowed!=n)return null
         allowed=null
-        return Session().also{session=it;status="Yerel tarayıcı PCM echo testi"}
+        return Session().also{session=it;status=if(digital)"Arayan sesini dijital mikrofona aktar" else "Yerel tarayıcı PCM echo testi"}
     }
     @Synchronized fun finish(s:Session){if(session===s){session=null;status="Test bitti; yeniden eşleştir"}}
     @Synchronized fun disarm(){allowed=null;session=null;status="Test kapalı"}
@@ -66,7 +69,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat):CallEndpoint,AutoCl
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){if(!ended.get())s?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}}
-            override fun readFrame():ShortArray=s?.output?.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
+            override fun readFrame():ShortArray=if(KolBrowserBus.digital)pcm.silence() else s?.output?.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
         }
         private var watchdog:java.util.concurrent.ScheduledFuture<*>?=null
         fun start(){
