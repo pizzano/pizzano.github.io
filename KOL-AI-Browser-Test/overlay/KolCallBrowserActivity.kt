@@ -1,6 +1,7 @@
 package io.github.sparkcyf.voicesipagent.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -8,7 +9,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Separate native call browser. Manual ChatGPT browser is unchanged. */
 class KolCallBrowserActivity:Activity(){
     private val handler=Handler(Looper.getMainLooper())
     private var harness:KolDigitalMicHarness?=null
@@ -25,20 +25,37 @@ class KolCallBrowserActivity:Activity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         val s=KolBrowserBus.session
-        if(s==null||!KolBrowserBus.digital||intent.getStringExtra("session_id")!=s.id){finish();return}
+        if(s==null||!s.answered||intent.getStringExtra("session_id")!=s.id){finish();return}
         ownSession=s
         val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        layout.addView(TextView(this).apply{text="KØL AI • https://chatgpt.com";setPadding(16,12,16,8)})
-        status=TextView(this).apply{text="ChatGPT açılıyor";setPadding(16,4,16,8)}
+        layout.addView(TextView(this).apply{text="KØL Browser • https://chatgpt.com";setPadding(16,12,16,8)})
+        status=TextView(this).apply{text="Arama açık • ChatGPT yükleniyor";setPadding(16,4,16,8)}
         layout.addView(status)
+        val mic=Button(this).apply{text="Mikrofonu etkinleştir"}
+        mic.setOnClickListener{
+            if(KolBrowserBus.session!==s)return@setOnClickListener
+            if(s.transferAllowed){harness?.retryMic();return@setOnClickListener}
+            AlertDialog.Builder(this)
+                .setTitle("Arayan kişi onay verdi mi?")
+                .setMessage("Arayan, sesinin ChatGPT adlı yapay zekâya aktarılacağını biliyor ve bunu kabul ediyor mu? Onay olmadan ses aktarılmaz.")
+                .setNegativeButton("Hayır",null)
+                .setPositiveButton("Evet, onay verdi"){_,_->
+                    if(KolBrowserBus.session===s){
+                        s.input.clear();s.output.clear();s.transferAllowed=true
+                        s.browserDetail="Dijital mikrofon hazırlanıyor"
+                        harness?.retryMic()
+                    }
+                }.show()
+        }
+        layout.addView(mic)
         val bar=LinearLayout(this)
-        bar.addView(Button(this).apply{text="Mikrofonu etkinleştir";setOnClickListener{harness?.retryMic()}},LinearLayout.LayoutParams(0,-2,2f))
-        bar.addView(Button(this).apply{text="Kapat";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Yenile";setOnClickListener{harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(bar)
         setContentView(layout)
         val bridge=runCatching{KolDigitalMicHarness(this,s)}.getOrElse{
-            s.browserDetail="Dijital tarayıcı açılamadı: "+it.javaClass.simpleName
-            status.text=s.browserDetail
+            status.text="Tarayıcı açılamadı: "+it.javaClass.simpleName
             return
         }
         harness=bridge
@@ -48,7 +65,13 @@ class KolCallBrowserActivity:Activity(){
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
         harness?.close();harness=null
-        if(ownSession!=null&&KolBrowserBus.session===ownSession)KolBrowserBus.disarm()
+        ownSession?.let{s->
+            if(KolBrowserBus.session===s){
+                s.transferAllowed=false;s.voiceReady=false;s.micReady=false
+                s.input.clear();s.output.clear()
+                s.browserDetail="Arama beklemede • ChatGPT'yi tekrar açabilirsin"
+            }
+        }
         ownSession=null
         super.onDestroy()
     }
