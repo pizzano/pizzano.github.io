@@ -3,7 +3,7 @@ window.KolSettings = {
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
   "openingPrompt": "Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Oppsummer bestillingen én gang, og be kunden bekrefte. Først etter kundens bekreftelse, avslutt alltid med nøyaktig «Takk for bestillingen. Ha det bra!» Si begge setningene sammen, uten lang pause eller ekstra ord etterpå. Ikke si at ordren er registrert uten systembekreftelse.",
-  "greetingDelayMs": 850,
+  "greetingDelayMs": 2000,
   "autoEnd": true,
   "endPhrases": [
     "Takk for bestillingen. Ha en fin dag!",
@@ -13,10 +13,10 @@ window.KolSettings = {
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
-  "micLeadMs": 180,
+  "micLeadMs": 220,
   "outputBufferFrames": 18,
   "pollMs": 15,
-  "revision": 10,
+  "revision": 13,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",

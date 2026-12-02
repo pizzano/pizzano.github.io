@@ -10,10 +10,10 @@ window.KolSettings = {
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
-  "micLeadMs": 180,
+  "micLeadMs": 220,
   "outputBufferFrames": 18,
-  "pollMs": 20,
-  "revision": 12,
+  "pollMs": 15,
+  "revision": 13,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -108,9 +108,9 @@ window.KolSettings = {
     "div.rZKhxa00 p"
   ],
   "assistantSelector": "",
-  "domProbeMs": 350,
-  "paragraphProbeMs": 900,
-  "muteScanMs": 500,
+  "domProbeMs": 600,
+  "paragraphProbeMs": 1800,
+  "muteScanMs": 1000,
   "initialSilenceFrames": 0,
   "localOutputMute": false,
   "transcriptWrapper": "div.rZKhxa00"
