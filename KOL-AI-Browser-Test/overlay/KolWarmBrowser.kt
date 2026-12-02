@@ -70,13 +70,13 @@ internal object KolWarmBrowser {
                 fail("Ön yükleme yeniden hazırlanacak");return true
             }
         }
-        w.loadUrl("https://chatgpt.com/")
+        w.loadUrl("https://chatgpt.com/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")
         handler.postDelayed({if(slot===w&&generation==g&&!ready)fail("Ön yükleme zaman aşımı • normal bağlantı")},20000)
     }
     private fun probe(w:WebView,g:Int){
         if(slot!==w||generation!=g||checking||ready||!trusted(w.url))return
         checking=true
-        w.evaluateJavascript("""Boolean(location.pathname==='/'&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
+        w.evaluateJavascript("""Boolean(location.pathname.replace(/\\/$/,'')==='/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project'&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
             if(result=="true"){ready=true;status="ChatGPT önceden hazır"}
@@ -85,7 +85,7 @@ internal object KolWarmBrowser {
     }
     fun take(activity:Context):WebView?{
         val w=slot?:return null
-        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"||SystemClock.elapsedRealtime()-created>300000L){
+        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path?.trimEnd('/')!="/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project"||SystemClock.elapsedRealtime()-created>300000L){
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)

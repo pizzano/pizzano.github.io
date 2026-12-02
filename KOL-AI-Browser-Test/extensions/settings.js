@@ -1,1 +1,1 @@
-window.KolSettings = {"apiVersion":1,"enabled":true,"greeting":"Hei, vær så god, KØL Grill & Pizza!"};
+window.KolSettings = {"apiVersion":1,"enabled":true,"greeting":"Hei, KØL Grill og Pizza, vær så god!"};

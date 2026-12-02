@@ -42,7 +42,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private fun report(message:String){detail=message;session.browserDetail=message}
     private fun trusted(url:String?):Boolean=runCatching{
         val u=Uri.parse(url?:return false)
-        u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
+        u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)&&((u.path.orEmpty().trimEnd('/')=="/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")||u.path.orEmpty().startsWith("/g/g-p-6b106056a0e4819188e7ad28e2b649d8/c/")||(session.voiceClickInMs>0L&&u.path.orEmpty().startsWith("/c/")))
     }.getOrDefault(false)
     private fun validPage(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
     private fun valid(g:Int)=validPage(g)&&session.transferAllowed
@@ -188,7 +188,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 request.deny();report("ChatGPT gerçek mikrofon istedi • dijital kaynak henüz kabul edilmedi")
             }
         }
-        if(warmed==null)web.loadUrl("https://chatgpt.com/")
+        if(warmed==null)web.loadUrl("https://chatgpt.com/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")
         else report("Önceden yüklenen ChatGPT hazır")
         handler.post(pump)
     }

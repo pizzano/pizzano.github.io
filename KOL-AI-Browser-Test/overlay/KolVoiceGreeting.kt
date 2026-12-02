@@ -9,7 +9,7 @@ import org.json.JSONObject
 // This helper cannot change the media session, start/stop Voice, or navigate.
 internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.Session, private val web:WebView){
     private val config=KolExtensionConfig.get(ctx)
-    private val prompt=if(config.enabled)"Si høyt nå, kun denne setningen: «"+config.greeting+"»" else null
+    private val prompt=if(config.enabled&&ctx.getSharedPreferences("kol_single_panel",Context.MODE_PRIVATE).getBoolean("greeting",true)) "Start samtalen nå. Si: «"+config.greeting+"» Vent på kunden og følg prosjektets instrukser." else null
     private var started=false
     private var busy=false
     private var finished=false

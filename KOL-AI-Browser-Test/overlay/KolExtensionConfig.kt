@@ -10,9 +10,9 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Only a bounded greeting and enabled flag are accepted. The last valid copy is cached.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-greeting-v096/KOL-AI-Browser-Test/extensions/settings.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings.js"
     private const val PREFIX="window.KolSettings = "
-    private const val DEFAULT="Hei, vær så god, KØL Grill & Pizza!"
+    private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT)
     @Volatile private var current=Config()
     @Volatile private var initialized=false

@@ -36,8 +36,8 @@ class KolBrowserActivity:Activity(){
         layout.addView(Button(this).apply{text="Mikrofonu etkinleştir";setOnClickListener{enableMic()}})
         val controls=LinearLayout(this)
         fun button(label:String,click:()->Unit){controls.addView(Button(this).apply{text=label;setOnClickListener{click()}})}
-        button("Ana sayfa"){web.loadUrl("https://chatgpt.com/")}
-        button("Tarayıcıda aç"){runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/")))}}
+        button("KØL AI"){web.loadUrl("https://chatgpt.com/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")}
+        button("Tarayıcıda aç"){runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")))}}
         button("Kapat"){finish()};layout.addView(controls)
         web=WebView(this);layout.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false)}
@@ -75,7 +75,7 @@ class KolBrowserActivity:Activity(){
                 if(trusted(request.origin))micStatus.text="Mikrofon isteği iptal edildi. Voice'u yeniden başlatın."
             }
         }
-        web.loadUrl("https://chatgpt.com/")
+        web.loadUrl("https://chatgpt.com/g/g-p-6b106056a0e4819188e7ad28e2b649d8/project")
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)

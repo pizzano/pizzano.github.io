@@ -86,7 +86,7 @@ class KolCallBrowserActivity:Activity(){
         if(s==null||!s.answered||intent.getStringExtra("session_id")!=s.id){finish();return}
         ownSession=s
         val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        layout.addView(TextView(this).apply{text="KØL Browser • https://chatgpt.com";setPadding(16,12,16,8)})
+        layout.addView(TextView(this).apply{text="KØL AI • Görüşme";setPadding(16,12,16,8)})
         status=TextView(this).apply{text="Arama açık • ChatGPT yükleniyor";setPadding(16,4,16,8)}
         layout.addView(status)
         mic=Button(this).apply{text="Mikrofonu etkinleştir"}
@@ -102,7 +102,7 @@ class KolCallBrowserActivity:Activity(){
         }
         layout.addView(mic)
         val bar=LinearLayout(this)
-        bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Kontrol paneli";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Yenile";setOnClickListener{autoStarted=false;harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(bar)

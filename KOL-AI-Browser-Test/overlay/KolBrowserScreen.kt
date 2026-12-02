@@ -48,7 +48,10 @@ import kotlinx.coroutines.delay
     var notice by remember{mutableStateOf("")}
     var announcementReady by remember{mutableStateOf(KolConsentAudio.available(ctx))}
     var recording by remember{mutableStateOf(false)}
-    var stopped by remember{mutableStateOf(false)}
+    val prefs=remember{ctx.getSharedPreferences("kol_single_panel",Context.MODE_PRIVATE)}
+    var stopped by remember{mutableStateOf(!prefs.getBoolean("auto_answer",false))}
+    var greetingEnabled by remember{mutableStateOf(prefs.getBoolean("greeting",true))}
+    var preloadEnabled by remember{mutableStateOf(prefs.getBoolean("preload",true))}
     fun recordAnnouncement(){
         if(recording||cur.takeover||h.takeoverOnPending||KolBrowserBus.session!=null)return
         recording=true
@@ -88,9 +91,9 @@ import kotlinx.coroutines.delay
     }
     LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
     LaunchedEffect(Unit){while(true){if(KolBrowserBus.session==null)KolExtensionConfig.refresh(ctx);delay(60000)}}
-    LaunchedEffect(stopped,announcementReady){
+    LaunchedEffect(stopped,announcementReady,preloadEnabled){
         while(!stopped){
-            if(KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
+            if(preloadEnabled&&KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
             delay(1000)
         }
     }
@@ -103,7 +106,6 @@ import kotlinx.coroutines.delay
             ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))
         }
     }
-    var showSettings by remember{mutableStateOf(false)}
     var previewing by remember{mutableStateOf(false)}
     val gatewayReady=cur.takeover&&h.cellularReady&&oneSim&&armed
     val ready=connected&&h.holdsDialer&&oneSim&&announcementReady&&gatewayReady
@@ -117,105 +119,85 @@ import kotlinx.coroutines.delay
     val panel=Color(0xFF103C33)
     val dark=Color(0xFF062D25)
     fun stopSystem(){
-        stopped=true;KolWarmBrowser.clear();KolBrowserBus.disarm();setTakeover(false);tick++
+        stopped=true;prefs.edit().putBoolean("auto_answer",false).apply();KolWarmBrowser.clear();KolBrowserBus.disarm();setTakeover(false);tick++
     }
     MaterialTheme(colorScheme=darkColorScheme(primary=gold,onPrimary=dark,background=dark,onBackground=Color.White,surface=panel,onSurface=Color.White,surfaceVariant=panel,onSurfaceVariant=muted)){
         Surface(modifier.fillMaxSize(),color=dark){
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                    Column{
+                    Column {
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v0.9.7",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v0.9.8",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
+                    Text(if(ready)"● Hazır" else if(stopped)"○ Kapalı" else "○ Bekliyor",color=if(ready)mint else gold)
                 }
-                if(!showSettings){
-                    Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                            Text(if(activeSession!=null)"●" else if(ready)"●" else "○",color=if(ready)mint else gold,style=MaterialTheme.typography.headlineLarge)
-                            Text(when{activeSession!=null->"Görüşme aktif";stopped->"Sistem durduruldu";ready->"Aramaya hazır";else->"Hazırlanıyor"},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
-                            Text(selectedSim?.let{"SIM "+(it.slot+1)+" · "+(it.carrier?:"")}?: "SIM seçimi gerekli",color=muted)
-                            Text(if(gatewayReady)"Gateway aktif" else h.readinessDetail,style=MaterialTheme.typography.bodySmall,color=muted)
+                Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp)){
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text("Otomatik cevaplama",fontWeight=FontWeight.SemiBold);Text(if(gatewayReady)"Aktif" else if(stopped)"Kapalı" else "Kurulum bekleniyor",color=muted,style=MaterialTheme.typography.bodySmall)}
+                            Switch(checked=!stopped,enabled=activeSession==null&&!recording&&!previewing,onCheckedChange={on->
+                                if(on){stopped=false;prefs.edit().putBoolean("auto_answer",true).apply()}else stopSystem()
+                            })
+                        }
+                        HorizontalDivider(color=muted.copy(alpha=0.2f))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text("Otomatik karşılama");Text("Kısa açılış promptu",color=muted,style=MaterialTheme.typography.bodySmall)}
+                            Switch(checked=greetingEnabled,enabled=activeSession==null,onCheckedChange={greetingEnabled=it;prefs.edit().putBoolean("greeting",it).apply()})
+                        }
+                        HorizontalDivider(color=muted.copy(alpha=0.2f))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text("Ön yükleme");Text("ChatGPT projesini hazır tut",color=muted,style=MaterialTheme.typography.bodySmall)}
+                            Switch(checked=preloadEnabled,enabled=activeSession==null,onCheckedChange={preloadEnabled=it;prefs.edit().putBoolean("preload",it).apply();if(!it)KolWarmBrowser.clear()})
                         }
                     }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=panel)){
-                            Column(Modifier.padding(16.dp)){
-                                Text("Son bağlantı",color=muted,style=MaterialTheme.typography.bodySmall)
-                                Text(if(lastMs>0)"%.2f sn".format(java.util.Locale.US,lastMs/1000.0) else "—",style=MaterialTheme.typography.headlineSmall,color=gold)
-                            }
-                        }
-                        Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=panel)){
-                            Column(Modifier.padding(16.dp)){
-                                Text("Otomatik cevap",color=muted,style=MaterialTheme.typography.bodySmall)
-                                Text(if(gatewayReady)"Aktif" else "Bekliyor",style=MaterialTheme.typography.titleLarge,color=if(gatewayReady)mint else gold)
-                            }
-                        }
+                }
+                Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text("KØL AI projesi",color=gold,fontWeight=FontWeight.SemiBold)
+                        Text(selectedSim?.let{"SIM "+(it.slot+1)+" · "+(it.carrier?:"")} ?: "SIM seçimi gerekli",color=muted)
+                        Text(if(lastMs>0)"Son bağlantı: %.2f sn".format(java.util.Locale.US,lastMs/1000.0) else "Henüz bağlantı ölçülmedi",style=MaterialTheme.typography.bodySmall,color=muted)
+                        Text(warmStatus,style=MaterialTheme.typography.bodySmall,color=muted)
+                        Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing,modifier=Modifier.fillMaxWidth()){Text(if(answered)"Görüşmeyi aç" else "KØL AI projesini aç")}
+                        if(activeSession!=null)OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
                     }
-                    Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                            val checks=listOf("Shizuku" to connected,"Telefon izinleri" to h.holdsDialer,"Bilgilendirme" to announcementReady,"Gateway" to gatewayReady)
-                            checks.forEach{(name,ok)->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(name);Text(if(ok)"Hazır" else "Bekliyor",color=if(ok)mint else gold)}}
+                }
+                Text("Bağlantı ve izinler",color=gold,style=MaterialTheme.typography.titleMedium)
+                Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        val checks=listOf("Shizuku" to connected,"Telefon izni" to h.holdsDialer,"Mikrofon izni" to micGranted,"Arayan bilgilendirmesi" to announcementReady,"Gateway" to gatewayReady)
+                        checks.forEach{(name,ok)->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(name);Text(if(ok)"Hazır" else "Bekliyor",color=if(ok)mint else gold)}}
+                        if(!connected)OutlinedButton(onClick={runCatching{rt.shizuku.start();rt.shizuku.requestPermission()}.onFailure{notice="Shizuku: "+it.message}},modifier=Modifier.fillMaxWidth()){Text("Shizuku bağla")}
+                        if(!h.holdsDialer){
+                            OutlinedButton(onClick=requestDialer,enabled=editable,modifier=Modifier.fillMaxWidth()){Text("Telefon izni")}
+                            OutlinedButton(onClick=chooseDialer,enabled=editable,modifier=Modifier.fillMaxWidth()){Text("Varsayılan telefon uygulaması")}
+                        }
+                        if(h.sims.isNotEmpty()){
                             HorizontalDivider(color=muted.copy(alpha=0.2f))
-                            Text(warmStatus,style=MaterialTheme.typography.bodySmall,color=muted)
-                            Text(lastGreeting,style=MaterialTheme.typography.bodySmall,color=muted)
+                            Text("SIM seçimi",color=gold)
+                            h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                Text("SIM "+(sim.slot+1)+" · "+(sim.carrier?:""))
+                                RadioButton(selected=selectedSlots.singleOrNull()==sim.slot,enabled=editable&&!previewing,onClick={selectOnly(sim.slot)})
+                            }}
                         }
+                        HorizontalDivider(color=muted.copy(alpha=0.2f))
+                        Text("Bilgilendirme: "+if(announcementReady)"%.2f sn".format(java.util.Locale.US,announcementDuration) else "Kayıt gerekli")
+                        if(!announcementReady||stopped)OutlinedButton(enabled=editable&&!recording&&!previewing,onClick={
+                            if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
+                            else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)
+                        },modifier=Modifier.fillMaxWidth()){Text(if(recording)"Kaydediliyor..." else "Bilgilendirme kaydet")}
+                        Text("Du snakker med KI. Lyd sendes til ChatGPT.",color=muted,style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled=stopped&&editable&&announcementReady&&!recording&&!previewing&&activeSession==null,onClick={
+                            previewing=true
+                            KolConsentAudio.preview(ctx){ok->previewing=false;notice=if(ok)"Kayıt dinleme tamamlandı" else "Yerel ses testi tamamlanamadı"}
+                        },modifier=Modifier.fillMaxWidth()){Text(if(previewing)"Dinletiliyor..." else "Bilgilendirmeyi dinle")}
                     }
-                    if(!ready&&!stopped)Button(onClick={showSettings=true},modifier=Modifier.fillMaxWidth()){Text("Eksik kurulumu kontrol et")}
-                    if(activeSession!=null){
-                        Text(activeSession.browserDetail,color=muted)
-                        Button(onClick={openBrowser()},enabled=answered,modifier=Modifier.fillMaxWidth()){Text("Görüşmeyi aç")}
-                        OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
-                    }else if(stopped){
-                        Button(enabled=!recording&&!previewing&&announcementReady,onClick={stopped=false},modifier=Modifier.fillMaxWidth()){Text("Otomatik sistemi başlat")}
-                    }else{
-                        OutlinedButton(onClick={stopSystem()},modifier=Modifier.fillMaxWidth()){Text("Sistemi durdur",color=Color(0xFFFFB0AC))}
-                    }
-                }else{
-                    Text("Kurulum",style=MaterialTheme.typography.titleLarge,color=gold)
-                    Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
-                    if(!connected)OutlinedButton(onClick={runCatching{rt.shizuku.start();rt.shizuku.requestPermission()}.onFailure{notice="Shizuku: "+it.message}}){Text("Shizuku bağlantısını başlat")}
-                    Text("Telefon: "+if(h.holdsDialer)"Hazır" else "İzin gerekli")
-                    if(!h.holdsDialer){
-                        OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
-                        OutlinedButton(onClick=chooseDialer,enabled=editable){Text("Varsayılan telefon uygulaması")}
-                    }
-                    Text("Mikrofon: "+if(micGranted)"İzin hazır" else "İzin gerekli")
-                    HorizontalDivider()
-                    Text("SIM seçimi",style=MaterialTheme.typography.titleMedium,color=gold)
-                    h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                        Text("SIM "+(sim.slot+1)+" · "+(sim.carrier?:""))
-                        RadioButton(selected=selectedSlots.singleOrNull()==sim.slot,enabled=editable&&!previewing,onClick={selectOnly(sim.slot)})
-                    }}
-                    Text("Bilgilendirme kaydı: "+if(announcementReady)"%.2f sn".format(java.util.Locale.US,announcementDuration) else "Kayıt gerekli")
-                    if(!announcementReady||stopped)OutlinedButton(enabled=editable&&!recording&&!previewing,onClick={
-                        if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
-                        else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)
-                    }){Text(if(recording)"Kaydediliyor..." else "Bilgilendirme kaydet")}
-                    if(!announcementReady||stopped)Text("Du snakker med KI. Lyd sendes til ChatGPT.",color=muted,style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(enabled=stopped&&editable&&announcementReady&&!recording&&!previewing&&activeSession==null,onClick={
-                        previewing=true
-                        KolConsentAudio.preview(ctx){ok->previewing=false;notice=if(ok)"Kayıt dinleme tamamlandı. Hışırtı duyuldu mu?" else "Yerel ses testi tamamlanamadı"}
-                    }){Text(if(previewing)"Dinletiliyor..." else "Bilgilendirme kaydını dinle")}
-                    Text("Dinleme testi için önce sistemi durdur. Arama sesiyle karşılaştır.",color=muted,style=MaterialTheme.typography.bodySmall)
-                    if(stopped)Button(enabled=!recording&&!previewing&&announcementReady,onClick={stopped=false}){Text("Otomatik sistemi başlat")}
-                    else OutlinedButton(onClick={stopSystem()}){Text("Sistemi durdur")}
-                    HorizontalDivider()
-                    Text("Bağlantı ve tanılama",style=MaterialTheme.typography.titleMedium,color=gold)
-                    Text(status)
-                    Text(warmStatus)
-                    Text(remember(tick){KolBrowserBus.lastTimings},style=MaterialTheme.typography.bodySmall)
-                    Text(lastGreeting,style=MaterialTheme.typography.bodySmall)
-                    Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing){Text(if(answered)"Görüşmeyi aç" else "ChatGPT aç")}
-                    HorizontalDivider()
-                    Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium,color=gold)
-                    Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
-                    Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
-                    OutlinedButton(enabled=activeSession==null,onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}
-                    Text("Karşılama: "+remember(tick){KolExtensionConfig.get(ctx).greeting},style=MaterialTheme.typography.bodySmall)
-                    if(notice.isNotBlank())Text(notice,color=gold)
                 }
+                Text("Karşılama: "+remember(tick){KolExtensionConfig.get(ctx).greeting},color=muted,style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled=activeSession==null,onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}},modifier=Modifier.fillMaxWidth()){Text("Açılış promptunu güncelle")}
+                Text(extensionStatus,color=muted,style=MaterialTheme.typography.bodySmall)
+                Text(status,color=muted,style=MaterialTheme.typography.bodySmall)
+                Text(lastGreeting,color=muted,style=MaterialTheme.typography.bodySmall)
+                if(notice.isNotBlank())Text(notice,color=gold)
             }
         }
     }
