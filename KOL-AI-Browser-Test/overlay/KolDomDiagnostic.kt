@@ -35,8 +35,15 @@ internal object KolDomDiagnostic {
                 if(e.getAttribute('aria-live')==='polite')item.setAttribute('aria-live','polite');
                 item.setAttribute('data-visible',String(e.getClientRects().length>0));
                 if(e.disabled)item.setAttribute('disabled','');
+                if(fixedIds.has(id)||role==='assistant'||role==='user'){
+                  const t=(e.innerText||e.textContent||'').trim();
+                  item.setAttribute('data-text-length',String(Math.min(t.length,10000)));
+                  if(id==='voice-commentary-message'||role==='assistant')item.setAttribute('data-farewell-match',String(/(?:ha det(?: bra)?|ha en (?:fin|god) (?:dag|kveld)|vi ses)[.!\\s]*$/i.test(t)));
+                }
                 root.append(item);if(root.children.length>=100)break;
               }
+              const visibleFarewell=[...document.querySelectorAll('div,p,span')].filter(e=>e.childElementCount===0&&e.getClientRects().length>0&&/(?:ha det(?: bra)?|ha en (?:fin|god) (?:dag|kveld)|vi ses)[.!\\s]*$/i.test((e.innerText||'').trim()));
+              root.setAttribute('data-visible-farewell-leaves',String(Math.min(visibleFarewell.length,100)));
               return root.outerHTML;
             })()
         """.trimIndent()

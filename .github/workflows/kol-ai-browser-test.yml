@@ -1,4 +1,4 @@
-name: KOL AI Browser v1.3.1 Order Metadata APK
+name: KOL AI Browser v1.3.2 Split Farewell APK
 # Build v0.9.7.
 on:
   push:
@@ -70,14 +70,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v131.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v132.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v131.apk > SHA256SUMS.txt)
-          echo 'v1.3.1: preserve caller ID and incoming-call date/time in local order review, history and Epson receipt. No caller ID sent in summary prompt. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v132.apk > SHA256SUMS.txt)
+          echo 'v1.3.2: empty live caption falls back to assistant-role text; completion fragment for bestillingen plus farewell supported. Fresh audio, quiet both directions and caller cancellation retained.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v131-APK
+          name: KOL-AI-v132-APK
           path: output/
           if-no-files-found: error

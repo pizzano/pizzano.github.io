@@ -24,12 +24,16 @@
  const suffix=(t,v)=>t===v||t.endsWith(' '+v);
  function readAssistantCaption(){
    const visible=[...document.querySelectorAll(captionIds.map(id=>'[data-testid="'+id+'"]').join(','))].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true');
-   if(visible.length===1)return {text:(visible[0].innerText||visible[0].textContent||'').trim(),source:'Voice'};
-   if(visible.length>1)return {text:'',source:'Belirsiz'};
+   const bodyText=n=>(n.innerText||n.textContent||'').trim();
+   const live=visible.length===1?bodyText(visible[0]):'';
+   if(live)return {text:live,source:'Voice'};
+   // The live region can remain mounted but empty once its caption is committed.
    const messages=[...document.querySelectorAll(roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(','))].filter(n=>n.getClientRects().length>0);
    const role=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(x=>x==='assistant'||x==='user');
    const last=messages[messages.length-1];
-   return {text:role(last)==='assistant'?(last.innerText||'').trim():'',source:messages.length?'Sohbet':'Yok'};
+   const latest=role(last)==='assistant'?bodyText(last):'';
+   if(latest)return {text:latest,source:'Sohbet'};
+   return {text:'',source:visible.length===1?'Voice':visible.length>1?'Belirsiz':'Yok'};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -51,9 +55,12 @@
      const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
      const full=endings.some(v=>suffix(t,v));
      const short=goodbyes.some(v=>suffix(t,v));
+     // A live Voice sentence may be split into 'Takk' and 'for bestillingen. Ha det bra!'.
+     // Accept only the explicit completion fragment immediately followed by a configured farewell.
+     const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||(short&&(complete||priorThanks)))&&lastRemoteSpeech>=lastCallerSpeech){
+     if(freshSpeech&&(full||split||(short&&(complete||priorThanks)))&&lastRemoteSpeech>=lastCallerSpeech){
        endCandidate=t;endSeen=now;endCall=false;
      }else{
        resetEnd();

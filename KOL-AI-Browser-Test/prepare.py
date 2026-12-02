@@ -28,7 +28,7 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
 edit(root/'app/build.gradle.kts',[
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 25'),('versionName = "0.4.3"','versionName = "1.3.1-order-metadata"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 26'),('versionName = "0.4.3"','versionName = "1.3.2-split-farewell"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI Browser Test<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
