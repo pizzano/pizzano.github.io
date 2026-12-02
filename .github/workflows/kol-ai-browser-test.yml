@@ -1,7 +1,7 @@
-name: KOL AI Browser recovery v0.4 APK
+name: KOL AI Browser manual v0.5 APK
 on:
   push:
-    branches: [kol-ai-browser-recovery-v04]
+    branches: [kol-ai-browser-manual-v05]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -32,7 +32,9 @@ jobs:
           (yes || true) | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358"
           sudo apt-get update
-          sudo apt-get install -y swig autoconf automake libtool make patch perl
+          sudo apt-get install -y swig autoconf automake libtool make patch perl espeak-ng
+      - name: Build offline waiting announcement
+        run: python3 KOL-AI-Browser-Test/build_waiting.py upstream-voice-agent/app/src/main/assets/kol-waiting.pcm
       - name: Build native dependencies
         working-directory: upstream-voice-agent
         run: bash sip-pjsua2/native/build-pjsua2.sh
@@ -66,14 +68,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v04.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v05.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v04.apk > SHA256SUMS.txt)
-          echo 'Test APK only: experimental two-way WebRTC bridge; real device recognition, auto-Voice and audio return unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v05.apk > SHA256SUMS.txt)
+          echo 'Manual transfer APK: all callers on selected SIM; 2s auto-answer, local waiting announcement, explicit consent, manual Voice. Real-device two-way audio unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v04-APK
+          name: KOL-AI-v05-APK
           path: output/
           if-no-files-found: error
