@@ -127,7 +127,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v2.0.1",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v2.0.2",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }

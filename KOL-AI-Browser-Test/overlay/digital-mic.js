@@ -19,6 +19,7 @@
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
+ let splitThanksAt=0,splitThanksSource='',splitThanksCallerAt=0;
  const captionIds=cfg.captionTestIds||['voice-commentary-message'];
  const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
  const goodbyes=(cfg.farewellPhrases||['Ha det','Ha det bra','Ha en fin dag','Ha en god dag','Ha en fin kveld','Vi ses']).map(normalize);
@@ -110,6 +111,12 @@
    observedKey=key;observedNode=r.node;
    if(initial)return; // never arm from a message already on screen when this call begins
    const at=performance.now();
+   // Streaming Voice may split a single farewell around a short caller response.
+   // Capture the prefix from the observed assistant wrapper, not caller text.
+   // A prefix is never a closing command. Require a recent order readback and actual assistant audio.
+   if(orderDraft&&draftAt>0&&at-draftAt<30000&&suffix(t,'takk')&&lastRemoteSpeech>0&&at-lastRemoteSpeech<3000){
+     splitThanksAt=at;splitThanksSource=r.source;splitThanksCallerAt=lastCallerSpeech;
+   }
    lastRead={text:r.text,source:r.source,at};
    readerChanges++;
    readerHistory.push(lastRead);if(readerHistory.length>12)readerHistory.shift();
@@ -118,7 +125,7 @@
  function startReader(){
    if(textObserver)textObserver.disconnect();
    observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
-   paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;
+   paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;splitThanksAt=0;splitThanksSource='';splitThanksCallerAt=0;
    voiceBaseline=new WeakMap();voiceBaselineText=new Set();
    for(const sel of (cfg.readerSelectors||[])){try{for(const n of [...document.querySelectorAll(sel)].slice(-80)){const t=visibleText(n);if(t){voiceBaseline.set(n,t);voiceBaselineText.add(t);const wrap=n.closest(cfg.transcriptWrapper||'div.rZKhxa00');if(wrap)voiceBaselineText.add(visibleText(wrap));}}}catch(e){}}
    sampleCaption(true);sampleParagraphs(true);
@@ -133,7 +140,7 @@
    // Only invoked by a local explicit test action, never in the PCM polling response.
    const root=voiceRoot();const safePath=pathOf;
    const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
-   return {version:'2.0.1',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
+   return {version:'2.0.2',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),splitPrefixAgeMs:splitThanksAt?Math.round(performance.now()-splitThanksAt):null,readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -168,9 +175,14 @@
      // A live Voice sentence may be split into 'Takk' and 'for bestillingen. Ha det bra!'.
      // Accept only the explicit completion fragment immediately followed by a configured farewell.
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
+     // Strictly match the remainder of a configured full closing phrase.
+     // No bare goodbye, no guessed text and no old prefix.
+     const joinedSplit=!!orderDraft&&splitThanksAt>0&&event.at>=splitThanksAt&&event.at-splitThanksAt<=6000&&event.source===splitThanksSource&&
+       lastCallerSpeech>=splitThanksCallerAt&&
+       endings.some(v=>v.startsWith('takk ')&&t===v.slice(5));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
+     if(freshSpeech&&(full||joinedSplit||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
        endCandidate=t;endSeen=now;endCall=false;
      }else{
        resetEnd();

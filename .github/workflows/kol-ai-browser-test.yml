@@ -1,4 +1,4 @@
-name: KOL AI Browser v2.0.1 Call Stability APK
+name: KOL AI Browser v2.0.2 Split Farewell APK
 # Build v0.9.7.
 on:
   push:
@@ -28,6 +28,7 @@ jobs:
           node --check KOL-AI-Browser-Test/overlay/summary.js
           node --check KOL-AI-Browser-Test/v2/web-inspector.js
           node KOL-AI-Browser-Test/v2/test.mjs
+          node KOL-AI-Browser-Test/v2/test-farewell.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies
@@ -72,14 +73,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v201.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v202.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v201.apk > SHA256SUMS.txt)
+          (cd output && sha256sum KOL-AI-v202.apk > SHA256SUMS.txt)
           echo 'v2.0.1: runtime config parser fix, visible transcript heuristic, audio drift compensation, local draft fallback, non-blocking next call. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v201-APK
+          name: KOL-AI-v202-APK
           path: output/
           if-no-files-found: error

@@ -9,3 +9,6 @@ Remote JS data is validated, not evaluated on authenticated ChatGPT. Arbitrary r
 
 ## v2.0.1
 Use settings-v7.js for v2.0.1 (revision 11+); settings.js remains compatible with v2.0.0. The observed left-aligned assistant wrapper is a UI heuristic, not an official Voice API; exact farewell and fresh assistant audio plus caller silence and played-audio silence are required. The last audible readback is preserved as an unconfirmed draft, and a structured same-call summary replaces it when available. A new call preempts old summary processing. Native clock-drift correction limits playback rate adjustment to -1.5%/+3.5%; this cannot repair network or device hardware loss. Full device testing required. Arbitrary remote executable JS remains disabled; remote validated rule updates are supported.
+
+## v2.0.2
+A recent assistant readback followed by a detected `Takk` prefix and an exact configured farewell remainder can close even if the Voice UI splits the text around the caller's acknowledgement. Prefix lifetime: six seconds. Existing fresh audio, caller interruption and audible playback quiet checks remain. No audio engine changes in this patch.
