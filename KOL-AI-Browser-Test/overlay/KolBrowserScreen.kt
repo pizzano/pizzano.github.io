@@ -215,11 +215,11 @@ import kotlinx.coroutines.delay
                     Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing&&KolBrowserBus.summarySessionId==null){Text(if(answered)"Görüşmeyi aç" else "ChatGPT aç")}
                     HorizontalDivider()
                     OutlinedButton(enabled=activeSession==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}){Text("Yerel siparişler / STT modeli")}
-                    Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium,color=gold)
+                    Text("Web ve ses ayarları",style=MaterialTheme.typography.titleMedium,color=gold)
                     Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
                     Text("Yüklü ayarlar: r"+remember(tick){KolExtensionConfig.get(ctx).revision},style=MaterialTheme.typography.bodySmall)
                     Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
+                    OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Yerel JS motorunu test et")}
                     OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}
                     OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={extensionStatus=runCatching{KolExtensionConfig.rollback(ctx)}.getOrDefault("Geri dönüş başarısız")}){Text("Önceki JS ayarlarına dön")}
                     val proposal=remember(tick){KolExtensionConfig.get(ctx).assistantSelector}

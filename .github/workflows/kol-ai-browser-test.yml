@@ -77,7 +77,7 @@ jobs:
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
           (cd output && sha256sum KOL-AI-v201.apk > SHA256SUMS.txt)
-          echo 'v2.0.0: isolated test package, remote validated web settings, owner-approved selector, DOM tree inspector, cached revisions and rollback; existing call engine retained. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'v2.0.1: runtime config parser fix, visible transcript heuristic, audio drift compensation, local draft fallback, non-blocking next call. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: KOL-AI-v201-APK

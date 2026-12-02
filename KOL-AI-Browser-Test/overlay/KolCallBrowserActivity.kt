@@ -118,11 +118,8 @@ class KolCallBrowserActivity:Activity(){
         summaryFinalized=true
         postCall?.close();postCall=null
         val order=if(result!=null)KolOrderMetadata.decorate(s,result) else if(s.liveDraft.isNotBlank())KolOrderMetadata.decorate(s,"IKKE BEKREFTET • KONTROLLER\n\n"+s.liveDraft) else ""
-        if(KolBrowserBus.lastFinishedId==s.id){
-            KolBrowserBus.pendingDraft=order
-            KolBrowserBus.summaryStatus=if(result!=null)"Sipariş taslağı hazır • kontrol gerekli" else if(order.isNotBlank())failure+" • konuşmadan taslak korundu" else failure+" • sipariş yok veya yakalanamadı"
-        }
-        if(order.isNotBlank()&&s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
+        KolBrowserBus.publishSummary(s,order,if(result!=null)"Sipariş taslağı hazır • kontrol gerekli" else if(order.isNotBlank())failure+" • konuşmadan taslak korundu" else failure+" • sipariş yok veya yakalanamadı")
+        if(order.isNotBlank()&&s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.saveForCall(applicationContext,s.id,order,result!=null)}}.start()
         showHomeAfterHangup()
         // Dispose the old browser before releasing the reservation for the next call.
         runCatching{harness?.close()};harness=null

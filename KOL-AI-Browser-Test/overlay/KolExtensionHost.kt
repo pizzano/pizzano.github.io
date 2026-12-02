@@ -60,7 +60,7 @@ internal object KolExtensionHost {
                 val script=code+"\n;JSON.stringify(window.KolExtension.onEvent("+input.toString()+"));"
                 view.evaluateJavascript(script){raw->
                     val ok=runCatching{JSONObject(JSONTokener(raw?:"null").nextValue() as String).optBoolean("ok")}.getOrDefault(false)
-                    finish(if(ok)"JavaScript API v1 hazır • uzaktan yükleme kapalı" else "Eklenti testi başarısız")
+                    finish(if(ok)"Yerel JS motoru hazır • uzak ayarları ayrı düğmeden güncelle" else "Eklenti testi başarısız")
                 }
             }
         }

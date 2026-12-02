@@ -18,12 +18,17 @@ internal object KolLocalOrders {
         }.generateKey()
     }
     private fun dir(ctx:Context)=File(ctx.noBackupFilesDir,"kol-orders").apply{mkdirs()}
-    @Synchronized fun save(ctx:Context,text:String){
+    @Synchronized fun save(ctx:Context,text:String){saveInternal(ctx,text,null,true)}
+    @Synchronized fun saveForCall(ctx:Context,id:String,text:String,replace:Boolean){
+        require(id.matches(Regex("[a-f0-9-]{36}")));saveInternal(ctx,text,id,replace)
+    }
+    private fun saveInternal(ctx:Context,text:String,id:String?,replace:Boolean){
         require(text.isNotBlank()&&text.length<=6000)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,key())}
         val data=cipher.doFinal(text.toByteArray(Charsets.UTF_8))
-        val d=dir(ctx);val target=File(d,System.currentTimeMillis().toString()+"-"+java.util.UUID.randomUUID()+".enc")
-        val tmp=File(d,target.name+".tmp");tmp.writeBytes(byteArrayOf(cipher.iv.size.toByte())+cipher.iv+data);check(tmp.renameTo(target))
+        val d=dir(ctx);val target=File(d,if(id!=null)"call-"+id+".enc" else System.currentTimeMillis().toString()+"-"+java.util.UUID.randomUUID()+".enc")
+        if(!replace&&target.exists())return
+        val tmp=File(d,target.name+".tmp");tmp.writeBytes(byteArrayOf(cipher.iv.size.toByte())+cipher.iv+data);java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         d.listFiles()?.filter{it.extension=="enc"}?.sortedByDescending{it.lastModified()}?.drop(100)?.forEach{it.delete()}
     }
     @Synchronized fun last(ctx:Context):String{

@@ -50,7 +50,7 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
 }
 \n'''+data[end:];p.write_text(data,encoding='utf-8')
 for p in (HERE/'overlay').glob('*.kt'):shutil.copy2(p,app/p.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js');shutil.copy2(HERE/'overlay/summary.js',assets/'kol-summary.js');shutil.copy2(HERE/'v2/web-inspector.js',assets/'kol-web-inspector.js');shutil.copy2(HERE/'v2/settings.js',assets/'kol-v2-default-settings.js')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js');shutil.copy2(HERE/'overlay/summary.js',assets/'kol-summary.js');shutil.copy2(HERE/'v2/web-inspector.js',assets/'kol-web-inspector.js');shutil.copy2(HERE/'v2/settings-v7.js',assets/'kol-v2-default-settings.js')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):
     if f.is_file():shutil.copy2(f,native/f.name)

@@ -9,7 +9,7 @@
  const endings=cfg.endPhrases.map(normalize);
  const roleAttrs=cfg.roleAttributes||['data-message-author-role'];
  const labelsOf=a=>new Set((a||[]).map(x=>x.trim().toLowerCase()));
- const shown=b=>!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&b.getClientRects().length>0;
+ const shown=b=>!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&b.getClientRects().length>0&&!b.closest('[aria-hidden="true"],[hidden],[inert]')&&getComputedStyle(b).visibility!=='hidden';
  const control=(ls,ids=[])=>{const labels=labelsOf(ls);const matches=[...document.querySelectorAll('button')].filter(b=>shown(b)&&(labels.has((b.getAttribute('aria-label')||'').trim().toLowerCase())||ids.includes(b.getAttribute('data-testid'))));return matches.length===1?matches[0]:null;};
  let endStatus='Kapanış bekleniyor';
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
@@ -72,11 +72,13 @@
    if(voiceBaseline.get(last)===visibleText(last)||voiceBaselineText.has(visibleText(last)))return null;
    const role=elementRole(last.closest(roleSelector));if(role==='user')return null;
    const rect=last.getBoundingClientRect();
-   const wrapper=last.closest('div.rZKhxa00');
+   const wrapper=last.closest(cfg.transcriptWrapper||'div.rZKhxa00');
    // Require observed wrapper, left-aligned text and an active Voice screen.
    // This is a testable heuristic, not a documented ChatGPT role marker.
    if(role!=='assistant'&&(!wrapper||rect.left>Math.max(48,window.innerWidth*.20)||getComputedStyle(last).textAlign==='right'))return null;
-   return {text:visibleText(last),source:role==='assistant'?'Voice role':'Voice transcript',node:last};
+   const message=wrapper||last;const text=visibleText(message);
+   if(!text||voiceBaselineText.has(text))return null;
+   return {text,source:role==='assistant'?'Voice role':'Voice transcript',node:message};
  }
  function approvedCaption(){
    const selector=cfg.assistantSelector;
@@ -108,18 +110,17 @@
    observedKey=key;observedNode=r.node;
    if(initial)return; // never arm from a message already on screen when this call begins
    const at=performance.now();
-   if(/stemmer det[?!. ]*$/i.test(r.text)&&r.text.length<=1000&&r.text.length>18&&lastRemoteSpeech>=lastCallerSpeech&&at-lastRemoteSpeech<5000){orderDraft=r.text.replace(/stemmer det[?!. ]*$/i,'').trim();draftAt=at;}
    lastRead={text:r.text,source:r.source,at};
    readerChanges++;
    readerHistory.push(lastRead);if(readerHistory.length>12)readerHistory.shift();
-   readerEvents.push({t,at,source:r.source,callerAt:lastCallerSpeech});if(readerEvents.length>24)readerEvents.shift();
+   readerEvents.push({t,raw:r.text,at,source:r.source,callerAt:lastCallerSpeech});if(readerEvents.length>24)readerEvents.shift();
  }
  function startReader(){
    if(textObserver)textObserver.disconnect();
    observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
    paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;
    voiceBaseline=new WeakMap();voiceBaselineText=new Set();
-   for(const sel of (cfg.readerSelectors||[])){try{for(const n of [...document.querySelectorAll(sel)].slice(-80)){const t=visibleText(n);if(t){voiceBaseline.set(n,t);voiceBaselineText.add(t);}}}catch(e){}}
+   for(const sel of (cfg.readerSelectors||[])){try{for(const n of [...document.querySelectorAll(sel)].slice(-80)){const t=visibleText(n);if(t){voiceBaseline.set(n,t);voiceBaselineText.add(t);const wrap=n.closest(cfg.transcriptWrapper||'div.rZKhxa00');if(wrap)voiceBaselineText.add(visibleText(wrap));}}}catch(e){}}
    sampleCaption(true);sampleParagraphs(true);
    if(document.body&&typeof MutationObserver!=='undefined'){
      textObserver=new MutationObserver(records=>{
@@ -132,7 +133,7 @@
    // Only invoked by a local explicit test action, never in the PCM polling response.
    const root=voiceRoot();const safePath=pathOf;
    const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
-   return {version:'2.0.1',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
+   return {version:'2.0.1',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -160,6 +161,7 @@
      }
      lastCaption=t;
      const freshSpeech=now-lastRemoteSpeech<5000;
+     if(freshSpeech&&/stemmer det[?!.\s]*$/i.test(event.raw)&&event.raw.length>18&&event.raw.length<=1000){orderDraft=event.raw.replace(/stemmer det[?!.\s]*$/i,'').trim();draftAt=now;}
      const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
      const full=endings.some(v=>suffix(t,v));
      const short=goodbyes.some(v=>suffix(t,v));

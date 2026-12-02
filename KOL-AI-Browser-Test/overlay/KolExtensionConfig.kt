@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v2-engine/KOL-AI-Browser-Test/v2/settings.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v2-engine/KOL-AI-Browser-Test/v2/settings-v7.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Ikke gjenta hele bestillingen underveis. Oppsummer én gang når kunden er ferdig, be om bekreftelse, og avslutt etter bekreftelse med «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert uten systembekreftelse."
@@ -37,7 +37,7 @@ internal object KolExtensionConfig {
         val summaryEnabled:Boolean=true,val summaryPrompt:String="Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",val summaryTimeoutMs:Int=45000,val summaryStableMs:Int=1500,
         val summaryStopLabels:List<String> = listOf("Stop generating","Stopp generering","Stop response"),val summaryStopIds:List<String> = listOf("stop-button"),
         val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30,
-        val readerSelectors:List<String> = listOf("p.kKnbIo6Y","div.rZKhxa00 p"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false){
+        val readerSelectors:List<String> = listOf("p.kKnbIo6Y","div.rZKhxa00 p"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false,val transcriptWrapper:String="div.rZKhxa00"){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
             .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
             .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
@@ -45,7 +45,7 @@ internal object KolExtensionConfig {
             .put("voiceStartTestIds",JSONArray(voiceStartTestIds)).put("remoteSpeechThreshold",remoteSpeechThreshold)
             .put("callerSpeechThreshold",callerSpeechThreshold)
             .put("captionTestIds",JSONArray(captionTestIds)).put("completionPhrases",JSONArray(completionPhrases)).put("farewellPhrases",JSONArray(farewellPhrases))
-            .put("readerSelectors",JSONArray(readerSelectors)).put("assistantSelector",approvedAssistantSelector).put("domProbeMs",domProbeMs).put("paragraphProbeMs",paragraphProbeMs).put("muteScanMs",muteScanMs).toString()
+            .put("readerSelectors",JSONArray(readerSelectors)).put("assistantSelector",approvedAssistantSelector).put("domProbeMs",domProbeMs).put("paragraphProbeMs",paragraphProbeMs).put("muteScanMs",muteScanMs).put("transcriptWrapper",transcriptWrapper).toString()
     }
     @Volatile private var current=Config()
     @Volatile private var initialized=false
@@ -67,7 +67,7 @@ internal object KolExtensionConfig {
         val engine=setOf("localStt","localHistory","printEnabled","smsEnabled","sttConfidencePercent","receiptTitle","smsPrefix")
         val captions=setOf("captionTestIds","completionPhrases","farewellPhrases")
         val post=setOf("summaryEnabled","summaryPrompt","summaryTimeoutMs","summaryStableMs","summaryStopLabels","summaryStopIds","initialRingFrames","directPrintEnabled","receiptFontSize")
-        val web=setOf("readerSelectors","assistantSelector","domProbeMs","paragraphProbeMs","muteScanMs","initialSilenceFrames","localOutputMute")
+        val web=setOf("readerSelectors","assistantSelector","domProbeMs","paragraphProbeMs","muteScanMs","initialSilenceFrames","localOutputMute","transcriptWrapper")
         require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version>=6&&it in post)||(version==7&&it in web)})
         fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
         require(o.get("autoEnd") is Boolean)
@@ -108,13 +108,13 @@ internal object KolExtensionConfig {
         val proposed=o.getString("assistantSelector").trim().let{if(it.isEmpty())it else selector(it)}
         return base.copy(readerSelectors=(0 until ar.length()).map{selector(ar.getString(it))}.distinct(),
             assistantSelector=proposed,domProbeMs=number("domProbeMs",150..800),paragraphProbeMs=number("paragraphProbeMs",300..2000),
-            muteScanMs=number("muteScanMs",150..1000),initialSilenceFrames=number("initialSilenceFrames",0..200),localOutputMute=flag("localOutputMute"))
+            muteScanMs=number("muteScanMs",150..1000),initialSilenceFrames=number("initialSilenceFrames",0..200),localOutputMute=flag("localOutputMute"),transcriptWrapper=selector(o.optString("transcriptWrapper","div.rZKhxa00")))
     }
     fun get(ctx:Context):Config{
         synchronized(this){
             if(!initialized){
                 val cached=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("last_good",null)
-                runCatching{current=parse(cached?:ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="JS ayarları • r"+current.revision}.onFailure{runCatching{current=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="Paketli JS ayarları • r"+current.revision}.onFailure{status="Yerel varsayılan • r0"}}
+                runCatching{val packaged=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});val saved=cached?.let{runCatching{parse(it)}.getOrNull()};current=if(saved!=null&&saved.revision>=packaged.revision)saved else packaged;status="JS ayarları • r"+current.revision}.onFailure{runCatching{current=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="Paketli JS ayarları • r"+current.revision}.onFailure{status="Yerel varsayılan • r0"}}
                 initialized=true
             }
             val approved=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("approved_selector","")

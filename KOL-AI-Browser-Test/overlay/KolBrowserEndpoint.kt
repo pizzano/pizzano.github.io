@@ -68,6 +68,7 @@ internal object KolBrowserBus {
     @Volatile var summarySessionId:String?=null
         private set
     @Volatile var summaryStatus="Sipariş özeti bekleniyor"
+    @Synchronized fun publishSummary(s:Session,order:String,message:String){if(lastFinishedId==s.id){pendingDraft=order;summaryStatus=message}}
     @Synchronized fun releaseSummary(id:String){if(summarySessionId==id){summarySessionId=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"}}
     @Volatile var lastGreeting="Henüz denenmedi"
         private set
@@ -251,7 +252,13 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             if(!ended.compareAndSet(false,true))return
             watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=KolOrderMetadata.decorate(it,draft);KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
-            s?.mediaEnded=true
+            s?.let{call->
+                call.mediaEnded=true
+                if(call.remoteConfig.localHistory&&call.liveDraft.isNotBlank()){
+                    val draft=KolOrderMetadata.decorate(call,"IKKE BEKREFTET • KONTROLLER\n\n"+call.liveDraft)
+                    Thread{runCatching{KolLocalOrders.saveForCall(app,call.id,draft,false)}}.start()
+                }
+            }
         }
     }
 }
