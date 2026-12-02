@@ -6,14 +6,35 @@ import android.media.AudioFormat
 import android.media.MediaRecorder
 import java.io.File
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
 
 // Local-only prerecorded announcement. No caller audio is stored or sent during this stage.
 internal object KolConsentAudio {
     private fun file(ctx:Context)=File(ctx.filesDir,"kol-consent-24k.pcm")
     fun load(ctx:Context):ByteArray=runCatching {
         val f=file(ctx)
-        if(f.length() in 48000L..576000L && f.length()%960L==0L) f.readBytes() else ByteArray(0)
+        if(f.length() in 48000L..576000L && f.length()%960L==0L) trimTrailingSilence(f.readBytes()) else ByteArray(0)
     }.getOrDefault(ByteArray(0))
+    // Keep the full spoken disclosure, including at least 400 ms after the last audible frame.
+    // Never shorten a recording by a fixed cutoff.
+    private fun trimTrailingSilence(bytes:ByteArray):ByteArray {
+        val frames=bytes.size/KolPcm.BYTES
+        var end=frames
+        // Only remove consecutive, effectively silent frames at the very end.
+        while(end>0){
+            val offset=(end-1)*KolPcm.BYTES
+            var peak=0
+            for(i in offset until offset+KolPcm.BYTES step 2){
+                val sample=((bytes[i].toInt() and 255) or (bytes[i+1].toInt() shl 8)).toShort().toInt()
+                peak=maxOf(peak,abs(sample))
+            }
+            if(peak>48)break
+            end--
+        }
+        if(end==0)return bytes
+        val keep=minOf(frames,maxOf(50,end+20))
+        return if(keep==frames)bytes else bytes.copyOf(keep*KolPcm.BYTES)
+    }
     fun available(ctx:Context)=load(ctx).isNotEmpty()
     // A recording made by the operator, never an active telephone conversation.
     fun record(ctx:Context,done:(Boolean)->Unit){
