@@ -49,24 +49,25 @@ internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
                 val frames=JSONArray()
                 if(session!=null)repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                 busy=true
-                val activeJs=if(session!=null)"a.begin();a.tryVoice();" else ""
+                val activeJs=if(session!=null)"if(a.prepareMic()&&a.begin()&&a.status().prepared){a.tryVoice();}" else "a.prepareMic();"
                 val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;$activeJs const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                 web.evaluateJavascript(js){raw->
                     busy=false
                     if(closed||!loaded||!trusted(web.url)||!KolBrowserBus.digital)return@evaluateJavascript
                     val state=runCatching{JSONObject(JSONTokener(raw?:"null").nextValue() as String)}.getOrNull()
-                    val available=state?.optBoolean("installed")==true&&state.optBoolean("activated")
+                    val available=state?.optBoolean("installed")==true&&state.optBoolean("activated")&&state.optBoolean("prepared")
                     publishReady(available)
                     packets=state?.optInt("packets")?:0
+                    val micPrepared=state?.optBoolean("prepared")==true
                     val inputReady=state?.optBoolean("micReady")==true
                     val returnReady=state?.optBoolean("returnReady")==true
                     val returned=state?.optInt("remoteFrames")?:0
                     val clicks=state?.optInt("clicks")?:0
                     detail=if(session==null){
-                        if(available)"ChatGPT hazır • izinli test aramasını hazırla" else "Oturum aç ve ChatGPT sayfasına bir kez dokun"
-                    }else "Voice: $clicks deneme • Giriş: $inputReady ($packets PCM) • Dönüş: $returnReady ($returned PCM)"
+                        if(available)"Mikrofon etkin • ChatGPT hazır • test aramasını hazırla" else "Mikrofon bekliyor: oturum aç ve ChatGPT sayfasına bir kez dokun"
+                    }else "Mikrofon etkin: $micPrepared • Voice: $clicks deneme • Giriş: $inputReady ($packets PCM) • Dönüş: $returnReady ($returned PCM)"
                     if(session!=null&&KolBrowserBus.session===session){
-                        session.voiceReady=inputReady&&returnReady
+                        session.voiceReady=micPrepared&&inputReady&&returnReady
                         val output=state?.optJSONArray("output")
                         if(session.voiceReady&&output!=null){
                             repeat(minOf(output.length(),6)){i->
