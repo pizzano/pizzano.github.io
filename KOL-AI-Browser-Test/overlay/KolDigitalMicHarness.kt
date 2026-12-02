@@ -11,11 +11,11 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 // Only created for a matched, explicitly armed test call, never for the normal browser.
-internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserBus.Session):AutoCloseable {
-    val web=WebView(ctx)
+internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserBus.Session, warmed:WebView?=null):AutoCloseable {
+    val web=warmed?:WebView(ctx)
     private val handler=Handler(Looper.getMainLooper())
     private var closed=false
-    private var loaded=false
+    private var loaded=warmed!=null
     private var checkingPage=false
     fun whenPageVisible(ready:()->Unit){
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
@@ -23,7 +23,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         val g=generation
         web.evaluateJavascript("Boolean(document.readyState==='complete' && document.body && document.body.innerText.trim().length>0 && document.querySelector('button'))"){result->
             checkingPage=false
-            if(!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&result=="true")ready()
+            if(!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&result=="true"){
+                if(session.pageInMs==0L)session.pageInMs=session.elapsed()
+                ready()
+            }
         }
     }
     private var busy=false
@@ -39,15 +42,19 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         val u=Uri.parse(url?:return false)
         u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
     }.getOrDefault(false)
-    private fun valid(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&session.transferAllowed
+    private fun validPage(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
+    private fun valid(g:Int)=validPage(g)&&session.transferAllowed
+    private var rendered=false
+    fun preparePage(){rendered=true}
+    fun hasLoadedPage()=loaded&&trusted(web.url)
 
     private fun installOnLoadedPage(){
-        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!session.transferAllowed)return
+        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!rendered)return
         val g=generation
         busy=true
         // Do not replace browser media functions before ChatGPT has rendered its own page.
         web.evaluateJavascript("Boolean(document.body && document.body.innerText.trim().length>0 && document.querySelector('button'))"){visible->
-            if(!valid(g)){busy=false;return@evaluateJavascript}
+            if(!validPage(g)){busy=false;return@evaluateJavascript}
             if(visible!="true"){
                 busy=false;report("ChatGPT sayfasının görünmesi bekleniyor")
                 nextInstall=android.os.SystemClock.elapsedRealtime()+200
@@ -56,7 +63,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 report("Dijital mikrofon hazırlanıyor")
                 web.evaluateJavascript(script+"\n;Boolean(window.__kolDigitalMic)"){result->
                     busy=false
-                    if(!valid(g))return@evaluateJavascript
+                    if(!validPage(g))return@evaluateJavascript
                     installed=result=="true"
                     if(!installed){
                         nextInstall=android.os.SystemClock.elapsedRealtime()+500
@@ -70,10 +77,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private val pump=object:Runnable{
         override fun run(){
             if(closed||KolBrowserBus.session!==session)return
-            if(!busy&&loaded&&trusted(web.url)&&session.transferAllowed){
+            if(!busy&&loaded&&trusted(web.url)&&rendered){
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
-                }else{
+                }else if(session.transferAllowed){
                     val g=generation
                     val frames=JSONArray()
                     repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
@@ -89,7 +96,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         val clicks=state?.optInt("clicks")?:0
                         val inCount=state?.optInt("packets")?:0
                         val outCount=state?.optInt("remoteFrames")?:0
+                        if(clicks>0&&session.voiceClickInMs==0L)session.voiceClickInMs=session.elapsed()
                         session.micReady=micPrepared&&inputReady
+                        if(session.micReady&&session.micInMs==0L)session.micInMs=session.elapsed()
                         val wasReady=session.voiceReady
                         session.voiceReady=session.micReady&&returnReady
                         if(session.voiceReady&&!wasReady){
@@ -133,7 +142,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 return !allowed
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){
-                generation++;loaded=false;busy=false;installed=false;installAttempts=0;nextInstall=0
+                generation++;loaded=false;rendered=false;busy=false;installed=false;installAttempts=0;nextInstall=0
                 session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
@@ -155,7 +164,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 request.deny();report("ChatGPT gerçek mikrofon istedi • dijital kaynak henüz kabul edilmedi")
             }
         }
-        web.loadUrl("https://chatgpt.com/")
+        if(warmed==null)web.loadUrl("https://chatgpt.com/")
+        else report("Önceden yüklenen ChatGPT hazır")
         handler.post(pump)
     }
     fun retryMic(){
@@ -167,6 +177,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     override fun close(){
         closed=true;handler.removeCallbacksAndMessages(null);session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)
+        (web.parent as? android.view.ViewGroup)?.removeView(web)
         web.stopLoading();web.destroy()
     }
 }
