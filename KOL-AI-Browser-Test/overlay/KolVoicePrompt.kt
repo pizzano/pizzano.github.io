@@ -8,7 +8,7 @@ import org.json.JSONObject
 // Optional text prompt on an already-connected Voice screen.
 // This helper cannot change the media session, start/stop Voice, or navigate.
 internal class KolVoicePrompt(ctx:Context, private val session:KolBrowserBus.Session, private val web:WebView){
-    private val prompt=runCatching{KolPrompt.load(ctx).substringBefore("\n\nDette er oppsett før telefonsamtalen.")+"\nDu er nå i en aktiv talesamtale. Hils kunden muntlig hvis du ikke allerede har gjort det. Ikke svar KLAR."}.getOrNull()
+    private val prompt=runCatching{KolPrompt.load(ctx).substringBefore("\n\nDette er oppsett før telefonsamtalen.").replace("Svar på dette oppsettet kun med KLAR. Når talesamtalen starter, hils kunden muntlig.","")+"\nDu er nå i en aktiv talesamtale. Hils kunden muntlig hvis du ikke allerede har gjort det. Ikke svar KLAR."}.getOrNull()
     private var started=false
     private var busy=false
     private var finished=false
@@ -30,7 +30,12 @@ internal class KolVoicePrompt(ctx:Context, private val session:KolBrowserBus.Ses
                   if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready)return 'skipped';
                   if(window.__kolVoicePromptResult)return window.__kolVoicePromptResult;
                   const text=${JSONObject.quote(p)};
-                  const shown=e=>!!e&&e.getClientRects().length>0;
+                  const shown=e=>{
+                    if(!e||!e.getClientRects().length||getComputedStyle(e).visibility!=='visible')return false;
+                    const r=e.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
+                    const top=document.elementFromPoint(x,y);
+                    return !!top&&(top===e||e.contains(top));
+                  };
                   const boxes=[...document.querySelectorAll('textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],#prompt-textarea')].filter(shown);
                   const box=boxes.find(e=>e instanceof HTMLTextAreaElement||e.isContentEditable);
                   if(!box)return 'skipped';
@@ -43,14 +48,22 @@ internal class KolVoicePrompt(ctx:Context, private val session:KolBrowserBus.Ses
                       box.dispatchEvent(new Event('input',{bubbles:true}));
                     }else{
                       box.focus();
-                      document.execCommand('selectAll',false,null);
+                      const selection=window.getSelection(), range=document.createRange();
+                      range.selectNodeContents(box);selection.removeAllRanges();selection.addRange(range);
                       if(t)document.execCommand('insertText',false,t);
                       else document.execCommand('delete',false,null);
                     }
                   };
                   const send=()=>{
                     const buttons=[...document.querySelectorAll('button[data-testid="send-button"],button[aria-label="Send melding"],button[aria-label="Send message"],button[aria-label="Mesaj gönder"]')].filter(e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');
-                    return buttons.length===1?buttons[0]:null;
+                    const form=box.closest('form');
+                    if(form){const local=buttons.filter(b=>form.contains(b));return local.length===1?local[0]:null;}
+                    let parent=box.parentElement;
+                    for(let i=0;i<5&&parent&&parent!==document.body;i++,parent=parent.parentElement){
+                      const local=buttons.filter(b=>parent.contains(b));
+                      if(local.length===1)return local[0];
+                    }
+                    return null;
                   };
                   const result=r=>window.__kolVoicePromptResult=r;
                   const clearOwn=()=>{if(box.isConnected&&value()===norm(text))write('');};
