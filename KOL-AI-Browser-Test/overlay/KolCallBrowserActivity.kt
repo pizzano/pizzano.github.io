@@ -23,11 +23,15 @@ class KolCallBrowserActivity:Activity(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
-            if(!autoStarted&&s.disclosurePlayed){
+            if(!autoStarted){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
-                        autoStarted=true
-                        if(!s.transferAllowed)activateMic(s)
+                        harness?.preparePrompt{
+                            if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s&&s.disclosurePlayed){
+                                autoStarted=true
+                                if(!s.transferAllowed)activateMic(s)
+                            }
+                        }
                     }
                 }
             }
