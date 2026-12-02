@@ -14,6 +14,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
     private var busy=false
     private var finished=false
     private var attempts=0
+    private var probes=0
     var status="Karşılama: bağlantı bekleniyor"
         private set
     private fun trusted():Boolean=runCatching{
@@ -37,15 +38,19 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     const top=document.elementFromPoint(x,y);
                     return !!top&&(top===e||e.contains(top));
                   };
-                  const boxes=[...document.querySelectorAll('textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],textarea[placeholder="Skriv en melding"],[contenteditable="true"][data-placeholder="Skriv"],#prompt-textarea')].filter(shown);
-                  const box=boxes.find(e=>e instanceof HTMLTextAreaElement||e.isContentEditable);
-                  if(!box)return 'retry';
+                  const legacy=[...document.querySelectorAll('textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],textarea[placeholder="Skriv en melding"],[contenteditable="true"][data-placeholder="Skriv"],#prompt-textarea')].filter(shown);
+                  const textEntry=e=>e instanceof HTMLTextAreaElement||(e instanceof HTMLInputElement&&['text','search'].includes(e.type))||e.isContentEditable;
+                  const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
+                  const candidates=[...new Set([...legacy,...document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]')])].filter(e=>shown(e)&&textEntry(e)&&!e.disabled&&!e.readOnly);
+                  const matched=candidates.filter(e=>named(e)||legacy.includes(e));
+                  const box=matched.length===1?matched[0]:null;
+                  if(!box)return matched.length>1?'ambiguous':'retry';
                   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
-                  const value=()=>norm(box instanceof HTMLTextAreaElement?box.value:box.innerText||box.textContent);
+                  const value=()=>norm((box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)?box.value:box.innerText||box.textContent);
                   if(value())return 'skipped';
                   const write=t=>{
-                    if(box instanceof HTMLTextAreaElement){
-                      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,t);
+                    if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement){
+                      Object.getOwnPropertyDescriptor(box instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype,'value').set.call(box,t);
                       box.dispatchEvent(new Event('input',{bubbles:true}));
                     }else{
                       box.focus();
@@ -56,9 +61,9 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     }
                   };
                   const send=()=>{
-                    const buttons=[...document.querySelectorAll('button[data-testid="send-button"],button[aria-label="Send melding"],button[aria-label="Send message"],button[aria-label="Send"],button[aria-label="Mesaj gönder"]')].filter(e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');
+                    const buttons=[...document.querySelectorAll('button[data-testid="send-button"],button[data-testid="voice-send-button"],button[aria-label="Send tekst"],button[aria-label="Send inn"],button[aria-label="Send text"],button[aria-label="Send melding"],button[aria-label="Send message"],button[aria-label="Send"],button[aria-label="Mesaj gönder"]')].filter(e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');
                     const form=box.closest('form');
-                    if(form){const local=buttons.filter(b=>form.contains(b));return local.length===1?local[0]:null;}
+                    if(form){const local=buttons.filter(b=>form.contains(b));if(local.length===1)return local[0];if(local.length>1)return null;}
                     let parent=box.parentElement;
                     for(let i=0;i<5&&parent&&parent!==document.body;i++,parent=parent.parentElement){
                       const local=buttons.filter(b=>parent.contains(b));
@@ -71,12 +76,12 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   result('pending');
                   // Only write into an empty composer on the active Voice page.
                   // Never press a generic button or the Voice control.
-                  if(box instanceof HTMLTextAreaElement)write(text);
+                  if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)write(text);
                   else{
                     box.focus();
                     document.execCommand('insertText',false,text);
                   }
-                  if(value()!==norm(text)){clearOwn();return result('skipped');}
+                  if(value()!==norm(text)){clearOwn();return result('write-failed');}
                   let checks=0;
                   const attempt=()=>{
                     if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
@@ -86,7 +91,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                       b.click();
                       return;
                     }
-                    if(++checks>=4){clearOwn();return result('skipped');}
+                    if(++checks>=8){clearOwn();return result('no-send');}
                     setTimeout(attempt,100);
                   };
                   setTimeout(attempt,50);
@@ -111,7 +116,10 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         when(raw){
             "\"pending\""->status="Karşılama: gönderme deneniyor"
             "\"submitted\""->{finished=true;status="Karşılama: gönderme düğmesine basıldı"}
-            "\"retry\""->{if(++attempts<8){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama atlandı • Voice bağımsız"}}
+            "\"retry\""->{if(++probes<20){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama atlandı • Voice bağımsız"}}
+            "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
+            "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}
+            "\"write-failed\""->{finished=true;status="Karşılama: mesaj yazılamadı"}
             else->{finished=true;status="Karşılama atlandı • Voice bağımsız"}
         }
     }
