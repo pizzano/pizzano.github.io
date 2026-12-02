@@ -1,8 +1,8 @@
-name: KOL AI Browser v0.9.3 fast greeting APK
+name: KOL AI Browser v0.9.4 Smart Preload APK
 # Explicit build trigger for v0.9.3.
 on:
   push:
-    branches: [kol-ai-browser-fast-v093]
+    branches: [kol-ai-browser-preload-v094]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -22,7 +22,9 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Validate browser JavaScript syntax
-        run: node --check KOL-AI-Browser-Test/overlay/digital-mic.js
+        run: |
+          node --check KOL-AI-Browser-Test/overlay/digital-mic.js
+          node --check KOL-AI-Browser-Test/overlay/kol-extension.js
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies
@@ -67,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v093.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v094.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v093.apk > SHA256SUMS.txt)
-          echo 'v0.9.3 APK: immediate local ringback on first media frame, trimmed disclosure silence, shorter ring cadence, bounded optional pre-Voice prompt, Hei, vær så god greeting instruction. Voice bridge unchanged; real-device behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v094.apk > SHA256SUMS.txt)
+          echo 'v0.9.4 APK: warm fresh ChatGPT WebView, cold fallback, setup checks, timing diagnostics, Norwegian ringback, isolated local JavaScript extension self-test. No prompt or menu automation. Real-device performance unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v093-APK
+          name: KOL-AI-v094-APK
           path: output/
           if-no-files-found: error
