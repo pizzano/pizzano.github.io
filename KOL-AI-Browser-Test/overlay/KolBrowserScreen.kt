@@ -45,7 +45,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     fun recordAnnouncement(){
         if(recording||cur.takeover||h.takeoverOnPending||KolBrowserBus.session!=null)return
         recording=true
-        notice="6 saniyelik bilgilendirmeyi şimdi söyleyin."
+        notice="Kısa bilgilendirmeyi şimdi söyleyin (6 saniyeye kadar)."
         KolConsentAudio.record(ctx.applicationContext){ok->
             Handler(Looper.getMainLooper()).post{
                 recording=false
@@ -80,7 +80,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.8 • Otomatik bağlantı testi")
+        Text("V0.9 • Hız optimizasyonu")
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
@@ -101,7 +101,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
                 if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
                 else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)
             }){Text(if(recording)"Bilgilendirme kaydediliyor..." else "Kısa bilgilendirme kaydet")}
-            Text("Örnek: Hei, du snakker med KØLs KI-assistent. Samtalen sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
+            Text("Örnek: Hei, du snakker med KI. Samtalen sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
         }
         if(!stopped){
             OutlinedButton(onClick={stopped=true;KolBrowserBus.disarm();setTakeover(false);tick++}){Text("Sistemi durdur")}
@@ -125,7 +125,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Seçili SIM'e gelen aramalar otomatik cevaplanır. Kısa bilgilendirmeden ve sayfa yüklenmesinden sonra Voice otomatik açılır. Arayan 1'e basmaz. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
+        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Voice hazır olana kadar hafif bekleme tonu çalar. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Menü")},modifier=Modifier.fillMaxWidth(),minLines=2)
