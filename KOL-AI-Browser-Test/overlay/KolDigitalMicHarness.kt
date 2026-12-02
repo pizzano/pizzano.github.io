@@ -100,7 +100,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val frames=JSONArray()
                     repeat(6){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()&&a.status().prepared){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript
@@ -124,12 +124,13 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
-                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")
+                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.output.size+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })
                         val output=state?.optJSONArray("output")
                         if(session.voiceReady&&output!=null){
-                            repeat(minOf(output.length(),6)){i->
-                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{KolPcm.offer(session.output,it)}
+                            session.browserDrops=state?.optLong("remoteQueueDrops",0L)?:0L
+                            repeat(minOf(output.length(),12)){i->
+                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{if(!session.output.offer(it)){session.output.poll();session.outputDrops++;session.output.offer(it)}}
                             }
                         }
                         session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true

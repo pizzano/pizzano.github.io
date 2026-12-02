@@ -44,7 +44,11 @@ internal object KolBrowserBus {
         @Volatile var micReady=false
         @Volatile var voiceReady=false
         val input=ArrayBlockingQueue<ByteArray>(24)
-        val output=ArrayBlockingQueue<ByteArray>(24)
+        val output=ArrayBlockingQueue<ByteArray>(36)
+        @Volatile var outputUnderruns=0L
+        @Volatile var outputDrops=0L
+        @Volatile var browserDrops=0L
+        @Volatile var targetBufferFrames=12
         @Volatile var autoEndRequested=false
         @Volatile var summaryUiReady=false
         @Volatile var mediaEnded=false
@@ -125,7 +129,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private var waitingFrame=0
         private var ringbackFinished=false
         private var outputPrimed=false
-        private var outputUnderruns=0L
+        private var targetFrames=12
         private val waitTone=ShortArray(24000){i->
             val envelope=minOf(1.0,i/240.0,(23999-i)/240.0)
             (sin(2*PI*425*i/24000.0)*2400*envelope).toInt().toShort()
@@ -161,13 +165,15 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 }
                 if(session.transferAllowed&&session.voiceReady){
                     ringbackFinished=true
-                    // Buffer 100 ms before playback; recover from short WebView scheduling gaps.
+                    // Adaptive 240–360 ms buffer to ride out WebView scheduling jitter.
                     if(!outputPrimed){
-                        if(session.output.size<session.remoteConfig.outputBufferFrames)return pcm.silence()
+                        targetFrames=maxOf(targetFrames,session.remoteConfig.outputBufferFrames)
+                        session.targetBufferFrames=targetFrames
+                        if(session.output.size<targetFrames)return pcm.silence()
                         outputPrimed=true
                     }
                     val packet=session.output.poll()
-                    if(packet==null){outputPrimed=false;outputUnderruns++;return pcm.silence()}
+                    if(packet==null){outputPrimed=false;session.outputUnderruns++;targetFrames=minOf(18,targetFrames+2);session.targetBufferFrames=targetFrames;return pcm.silence()}
                     return KolPcm.decode(packet,pcm.frameSamples).also{session.localSpeech?.tap(it,true)}
                 }
                 // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).

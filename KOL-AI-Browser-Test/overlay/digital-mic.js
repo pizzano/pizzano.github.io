@@ -15,6 +15,7 @@
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
+ let remoteQueueDrops=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
@@ -29,6 +30,33 @@
  const elementRole=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(v=>v==='assistant'||v==='user')||'';
  const visibleText=n=>n?(n.innerText||n.textContent||'').trim().slice(0,4000):'';
  let textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
+ // Unknown speaker paragraphs are observed locally, never eligible for hangup.
+ let paragraphHistory=[],paragraphKeys=new WeakMap(),paragraphScope='Yok',paragraphProbeAt=-1000;
+ function pathOf(n){
+   const a=[];for(let i=0;n&&i<10;i++,n=n.parentElement){
+     const id=n.getAttribute('data-testid'),r=elementRole(n);
+     const classes=[...n.classList].filter(x=>x.length<=60).slice(0,6);
+     a.push(n.tagName.toLowerCase()+(id&&/^[a-zA-Z0-9_-]{1,70}$/.test(id)?'[data-testid="'+id+'"]':'')+(r?'[role='+r+']':'')+(classes.length?'.'+classes.join('.'):''));
+   }return a.join(' < ').slice(0,700);
+ }
+ function voiceRoot(){
+   const orbs=[...document.querySelectorAll('[data-testid="avatar-overlay-voice-orb"]')].filter(n=>n.getClientRects().length>0);
+   const b=control(cfg.endLabels||['Avslutt tale','End Voice']);
+   if(orbs.length!==1||!b)return null;
+   let n=orbs[0];while(n&&n!==document.body&&n!==document.documentElement){if(n.contains(b))return n;n=n.parentElement;}return null;
+ }
+ function sampleParagraphs(initial=false){
+   if(!active)return;
+   const now=performance.now();if(!initial&&now-paragraphProbeAt<400)return;paragraphProbeAt=now;
+   const root=voiceRoot();paragraphScope=root?'Voice overlay':'Yok';if(!root)return;
+   for(const n of [...root.querySelectorAll('p')].slice(-60)){
+     if(!n.getClientRects().length||n.closest('[aria-hidden="true"],[hidden],button,[contenteditable="true"]')||!n.querySelector('span'))continue;
+     const text=visibleText(n).slice(0,500);if(!text||paragraphKeys.get(n)===text)continue;
+     paragraphKeys.set(n,text);if(initial)continue;
+     paragraphHistory.push({text,role:elementRole(n.closest(roleSelector))||'unknown',path:pathOf(n),ms:Math.round(now-readerStartedAt),remoteAgoMs:lastRemoteSpeech?Math.round(now-lastRemoteSpeech):null,callerAgoMs:lastCallerSpeech?Math.round(now-lastCallerSpeech):null});
+     if(paragraphHistory.length>8)paragraphHistory.shift();
+   }
+ }
  function readAssistantCaption(){
    const candidates=[...document.querySelectorAll(captionSelector)].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true'&&!n.closest('[contenteditable="true"],textarea,input'));
    const live=candidates.filter(n=>visibleText(n));
@@ -58,17 +86,20 @@
  function startReader(){
    if(textObserver)textObserver.disconnect();
    observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
-   sampleCaption(true);
+   paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';
+   sampleCaption(true);sampleParagraphs(true);
    if(document.body&&typeof MutationObserver!=='undefined'){
-     textObserver=new MutationObserver(()=>sampleCaption());
+     textObserver=new MutationObserver(records=>{
+       for(const m of records){const n=m.target.nodeType===1?m.target:m.target.parentElement;if(n?.closest(captionSelector+','+roleSelector)){sampleCaption();break;}}
+     });
      textObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
    }
  }
  function readerDiagnostic(){
    // Only invoked by a local explicit test action, never in the PCM polling response.
-   const safePath=n=>{const a=[];for(let i=0;n&&i<5;i++,n=n.parentElement){const id=n.getAttribute('data-testid');const role=elementRole(n);a.push(n.tagName.toLowerCase()+(id&&/^[a-zA-Z0-9_-]{1,70}$/.test(id)?'[data-testid="'+id+'"]':'')+(role?'[role='+role+']':''));}return a.join(' < ');};
-   const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))}));
-   return {version:'1.3.3',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),unknownFarewell:unknown,closing:endStatus};
+   const root=voiceRoot();const safePath=pathOf;
+   const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
+   return {version:'1.3.4',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -83,7 +114,7 @@
    }
    if(now-lastEndProbe<200)return endCall;
    lastEndProbe=now;
-   sampleCaption();
+   sampleCaption();sampleParagraphs();
    const caption=readAssistantCaption();
    for(const event of readerEvents.splice(0)){
      const t=event.t;
@@ -111,7 +142,7 @@
      }
    }
    if(!endCandidate){
-     endStatus=lastRead?('Metin: '+lastRead.source+' • '+readerChanges+' değişim • '+lastRead.text.length+' karakter • veda bekleniyor'):(caption.source==='Voice'?'Metin alanı var • henüz içerik yakalanmadı':'Kapanış: metin yakalanmadı');
+     endStatus=lastRead?('Metin: '+lastRead.source+' • '+readerChanges+' değişim • '+lastRead.text.length+' karakter • veda bekleniyor'):(paragraphHistory.length?'Paragraf metni bulundu • konuşmacı doğrulanmadı':caption.source==='Voice'?'Metin alanı var • henüz içerik yakalanmadı':'Kapanış: metin yakalanmadı');
      return false;
    }
    // A blank/removed caption is normal after the assistant stops speaking; keep the candidate.
@@ -172,7 +203,7 @@
              remotePeak=0;
              for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
              if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
-             if(queue.length>=24)queue.shift();
+             if(queue.length>=36){queue.shift();remoteQueueDrops++;}
              queue.push(btoa(String.fromCharCode(...bytes)));
              remoteFrames++;lastRemoteFrame=performance.now();pos=0;
            }
@@ -223,10 +254,10 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks,endCall:checkEnd(),endStatus};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,clicks,endCall:checkEnd(),endStatus};
  }
  function push(encoded){
-   if(!status().micReady||!Array.isArray(encoded)||encoded.length>6)return false;
+   if(!active||!context||context.state!=='running'||!live()||!Array.isArray(encoded)||encoded.length>6)return false;
    const now=context.currentTime;
    if(next<now+0.015)next=now+cfg.micLeadMs/1000;
    if(next>now+0.60)return false;
@@ -244,7 +275,7 @@
  function begin(){
    if(active)return true;
    if(!prepareMic())return false;
-   active=true;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
+   active=true;remoteQueueDrops=0;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
    startReader();
    captureRemote();
@@ -266,10 +297,11 @@
    if(!active||!endCall)return false;
    const b=control(cfg.endLabels);if(!b)return false;b.click();return true;
  }
- function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
+ let lastMuteScan=-1000;
+ function take(){const now=performance.now();if(now-lastMuteScan>=200){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
  function stop(){
    if(textObserver){textObserver.disconnect();textObserver=null;}
-   readerHistory=[];readerEvents=[];lastRead=null;callerRead='';
+   readerHistory=[];readerEvents=[];lastRead=null;callerRead='';paragraphHistory=[];paragraphKeys=new WeakMap();
    prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
