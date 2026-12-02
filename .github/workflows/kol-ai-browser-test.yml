@@ -1,7 +1,7 @@
-name: KOL AI Browser compatibility test APK
+name: KOL AI Browser digital microphone v0.2 APK
 on:
   push:
-    branches: [kol-ai-browser-test-v01]
+    branches: [kol-ai-browser-digital-mic-v02]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -69,7 +69,7 @@ jobs:
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
           (cd output && sha256sum KOL-AI-V1-Test.apk > SHA256SUMS.txt)
-          echo 'Test APK only: local echo and manual browser are separate; no ChatGPT call bridge.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Test APK only: one-way experimental digital microphone; remote recognition and return audio unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: KOL-AI-V1-Test
