@@ -16,6 +16,16 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private val handler=Handler(Looper.getMainLooper())
     private var closed=false
     private var loaded=false
+    private var checkingPage=false
+    fun whenPageVisible(ready:()->Unit){
+        if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
+        checkingPage=true
+        val g=generation
+        web.evaluateJavascript("Boolean(document.readyState==='complete' && document.body && document.body.innerText.trim().length>0 && document.querySelector('button'))"){result->
+            checkingPage=false
+            if(!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&result=="true")ready()
+        }
+    }
     private var busy=false
     private var generation=0
     private var installed=false
@@ -124,7 +134,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
-                if(trusted(url)){loaded=true;report("ChatGPT yüklendi • Mikrofonu etkinleştir düğmesine bas") }
+                if(trusted(url)){loaded=true;report("ChatGPT yüklendi • mikrofon başlangıcı hazırlanıyor") }
             }
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){
                 if(request.isForMainFrame){loaded=false;session.voiceReady=false;report("Sayfa hatası: "+error.errorCode)}
