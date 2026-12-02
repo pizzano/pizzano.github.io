@@ -17,6 +17,7 @@ internal object KolBrowserBus {
         val input=ArrayBlockingQueue<ByteArray>(8)
         val output=ArrayBlockingQueue<ByteArray>(8)
         @Volatile var lastGood=System.nanoTime()
+        @Volatile var voiceReady=false
     }
     @Volatile var pageVerified=false
         private set
@@ -25,7 +26,7 @@ internal object KolBrowserBus {
     private var armedUntil=0L
     @Volatile var session:Session?=null
         private set
-    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!ok){allowed=null;session=null};status=if(ok){if(digital)"Dijital mikrofon hazır" else "Yerel PCM testi başarılı"}else "PCM hazır değil"}
+    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!ok){allowed=null;session=null};status=if(ok){if(digital)"ChatGPT sayfası hazır" else "Yerel PCM testi başarılı"}else "PCM hazır değil"}
     @Synchronized fun arm(number:String):Boolean {
         if(!pageVerified||session!=null)return false
         allowed=KolPcm.tester(number)?:return false
@@ -40,7 +41,7 @@ internal object KolBrowserBus {
         val n=KolPcm.tester(number)?:return null
         if(!ready()||session!=null||allowed!=n)return null
         allowed=null
-        return Session().also{session=it;status=if(digital)"Arayan sesini dijital mikrofona aktar" else "Yerel tarayıcı PCM echo testi"}
+        return Session().also{session=it;status=if(digital)"ChatGPT ses kanalı hazırlanıyor" else "Yerel tarayıcı PCM echo testi"}
     }
     @Synchronized fun finish(s:Session){if(session===s){session=null;status="Test bitti; yeniden eşleştir"}}
     @Synchronized fun disarm(){allowed=null;session=null;status="Test kapalı"}
@@ -69,17 +70,27 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat):CallEndpoint,AutoCl
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){if(!ended.get())s?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}}
-            override fun readFrame():ShortArray=if(KolBrowserBus.digital)pcm.silence() else s?.output?.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
+            override fun readFrame():ShortArray=s?.output?.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
         }
         private var watchdog:java.util.concurrent.ScheduledFuture<*>?=null
         fun start(){
             transition(LegState.RINGING)
             val started=System.nanoTime()
-            if(transition(LegState.CONNECTED))publishMedia(port)
+            val digital=KolBrowserBus.digital
+            if(!digital&&transition(LegState.CONNECTED))publishMedia(port)
             watchdog=timer.scheduleAtFixedRate({
                 val now=System.nanoTime()
-                if(KolBrowserBus.session!==s||s==null||now-s.lastGood>TimeUnit.SECONDS.toNanos(5)||now-started>TimeUnit.SECONDS.toNanos(60))hangup(HangupCause.NORMAL)
-            },1,1,TimeUnit.SECONDS)
+                if(KolBrowserBus.session!==s||s==null){
+                    hangup(HangupCause.NORMAL)
+                }else if(state==LegState.RINGING){
+                    if(s.voiceReady){
+                        s.lastGood=now
+                        if(transition(LegState.CONNECTED))publishMedia(port)
+                    }else if(now-started>TimeUnit.SECONDS.toNanos(20))hangup(HangupCause.UNAVAILABLE)
+                }else if(now-s.lastGood>TimeUnit.SECONDS.toNanos(5)||now-started>TimeUnit.SECONDS.toNanos(80)){
+                    hangup(HangupCause.NORMAL)
+                }
+            },100,100,TimeUnit.MILLISECONDS)
         }
         override fun ring(){}
         override fun answer(){}
