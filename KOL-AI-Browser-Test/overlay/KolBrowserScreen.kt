@@ -35,8 +35,22 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
         Text("V0.2 • Dijital mikrofon deneyi")
-        Text("1. Shizuku: "+if(h.shizuku.name=="CONNECTED")"Bağlı" else "İzin gerekli")
-        OutlinedButton(onClick={runCatching{rt.shizuku.requestPermission()}}){Text("Shizuku izni")}
+        Text("1. Shizuku: "+when(h.shizuku.name){
+            "CONNECTED"->"Bağlı"
+            "STOPPED"->"Bağlantı kapalı"
+            "BINDING"->"Bağlanıyor"
+            "SHIZUKU_NOT_RUNNING"->"Sunucu bağlantısı yok"
+            "PERMISSION_REQUIRED"->"İzin gerekli"
+            "PERMISSION_DENIED"->"İzin reddedildi"
+            else->"Bağlantı hatası"
+        })
+        if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick={
+            runCatching{
+                rt.shizuku.start()
+                rt.shizuku.requestPermission()
+            }.onFailure{notice="Shizuku: "+(it.message?:"Bağlantı hatası")}
+        }){Text("Shizuku bağlantısını başlat")}
         Text("2. Telefon: "+if(h.holdsDialer)"Hazır" else "İzin gerekli")
         OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
         OutlinedButton(onClick=chooseDialer){Text("Varsayılan telefon uygulaması")}
