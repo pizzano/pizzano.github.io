@@ -111,15 +111,16 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
                             publishMedia(port)
                             main.post{
-                                if(KolBrowserBus.session!==s||!s.answered)return@post
+                                val callSession=s ?: return@post
+                                if(KolBrowserBus.session!==callSession||!callSession.answered)return@post
                                 if(app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==true){
-                                    s.browserDetail="Telefon kilitli • kilidi aç ve ChatGPT düğmesine bas"
+                                    callSession.browserDetail="Telefon kilitli • kilidi aç ve ChatGPT düğmesine bas"
                                     return@post
                                 }
                                 runCatching{app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
-                                    .putExtra("session_id",s.id)
+                                    .putExtra("session_id",callSession.id)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
-                                    .onFailure{s.browserDetail="ChatGPT otomatik açılamadı • elle aç"}
+                                    .onFailure{callSession.browserDetail="ChatGPT otomatik açılamadı • elle aç"}
                             }
                         }
                     }
