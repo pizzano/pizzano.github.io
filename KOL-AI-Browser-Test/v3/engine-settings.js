@@ -10,10 +10,10 @@ window.KolSettings = {
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
-  "micLeadMs": 120,
-  "outputBufferFrames": 12,
+  "micLeadMs": 200,
+  "outputBufferFrames": 24,
   "pollMs": 20,
-  "revision": 15,
+  "revision": 16,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
