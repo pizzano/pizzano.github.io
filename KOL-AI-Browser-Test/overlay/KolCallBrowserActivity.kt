@@ -18,23 +18,20 @@ class KolCallBrowserActivity:Activity(){
     private lateinit var status:TextView
     private lateinit var mic:Button
     private var autoStarted=false
-    private var voicePrompt:KolVoicePrompt?=null
-    private var voicePromptInitialized=false
+    private lateinit var browserContainer:LinearLayout
+    private var usedWarm=false
+    private var coldRetried=false
+    private var fallbackAt=0L
+    private var wakeLock:android.os.PowerManager.WakeLock?=null
     private val watch=object:Runnable{
         override fun run(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
-            // Try the saved prompt as soon as the rendered page is visible.
-            // The original Voice startup never waits for the prompt callback or text reply.
             if(!autoStarted){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
-                        if(!voicePromptInitialized){
-                            voicePromptInitialized=true
-                            voicePrompt=runCatching{harness?.let{KolVoicePrompt(this@KolCallBrowserActivity,s,it.web)}}.getOrNull()
-                        }
-                        runCatching{voicePrompt?.tick()}
+                        harness?.preparePage()
                         if(s.disclosurePlayed){
                             autoStarted=true
                             if(!s.transferAllowed)activateMic(s)
@@ -42,8 +39,17 @@ class KolCallBrowserActivity:Activity(){
                     }
                 }
             }
-            if(autoStarted&&s.transferAllowed)runCatching{voicePrompt?.tick()}
-            voicePrompt?.let{status.text=status.text.toString()+" • "+it.status}
+            if(usedWarm&&!coldRetried&&s.disclosurePlayed&&!s.voiceReady&&s.voiceClickInMs==0L){
+                if(fallbackAt==0L)fallbackAt=android.os.SystemClock.elapsedRealtime()+4000L
+                if(android.os.SystemClock.elapsedRealtime()>=fallbackAt){
+                    coldRetried=true
+                    usedWarm=false
+                    harness?.close();harness=null
+                    autoStarted=false;s.pageInMs=0L;s.micInMs=0L
+                    attachBrowser(s,null)
+                }
+            }
+            status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()
             handler.postDelayed(this,100)
         }
     }
@@ -51,6 +57,7 @@ class KolCallBrowserActivity:Activity(){
         if(KolBrowserBus.session!==s||!s.answered||!s.disclosurePlayed||isFinishing)return
         s.input.clear();s.output.clear();s.transferAllowed=true
         s.browserDetail="Dijital mikrofon hazırlanıyor • ardından Voice otomatik denenecek"
+        harness?.preparePage()
         harness?.retryMic()
     }
     override fun onCreate(savedInstanceState:Bundle?){
@@ -74,30 +81,37 @@ class KolCallBrowserActivity:Activity(){
             }
         }
         layout.addView(mic)
-        layout.addView(Button(this).apply{text="Kayıtlı promptu kopyala";setOnClickListener{
-            runCatching{val store=KolLocalStore(this@KolCallBrowserActivity);try{
-                val text=(store.get("prompt")?:"")+"\n\n"+(store.get("menu")?:"")
-                val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("KOL",text))
-            }finally{store.close()}}
-        }})
         val bar=LinearLayout(this)
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Yenile";setOnClickListener{harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(bar)
         setContentView(layout)
-        val bridge=runCatching{KolDigitalMicHarness(this,s)}.getOrElse{
-            status.text="Tarayıcı açılamadı: "+it.javaClass.simpleName
+        browserContainer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        layout.addView(browserContainer,LinearLayout.LayoutParams(-1,0,1f))
+        wakeLock=runCatching{
+            (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"KOL:ActiveCall").apply{setReferenceCounted(false);acquire(11*60*1000L)}
+        }.getOrNull()
+        val warmed=KolWarmBrowser.take(this)
+        usedWarm=warmed!=null
+        attachBrowser(s,warmed)
+        handler.post(watch)
+    }
+    private fun attachBrowser(s:KolBrowserBus.Session,warmed:android.webkit.WebView?){
+        s.warm=warmed!=null
+        val bridge=runCatching{KolDigitalMicHarness(this,s,warmed)}.getOrElse{
+            runCatching{warmed?.destroy()}
+            if(warmed!=null){usedWarm=false;coldRetried=true;attachBrowser(s,null)}
+            else status.text="Tarayıcı açılamadı: "+it.javaClass.simpleName
             return
         }
         harness=bridge
-        layout.addView(bridge.web,LinearLayout.LayoutParams(-1,0,1f))
-        handler.post(watch)
+        browserContainer.addView(bridge.web,LinearLayout.LayoutParams(-1,-1))
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
-        voicePrompt=null
+        wakeLock?.let{if(it.isHeld)it.release()};wakeLock=null
         harness?.close();harness=null
         ownSession?.let{s->
             if(KolBrowserBus.session===s){
