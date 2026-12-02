@@ -32,7 +32,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private fun valid(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
 
     private fun installOnLoadedPage(){
-        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session)return
+        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!session.transferAllowed)return
         val g=generation
         busy=true
         // Do not replace browser media functions before ChatGPT has rendered its own page.
@@ -60,7 +60,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private val pump=object:Runnable{
         override fun run(){
             if(closed||KolBrowserBus.session!==session)return
-            if(!busy&&loaded&&trusted(web.url)){
+            if(!busy&&loaded&&trusted(web.url)&&session.transferAllowed){
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
                 }else{
@@ -68,7 +68,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val frames=JSONArray()
                     repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()&&a.status().prepared){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()){a.begin();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript
@@ -82,7 +82,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.voiceReady=micPrepared&&inputReady&&returnReady
                         report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
-                            !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme)"
+                            !inputReady->"Mikrofon etkin • Mavi Voice düğmesine sen bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM"
                         })
@@ -105,7 +105,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false);javaScriptCanOpenWindowsAutomatically=false
             // User explicitly armed this test session. This does not grant Android mic permission or fake a gesture.
-            mediaPlaybackRequiresUserGesture=false
+            mediaPlaybackRequiresUserGesture=true
         }
         CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
         web.webViewClient=object:WebViewClient(){
@@ -121,7 +121,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
-                if(trusted(url)){loaded=true;report("ChatGPT yüklendi • mikrofon hazırlanıyor")}
+                if(trusted(url)){loaded=true;report("ChatGPT yüklendi • Mikrofonu etkinleştir düğmesine bas") }
             }
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){
                 if(request.isForMainFrame){loaded=false;session.voiceReady=false;report("Sayfa hatası: "+error.errorCode)}
@@ -143,12 +143,12 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         handler.post(pump)
     }
     fun retryMic(){
-        if(closed||KolBrowserBus.session!==session)return
+        if(closed||KolBrowserBus.session!==session||!session.transferAllowed)return
         if(!installed){nextInstall=0;installAttempts=0;return}
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.prepareMic()",null)
     }
     override fun close(){
-        closed=true;handler.removeCallbacksAndMessages(null);session.voiceReady=false
+        closed=true;handler.removeCallbacksAndMessages(null);session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)
         web.stopLoading();web.destroy()
     }
