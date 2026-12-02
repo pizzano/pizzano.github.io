@@ -69,7 +69,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         }
         if(digital&&remote!=null){
             Text(remember(tick){remote.detail})
-            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Mikrofon etkin yazısını görmeden arama hazırlığı yapılmaz. Voice yalnızca mikrofon hazır olduğunda başlatılır.")
+            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Mikrofon etkin yazısını görünce numaranı gir ve ChatGPT otomatik cevaplamayı aç. Voice yalnızca mikrofon hazır olduğunda başlatılır.")
             AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().height(540.dp).onGloballyPositioned{browserY=(it.positionInRoot().y+scroll.value).toInt()})
             Text("Giriş ve dönüş kanalı hazır olmadan test araması cevaplanmaz. Otomatik Voice ve ses dönüşü deneysel.")
         }else{
@@ -78,10 +78,30 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         }
         Text(status)
         OutlinedTextField(value=number,onValueChange={number=it},label={Text("Kendi test arayan numaran")},singleLine=true,enabled=editable,modifier=Modifier.fillMaxWidth())
-        Button(enabled=verified&&editable,onClick={notice=if(KolBrowserBus.arm(number)){number="";"Tek arama için hazır"}else "Geçersiz test numarası";tick++}){Text("Test aramasını hazırla")}
+        if(!digital){
+            Button(enabled=verified&&editable,onClick={notice=if(KolBrowserBus.arm(number))"Yerel test için hazır" else "Geçersiz test numarası";tick++}){Text("Yerel echo testini hazırla")}
+        }
         Text("Yalnızca bir test SIM'i seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""));Switch(checked=sim.slot !in cur.inboundExcludedSlots,enabled=editable,onCheckedChange={rt.setSimInbound(sim.slot,it)})}}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Otomatik cevaplama (test)");Switch(checked=cur.takeover,enabled=cur.takeover||editable&&armed&&h.sims.count{it.slot !in cur.inboundExcludedSlots}==1,onCheckedChange={on->if(!on)KolBrowserBus.disarm();setTakeover(on)})}
+        val oneSim=h.sims.count{it.slot !in cur.inboundExcludedSlots}==1
+        val prerequisites=verified&&h.holdsDialer&&h.shizuku.name=="CONNECTED"&&oneSim
+        val mayEnable=editable&&prerequisites&&(if(digital) KolPcm.tester(number)!=null else armed)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Text(if(digital)"ChatGPT otomatik cevaplama" else "Yerel echo otomatik cevaplama")
+            Switch(checked=cur.takeover||h.takeoverOnPending,enabled=cur.takeover||h.takeoverOnPending||mayEnable,onCheckedChange={on->
+                if(!on){KolBrowserBus.disarm();setTakeover(false);tick++}
+                else if(mayEnable){
+                    val ok=if(digital)KolBrowserBus.arm(number) else KolBrowserBus.ready()
+                    if(ok){notice=if(digital)"ChatGPT otomatik cevaplama hazırlanıyor" else "Echo testi hazırlanıyor";tick++;setTakeover(true)}
+                    else {notice="Bağlantı hazır değil";tick++}
+                }
+            })
+        }
+        if(digital){
+            Text(if(cur.takeover)"İzinli test araması bekleniyor. Mikrofon önce, Voice sonra; iki kanal hazırsa en erken 2 saniyede cevaplanır."
+                else "Hazır olmak için Shizuku, telefon rolü, mikrofon, tek SIM ve test numarası gerekli.")
+            Text("Tek arama / 90 saniye. Ses kanalları hazır değilse otomatik bağlantı kurulmaz.")
+        }
         Text(h.readinessDetail)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Yerel sesi sustur (deneysel)");Switch(checked=cur.muteEarpiece,enabled=editable,onCheckedChange={rt.setMuteEarpiece(it)})}
         Text(if(digital)"ChatGPT modu: yalnızca izinli test numarası; iki PCM kanalı hazırlanır." else "Yerel echo: arayan kişi kendi sesini geri alır.")
