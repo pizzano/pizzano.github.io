@@ -7,8 +7,6 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 
 class KolCallBrowserActivity:Activity(){
@@ -28,6 +26,15 @@ class KolCallBrowserActivity:Activity(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
+            if(harness?.rendererGone==true){
+                if(s.voiceClickInMs==0L&&!coldRetried){
+                    coldRetried=true;usedWarm=false
+                    harness?.close();harness=null;autoStarted=false
+                    attachBrowser(s,null)
+                }else{
+                    KolBrowserBus.finish(s);finish();return
+                }
+            }
             if(!autoStarted){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
@@ -83,7 +90,7 @@ class KolCallBrowserActivity:Activity(){
         layout.addView(mic)
         val bar=LinearLayout(this)
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
-        bar.addView(Button(this).apply{text="Yenile";setOnClickListener{harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Yenile";setOnClickListener{autoStarted=false;harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(bar)
         setContentView(layout)
