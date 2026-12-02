@@ -116,7 +116,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(ended.get())return pcm.silence()
                 // Start the local ring immediately on the first available telephone PCM frame.
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
-                if(initialToneFrame<15){
+                if(initialToneFrame<50){
                     val offset=initialToneFrame++*480
                     return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
                 }
@@ -131,11 +131,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     ringbackFinished=true
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
                 }
-                // Local 425 Hz ringback: one second on, 300ms off.
+                // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).
                 // Permanently stop it for this call on the first ready duplex frame.
                 if(ringbackFinished)return pcm.silence()
                 val f=waitingFrame
-                waitingFrame=(waitingFrame+1)%65
+                waitingFrame=(waitingFrame+1)%250
                 if(f<50){
                     val offset=f*480
                     return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
