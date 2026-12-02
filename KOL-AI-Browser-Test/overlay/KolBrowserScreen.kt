@@ -46,7 +46,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.6 • Otomatik tarayıcı / Voice tetikleyici")
+        Text("V0.7 • Sayfa hazır / otomatik mikrofon")
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
@@ -90,7 +90,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Arama 2 saniye sonra cevaplanır. ChatGPT bağlantısını elle aç. Arayanın onayı alınmadan ses ChatGPT'ye gönderilmez.",style=MaterialTheme.typography.bodySmall)
+        Text("Arama cevaplanınca ChatGPT açılır. Sayfa tamamen görünür olduğunda mikrofon tetiklenir. Önceden onaylanmış bir sonraki aynı test araması otomatik bağlanır.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Menü")},modifier=Modifier.fillMaxWidth(),minLines=2)
