@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Calls are answered locally first. No caller PCM goes to a web page until the operator explicitly enables transfer.
+// Calls are answered locally first. No caller PCM goes to a web page before the local disclosure is played.
 internal object KolBrowserBus {
     val localOnly = true
     @Volatile var digital=true
@@ -23,6 +23,7 @@ internal object KolBrowserBus {
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
+        @Volatile var disclosurePlayed=false
         @Volatile var micReady=false
         @Volatile var voiceReady=false
         val input=ArrayBlockingQueue<ByteArray>(8)
@@ -64,12 +65,14 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
     @Volatile private var closed=false
     @Volatile private var active:Leg?=null
     private val main=Handler(Looper.getMainLooper())
-    override val status get()=EndpointStatus(!closed&&KolBrowserBus.ready(),"Manual browser transfer")
+    private val disclosure=KolConsentAudio.load(app)
+    private val disclosureReady=disclosure.isNotEmpty()
+    override val status get()=EndpointStatus(!closed&&disclosureReady&&KolBrowserBus.ready(),"Manual browser transfer")
     override fun setIncomingCallHandler(handler:IncomingCallHandler?){}
     override fun addStatusListener(listener:EndpointStatusListener){}
     override fun removeStatusListener(listener:EndpointStatusListener){}
     @Synchronized override fun dial(target:String,caller:Party,line:Int?):CallLeg {
-        val s=if(closed||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
+        val s=if(closed||!disclosureReady||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         active=leg;leg.start();return leg
@@ -78,16 +81,24 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
     private inner class Leg(id:String,target:String,private val s:KolBrowserBus.Session?):
         AbstractCallLeg(id,"kol-manual-browser",LegDirection.OUTBOUND,Party(target),target) {
         private val ended=AtomicBoolean(false)
+        private var disclosureFrame=0
         private val port=object:MediaPort{
             override val format=pcm
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}
+                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}
             }
             override fun readFrame():ShortArray{
                 val session=s?:return pcm.silence()
                 if(ended.get())return pcm.silence()
+                if(!session.disclosurePlayed){
+                    val offset=disclosureFrame*KolPcm.BYTES
+                    disclosureFrame++
+                    if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
+                    if(disclosureFrame>=disclosure.size/KolPcm.BYTES+25)session.disclosurePlayed=true
+                    return pcm.silence()
+                }
                 if(session.transferAllowed&&session.voiceReady){
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
                 }
