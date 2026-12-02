@@ -8,8 +8,8 @@ import org.json.JSONObject
 // Optional text prompt on an already-connected Voice screen.
 // This helper cannot change the media session, start/stop Voice, or navigate.
 internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.Session, private val web:WebView){
-    private val config=KolExtensionConfig.get(ctx)
-    private val prompt=if(config.enabled)"Si høyt nå, kun denne setningen: «"+config.greeting+"»" else null
+    private val config=session.remoteConfig
+    private val prompt=if(config.enabled)config.openingPrompt else null
     private var started=false
     private var busy=false
     private var finished=false

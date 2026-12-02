@@ -19,6 +19,7 @@ class KolCallBrowserActivity:Activity(){
     private var greeting:KolVoiceGreeting?=null
     private var greetingInitialized=false
     private var greetingTick=0L
+    private var duplexReadyAt=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
     private var coldRetried=false
@@ -59,7 +60,9 @@ class KolCallBrowserActivity:Activity(){
                     attachBrowser(s,null)
                 }
             }
-            if(s.voiceReady&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
+            if(s.voiceReady&&duplexReadyAt==0L)duplexReadyAt=android.os.SystemClock.elapsedRealtime()
+            if(!s.voiceReady)duplexReadyAt=0L
+            if(s.voiceReady&&android.os.SystemClock.elapsedRealtime()-duplexReadyAt>=s.remoteConfig.greetingDelayMs&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
                 greetingTick=android.os.SystemClock.elapsedRealtime()+300
                 if(!greetingInitialized){
                     greetingInitialized=true

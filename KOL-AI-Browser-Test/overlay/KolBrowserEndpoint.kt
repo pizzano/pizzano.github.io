@@ -43,6 +43,7 @@ internal object KolBrowserBus {
         val input=ArrayBlockingQueue<ByteArray>(24)
         val output=ArrayBlockingQueue<ByteArray>(24)
         @Volatile var autoEndRequested=false
+        @Volatile var remoteConfig=KolExtensionConfig.Config()
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
@@ -99,6 +100,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         val s=if(closed||!disclosureReady||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
+        s.remoteConfig=KolExtensionConfig.get(app)
         active=leg;leg.start();return leg
     }
     @Synchronized override fun close(){closed=true;active?.hangup(HangupCause.NORMAL);timer.shutdownNow()}
@@ -148,7 +150,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     ringbackFinished=true
                     // Buffer 100 ms before playback; recover from short WebView scheduling gaps.
                     if(!outputPrimed){
-                        if(session.output.size<5)return pcm.silence()
+                        if(session.output.size<session.remoteConfig.outputBufferFrames)return pcm.silence()
                         outputPrimed=true
                     }
                     val packet=session.output.poll()

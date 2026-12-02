@@ -4,6 +4,10 @@
  if(window!==window.top || location.origin!=='https://chatgpt.com')return;
  if(!navigator.mediaDevices||!window.AudioContext||!window.RTCPeerConnection)return;
  const md=navigator.mediaDevices, NativePC=window.RTCPeerConnection;
+ const cfg=typeof kolConfig==='object'?kolConfig:{autoEnd:true,endPhrases:['Takk for bestillingen. Ha en fin dag!'],endQuietMs:2200,endStableMs:3500,micLeadMs:120};
+ const normalize=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const endings=cfg.endPhrases.map(normalize);
+ let endStatus='Kapanış bekleniyor';
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
@@ -12,17 +16,21 @@
  // Only a visible assistant-role transcript can request hangup. Never inspect caller text for a command.
  function checkEnd(){
    const now=performance.now();
+   if(!cfg.autoEnd){endStatus='Otomatik kapatma kapalı';return false;}
    if(!active||!remoteFrames||now-lastEndProbe<400)return endCall;
    lastEndProbe=now;
    const messages=[...document.querySelectorAll('[data-message-author-role="assistant"],[data-message-author-role="user"]')];
    const last=messages[messages.length-1];
    const t=last?.getAttribute('data-message-author-role')==='assistant'?(last.innerText||'').trim().toLowerCase().replace(/\s+/g,' '):'';
-   const closing=/takk for bestillingen[.! ,]+ha en fin dag[.!]?\s*$/i.test(t);
+   const normalized=normalize(t);
+   const closing=endings.some(v=>normalized===v||normalized.endsWith(' '+v));
+   endStatus=!messages.length?'Kapanış: canlı metin yok':closing?'Kapanış: veda algılandı':'Kapanış bekleniyor';
    if(!closing){endCandidate='';endSeen=0;endCall=false;return false;}
    if(t!==endCandidate){endCandidate=t;endSeen=now;endCall=false;}
    // Wait for audible farewell and quiet in both directions. No transcript => no auto hangup.
    if(lastCallerSpeech>endSeen+300){endSeen=now;endCall=false;return false;}
-   endCall=now-endSeen>=3500&&lastRemoteSpeech>0&&lastRemoteSpeech>=endSeen-8000&&now-lastRemoteSpeech>=1800&&now-lastCallerSpeech>=1800;
+   endCall=now-endSeen>=cfg.endStableMs&&lastRemoteSpeech>0&&lastRemoteSpeech>=endSeen-8000&&now-lastRemoteSpeech>=cfg.endQuietMs&&now-lastCallerSpeech>=cfg.endQuietMs;
+   if(endCall)endStatus='Kapanış doğrulandı';
    return endCall;
  }
  const muted=new Map();
@@ -125,12 +133,12 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks,endCall:checkEnd()};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks,endCall:checkEnd(),endStatus};
  }
  function push(encoded){
    if(!status().micReady||!Array.isArray(encoded)||encoded.length>6)return false;
    const now=context.currentTime;
-   if(next<now+0.015)next=now+0.10;
+   if(next<now+0.015)next=now+cfg.micLeadMs/1000;
    if(next>now+0.60)return false;
    for(const packet of encoded){
      const raw=atob(packet);if(raw.length!==960)return false;

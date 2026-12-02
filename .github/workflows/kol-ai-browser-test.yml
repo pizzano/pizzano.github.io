@@ -1,4 +1,4 @@
-name: KOL AI Browser v0.9.9 Audio and End APK
+name: KOL AI Browser v1.0.0 Remote Settings APK
 # Build v0.9.7.
 on:
   push:
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v099.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v100.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v099.apk > SHA256SUMS.txt)
-          echo 'v0.9.9: standard ChatGPT, larger audio buffers, assistant closing transcript detection after speech and silence. Device test required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v100.apk > SHA256SUMS.txt)
+          echo 'v1.0.0: standard ChatGPT, validated remote greeting, closing rules, silence and audio timing settings. Device test required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v099-APK
+          name: KOL-AI-v100-APK
           path: output/
           if-no-files-found: error

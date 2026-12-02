@@ -4,16 +4,24 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
-// Only a bounded greeting and enabled flag are accepted. The last valid copy is cached.
+// Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v2.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
-    data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT)
+    private const val DEFAULT_PROMPT="Du svarer på telefonen nå. Begynn direkte med: «Hei, KØL Grill og Pizza, vær så god!» Ikke si «klart», «selvfølgelig» eller noe før hei. Vent så på kunden."
+    private val DEFAULT_END=listOf("Takk for bestillingen. Ha en fin dag!","Takk for bestillingen. Ha det bra!","Takk for bestillingen. Ha det!","Takk for bestillingen. Ha en god dag!")
+    data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT,val openingPrompt:String=DEFAULT_PROMPT,
+        val greetingDelayMs:Int=600,val autoEnd:Boolean=true,val endPhrases:List<String> = DEFAULT_END,
+        val endQuietMs:Int=2200,val endStableMs:Int=3500,val micLeadMs:Int=120,val outputBufferFrames:Int=7,val pollMs:Int=20){
+        fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
+            .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs).toString()
+    }
     @Volatile private var current=Config()
     @Volatile private var initialized=false
     @Volatile private var updating=false
@@ -23,12 +31,22 @@ internal object KolExtensionConfig {
         val s=raw.trim()
         require(s.startsWith(PREFIX)&&s.endsWith(";"))
         val o=JSONObject(s.removePrefix(PREFIX).dropLast(1))
-        require(o.optInt("apiVersion")==1)
-        require(o.keys().asSequence().all{it in setOf("apiVersion","enabled","greeting")})
+        val version=o.optInt("apiVersion")
+        require(version==1||version==2)
         require(o.get("enabled") is Boolean&&o.get("greeting") is String)
-        val greeting=o.getString("greeting").trim()
-        require(greeting.length in 1..160&&greeting.none{it.isISOControl()})
-        return Config(o.getBoolean("enabled"),greeting)
+        fun boundedText(v:String,max:Int)=v.trim().also{require(it.length in 1..max&&it.none{c->c.isISOControl()})}
+        val greeting=boundedText(o.getString("greeting"),160)
+        if(version==1)return Config(enabled=o.getBoolean("enabled"),greeting=greeting,openingPrompt="Begynn direkte med: «"+greeting+"» Vent på kunden.")
+        require(o.keys().asSequence().all{it in setOf("apiVersion","enabled","greeting","openingPrompt","greetingDelayMs","autoEnd","endPhrases","endQuietMs","endStableMs","micLeadMs","outputBufferFrames","pollMs")})
+        fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
+        require(o.get("autoEnd") is Boolean)
+        val arr=o.getJSONArray("endPhrases")
+        require(arr.length() in 1..8)
+        val phrases=(0 until arr.length()).map{boundedText(arr.getString(it),160).also{t->require(t.lowercase(java.util.Locale.ROOT).contains("takk for bestillingen"))}}
+        return Config(o.getBoolean("enabled"),greeting,boundedText(o.getString("openingPrompt"),800),
+            number("greetingDelayMs",0..2000),o.getBoolean("autoEnd"),phrases,
+            number("endQuietMs",1800..6000),number("endStableMs",2500..8000),
+            number("micLeadMs",60..240),number("outputBufferFrames",4..12),number("pollMs",15..40))
     }
     fun get(ctx:Context):Config{
         synchronized(this){

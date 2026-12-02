@@ -36,7 +36,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private var installed=false
     private var installAttempts=0
     private var nextInstall=0L
-    private val script=ctx.assets.open("kol-digital-mic.js").bufferedReader().use{it.readText()}
+    private val script="(function(){const kolConfig="+session.remoteConfig.browserJson()+";\n"+ctx.assets.open("kol-digital-mic.js").bufferedReader().use{it.readText()}+"\n})();"
     @Volatile var detail="ChatGPT sayfası açılıyor"
         private set
     private fun report(message:String){detail=message;session.browserDetail=message}
@@ -124,7 +124,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
-                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM"
+                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")
                         })
                         val output=state?.optJSONArray("output")
                         if(session.voiceReady&&output!=null){
@@ -139,7 +139,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     }
                 }
             }
-            handler.postDelayed(this,20)
+            handler.postDelayed(this,session.remoteConfig.pollMs.toLong())
         }
     }
     init{
