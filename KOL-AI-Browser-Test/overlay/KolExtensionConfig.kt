@@ -114,7 +114,7 @@ internal object KolExtensionConfig {
         synchronized(this){
             if(!initialized){
                 val cached=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("last_good",null)
-                runCatching{val packaged=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});val saved=cached?.let{runCatching{parse(it)}.getOrNull()};current=if(saved!=null&&saved.revision>=packaged.revision)saved else packaged;status="JS ayarları • r"+current.revision}.onFailure{runCatching{current=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="Paketli JS ayarları • r"+current.revision}.onFailure{status="Yerel varsayılan • r0"}}
+                runCatching{val packaged=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});val saved=cached?.let{runCatching{parse(it)}.getOrNull()};current=saved?:packaged;status="JS ayarları • r"+current.revision}.onFailure{runCatching{current=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="Paketli JS ayarları • r"+current.revision}.onFailure{status="Yerel varsayılan • r0"}}
                 initialized=true
             }
             val approved=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("approved_selector","")

@@ -1,4 +1,4 @@
-name: KOL AI Browser v3.0.0 Web Engine APK
+name: KOL AI Browser v3.0.1 Web Raster APK
 # Build v0.9.7.
 on:
   push:
@@ -74,14 +74,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v300.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v301.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v300.apk > SHA256SUMS.txt)
+          (cd output && sha256sum KOL-AI-v301.apk > SHA256SUMS.txt)
           echo 'v2.0.3: required Ha det bra farewell, split closure, playback-ready greeting, initial jitter recovery, local draft. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v300-APK
+          name: KOL-AI-v301-APK
           path: output/
           if-no-files-found: error

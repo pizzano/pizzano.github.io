@@ -53,7 +53,7 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
             WebViewCompat.addWebMessageListener(web,"KolNative",setOf(origin)){_,msg,source,isMain,reply->
                 if(!closed&&isMain&&source.scheme=="https"&&source.host=="kol-dashboard.invalid"&&source.port==-1&&web.url==origin+"/index.html"){
-                    val raw=msg.data.orEmpty();if(raw.length<=16000)runCatching{handle(JSONObject(raw),reply)}.onFailure{notify(reply,"İşlem reddedildi: "+it.javaClass.simpleName)}
+                    val raw=msg.data.orEmpty();if(raw.length<=340000)runCatching{val o=JSONObject(raw);require(raw.length<=16000||o.optString("command")=="printRaster");handle(o,reply)}.onFailure{notify(reply,"İşlem reddedildi: "+it.javaClass.simpleName)}
                 }
             }
             load();handler.postDelayed(auto,1000)
@@ -62,7 +62,7 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
     private fun handle(o:JSONObject,reply:JavaScriptReplyProxy){
         val cmd=o.getString("command");val a=o.optJSONObject("args")?:JSONObject()
         fun text()=a.getString("text").trim().also{require(it.length in 1..6000)}
-        if(cmd=="state"){send(reply,snapshot().put("type","state").put("webRevision",bundle.revision).put("configRevision",KolExtensionConfig.get(ctx).revision).put("updateStatus",KolWebBundle.status));return}
+        if(cmd=="state"){send(reply,snapshot().put("type","state").put("rasterPrint",true).put("webRevision",bundle.revision).put("configRevision",KolExtensionConfig.get(ctx).revision).put("updateStatus",KolWebBundle.status));return}
         val now=android.os.SystemClock.elapsedRealtime();if(now-lastCommand<250)return;lastCommand=now
         when(cmd){
             "setup","browser"->control(cmd)
@@ -76,6 +76,20 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
             "history"->confirm("Yerel geçmiş","Geçmişi göster?"){Thread{val t=runCatching{KolLocalOrders.history(ctx).take(15).joinToString("\n\n").take(50000)}.getOrDefault("");handler.post{send(reply,JSONObject().put("type","history").put("text",t))}}.start()}
             "save"->{val t=text();confirm("Sipariş kaydet",t.take(500)){Thread{val ok=runCatching{KolLocalOrders.save(ctx,t)}.isSuccess;handler.post{notify(reply,if(ok)"Kaydedildi" else "Kayıt hatası")}}.start()}}
             "sms"->{val t=text();confirm("SMS taslağı",t.take(500)){runCatching{ctx.startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")).putExtra("sms_body",t))}.onFailure{notify(reply,"SMS açılamadı")}}}
+            "printRaster"->{
+                val ip=a.getString("ip");val proto=a.getString("protocol");require(KolExtensionConfig.idle()&&KolEpsonPrinter.isLocalIp(ip)&&proto in setOf("http","https"))
+                if(printing||dialogOpen||now-lastPrint<5000)return
+                val raster=KolEpsonPrinter.parseRaster(a.getJSONArray("chunks"))
+                val image=raster.preview()
+                val view=android.widget.ImageView(ctx).apply{setImageBitmap(image);adjustViewBounds=true;setBackgroundColor(android.graphics.Color.WHITE);contentDescription="Yazdırılacak fiş"}
+                val scroll=android.widget.ScrollView(ctx).apply{addView(view)}
+                dialogOpen=true
+                AlertDialog.Builder(ctx).setTitle("Epson "+proto+"://"+ip).setView(scroll).setNegativeButton("İptal",null).setPositiveButton("Yazdır"){_,_->
+                    if(!printing&&KolExtensionConfig.idle()){
+                        printing=true;lastPrint=android.os.SystemClock.elapsedRealtime();Thread{val result=runCatching{KolEpsonPrinter.send(raster,ip,proto)}.getOrElse{"Epson: "+it.javaClass.simpleName+" • fişi kontrol et"};handler.post{printing=false;notify(reply,result)}}.start()
+                    }
+                }.create().apply{setOnDismissListener{dialogOpen=false;view.setImageDrawable(null);image.recycle()};show()}
+            }
             "print"->{val t=text();val ip=a.getString("ip");val proto=a.getString("protocol");val font=a.getInt("font");require(KolExtensionConfig.idle()&&KolEpsonPrinter.isLocalIp(ip)&&proto in setOf("http","https")&&font in 22..36&&!t.startsWith("INGEN BESTILLING"));if(printing||now-lastPrint<5000)return
                 confirm("Epson "+proto+"://"+ip,t.take(500)){if(!printing){printing=true;lastPrint=android.os.SystemClock.elapsedRealtime();Thread{val result=runCatching{KolEpsonPrinter.print("KØL Grill & Pizza",t,font,ip,proto)}.getOrElse{"Epson: "+it.javaClass.simpleName+" • fişi kontrol et, otomatik tekrar yok"};handler.post{printing=false;notify(reply,result)}}.start()}}
             }
