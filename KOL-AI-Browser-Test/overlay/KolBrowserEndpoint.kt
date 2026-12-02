@@ -1,6 +1,10 @@
 package io.github.sparkcyf.voicesipagent.app
 
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.app.KeyguardManager
 import io.github.sparkcyf.voicesipagent.voice.*
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
@@ -16,7 +20,7 @@ internal object KolBrowserBus {
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
     class Session {
         val id=UUID.randomUUID().toString()
-        @Volatile var browserDetail="Arama beklemede • ChatGPT'yi elle aç"
+        @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
         @Volatile var micReady=false
@@ -59,14 +63,13 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
     private val timer=Executors.newSingleThreadScheduledExecutor()
     @Volatile private var closed=false
     @Volatile private var active:Leg?=null
-    private val greeting=runCatching{app.assets.open("kol-waiting.pcm").use{it.readBytes()}}.getOrDefault(ByteArray(0))
-    private val greetingReady=greeting.isNotEmpty()&&greeting.size%KolPcm.BYTES==0
-    override val status get()=EndpointStatus(!closed&&greetingReady&&KolBrowserBus.ready(),"Manual browser transfer")
+    private val main=Handler(Looper.getMainLooper())
+    override val status get()=EndpointStatus(!closed&&KolBrowserBus.ready(),"Manual browser transfer")
     override fun setIncomingCallHandler(handler:IncomingCallHandler?){}
     override fun addStatusListener(listener:EndpointStatusListener){}
     override fun removeStatusListener(listener:EndpointStatusListener){}
     @Synchronized override fun dial(target:String,caller:Party,line:Int?):CallLeg {
-        val s=if(closed||!greetingReady||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
+        val s=if(closed||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         active=leg;leg.start();return leg
@@ -75,8 +78,6 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
     private inner class Leg(id:String,target:String,private val s:KolBrowserBus.Session?):
         AbstractCallLeg(id,"kol-manual-browser",LegDirection.OUTBOUND,Party(target),target) {
         private val ended=AtomicBoolean(false)
-        private var waitingFrame=0
-        private val greetingFrames=greeting.size/KolPcm.BYTES
         private val port=object:MediaPort{
             override val format=pcm
             override val isClockSource=false
@@ -90,12 +91,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(session.transferAllowed&&session.voiceReady){
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
                 }
-                // Play the local Norwegian waiting/consent message, with a 12-second pause between repetitions.
-                val i=waitingFrame
-                waitingFrame=(waitingFrame+1)%(greetingFrames+600)
-                if(i>=greetingFrames)return pcm.silence()
-                val offset=i*KolPcm.BYTES
-                return KolPcm.decode(greeting.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
+                return pcm.silence()
             }
         }
         private var watchdog:java.util.concurrent.ScheduledFuture<*>?=null
@@ -111,9 +107,20 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                         s.lastGood=now
                         if(transition(LegState.CONNECTED)){
                             s.answered=true
-                            s.browserDetail="Arama cevaplandı • ChatGPT'yi elle aç"
+                            s.browserDetail="Arama cevaplandı • ChatGPT açılıyor"
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
                             publishMedia(port)
+                            main.post{
+                                if(KolBrowserBus.session!==s||!s.answered)return@post
+                                if(app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==true){
+                                    s.browserDetail="Telefon kilitli • kilidi aç ve ChatGPT düğmesine bas"
+                                    return@post
+                                }
+                                runCatching{app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
+                                    .putExtra("session_id",s.id)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+                                    .onFailure{s.browserDetail="ChatGPT otomatik açılamadı • elle aç"}
+                            }
                         }
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){
