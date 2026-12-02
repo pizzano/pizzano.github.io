@@ -51,6 +51,7 @@ internal object KolBrowserBus {
         private set
     @Volatile var lastConnectionMs=0L
         private set
+    @Volatile var pendingDraft=""
     @Volatile var lastGreeting="Henüz denenmedi"
         private set
     @Volatile var lastTimings="Henüz arama ölçülmedi"
@@ -214,7 +215,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         override fun sendDtmf(digit:Char,durationMs:Int){}
         override fun hangup(cause:HangupCause){
             if(!ended.compareAndSet(false,true))return
-            watchdog?.cancel(false);s?.let{KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
+            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank())KolBrowserBus.pendingDraft=draft;KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
         }
     }

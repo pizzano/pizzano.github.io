@@ -18,25 +18,27 @@ class KolOrderReviewActivity:Activity(){
     private var printWeb:WebView?=null
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        val config=KolExtensionConfig.get(this)
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,20,20,20)}
         box.addView(TextView(this).apply{text="KØL • Yerel sipariş taslağı (kontrol gerekli)";textSize=20f})
-        editor=EditText(this).apply{minLines=5;setText(intent.getStringExtra("draft").orEmpty().take(6000))}
+        editor=EditText(this).apply{minLines=5;setText((intent.getStringExtra("draft")?:KolBrowserBus.pendingDraft).take(6000))}
         box.addView(editor,LinearLayout.LayoutParams(-1,-2))
         state=TextView(this);box.addView(state)
         fun button(label:String,action:()->Unit){box.addView(Button(this).apply{text=label;setOnClickListener{action()}})}
-        button("Yerel kaydet"){val t=editor.text.toString().trim();if(t.isBlank())return@button
+        if(config.localHistory)button("Yerel kaydet"){val t=editor.text.toString().trim();if(t.isBlank())return@button
             state.text=if(runCatching{KolLocalOrders.save(this,t)}.isSuccess)"Yerel kayıt tamam" else "Kayıt başarısız"}
-        button("Son yerel kayıt"){state.text=runCatching{editor.setText(KolLocalOrders.last(this));"Son kayıt açıldı"}.getOrDefault("Kayıt yok")}
+        if(config.localHistory)button("Son yerel kayıt"){state.text=runCatching{editor.setText(KolLocalOrders.last(this));"Son kayıt açıldı"}.getOrDefault("Kayıt yok")}
+        button("Bekleyen taslağı temizle"){KolBrowserBus.pendingDraft="";editor.setText("");state.text="Bekleyen taslak temizlendi"}
         button("Yerel geçmişi sil"){android.app.AlertDialog.Builder(this).setMessage("Yerel siparişleri sil?").setPositiveButton("Sil"){_,_->KolLocalOrders.clear(this);state.text="Yerel kayıtlar silindi"}.setNegativeButton("İptal",null).show()}
-        button("SMS taslağı"){val t=editor.text.toString().trim();if(t.isNotBlank())runCatching{startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")).putExtra("sms_body",t))}.onFailure{state.text="SMS uygulaması açılamadı"}}
-        button("Fiş önizleme / yazdır"){val t=editor.text.toString().trim();if(t.isBlank())return@button
+        if(config.smsEnabled)button("SMS taslağı"){val t=editor.text.toString().trim();if(t.isNotBlank())runCatching{startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")).putExtra("sms_body",config.smsPrefix+" "+t))}.onFailure{state.text="SMS uygulaması açılamadı"}}
+        if(config.printEnabled)button("Fiş önizleme / yazdır"){val t=editor.text.toString().trim();if(t.isBlank())return@button
             printWeb?.destroy();val web=WebView(this);printWeb=web
             web.settings.javaScriptEnabled=false;web.settings.blockNetworkLoads=true
             web.webViewClient=object:WebViewClient(){override fun onPageFinished(v:WebView,url:String?){
                 if(printWeb!==v)return
                 runCatching{(getSystemService(Context.PRINT_SERVICE) as PrintManager).print("KOL siparis",v.createPrintDocumentAdapter("KOL siparis"),null)}.onFailure{state.text="Yazdırma açılamadı"}
             }}
-            web.loadDataWithBaseURL(null,"<html><body><h2>KØL Grill &amp; Pizza</h2><pre style='white-space:pre-wrap;font:16px monospace'>"+android.text.TextUtils.htmlEncode(t)+"</pre></body></html>","text/html","UTF-8",null)
+            web.loadDataWithBaseURL(null,"<html><body><h2>"+android.text.TextUtils.htmlEncode(config.receiptTitle)+"</h2><pre style='white-space:pre-wrap;font:16px monospace'>"+android.text.TextUtils.htmlEncode(t)+"</pre></body></html>","text/html","UTF-8",null)
         }
         button("Whisper model dosyası seç"){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="application/octet-stream";addCategory(Intent.CATEGORY_OPENABLE)},71)}
         setContentView(ScrollView(this).apply{addView(box)})

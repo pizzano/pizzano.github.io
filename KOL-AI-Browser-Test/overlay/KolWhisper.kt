@@ -33,9 +33,11 @@ internal class KolLocalSpeech(ctx:Context,private val session:KolBrowserBus.Sess
     private var assistantEpoch=0L
     private var farewellAt=0L
     private val summaries=ArrayDeque<String>()
-    private val enabled=KolWhisper.available&&model.isFile
+    private val enabled=session.remoteConfig.localStt&&KolWhisper.available&&model.isFile
     init{
-        if(enabled)worker.execute{
+        if(!session.remoteConfig.localStt)status="Yerel STT: uzaktan kapalı"
+        else if(!KolWhisper.available)status="Yerel STT: native kütüphane yok"
+        else if(enabled)worker.execute{
             val h=runCatching{KolWhisper.open(model.absolutePath)}.getOrDefault(0L)
             handle=h
             status=if(h!=0L)"Yerel STT: hazır" else "Yerel STT: model açılamadı"
@@ -78,12 +80,12 @@ internal class KolLocalSpeech(ctx:Context,private val session:KolBrowserBus.Sess
         if(spoken.isBlank())return
         synchronized(this){
             if(stopped||failure)return
-            if(isAssistant&&prob>=0.65){
-                summaries.addLast(spoken)
+            if(prob>=0.65){
+                summaries.addLast((if(isAssistant)"AI: " else "Müşteri: ")+spoken)
                 while(summaries.size>12)summaries.removeFirst()
             }
             val t=norm(spoken)
-            if(isAssistant&&session.remoteConfig.autoEnd&&prob>=0.85&&c==callerEpoch&&a==assistantEpoch&&
+            if(isAssistant&&session.remoteConfig.autoEnd&&prob>=session.remoteConfig.sttConfidencePercent/100.0&&c==callerEpoch&&a==assistantEpoch&&
                 session.remoteConfig.endPhrases.any{val end=norm(it);t==end||t.endsWith(" "+end)}){
                 farewellAt=SystemClock.elapsedRealtime()
                 status="Yerel STT: veda algılandı"

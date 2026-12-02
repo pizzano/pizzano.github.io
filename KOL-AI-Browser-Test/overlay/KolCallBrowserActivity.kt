@@ -74,8 +74,7 @@ class KolCallBrowserActivity:Activity(){
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
             if((s.autoEndRequested||s.localSpeech?.shouldEnd()==true)&&s.voiceReady&&!ending){
                 ending=true
-                val draft=s.localSpeech?.draft().orEmpty()
-                val finishCall={if(!isFinishing){if(KolBrowserBus.session===s)KolBrowserBus.finish(s);if(draft.isNotBlank())startActivity(android.content.Intent(this@KolCallBrowserActivity,KolOrderReviewActivity::class.java).putExtra("draft",draft));finish()}}
+                val finishCall={if(!isFinishing){if(KolBrowserBus.session===s)KolBrowserBus.finish(s);finish()}}
                 handler.postDelayed({finishCall()},800L)
                 harness?.endVoice{finishCall()}?:finishCall()
                 return
