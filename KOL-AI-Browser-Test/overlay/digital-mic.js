@@ -32,6 +32,7 @@
  let textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
  // Unknown speaker paragraphs are observed locally, never eligible for hangup.
  let paragraphHistory=[],paragraphKeys=new WeakMap(),paragraphScope='Yok',paragraphProbeAt=-1000;
+ let orderDraft='',draftAt=0,voiceBaseline=new WeakMap();
  function pathOf(n){
    const a=[];for(let i=0;n&&i<10;i++,n=n.parentElement){
      const id=n.getAttribute('data-testid'),r=elementRole(n);
@@ -48,7 +49,7 @@
  function sampleParagraphs(initial=false){
    if(!active)return;
    const now=performance.now();if(!initial&&now-paragraphProbeAt<(cfg.paragraphProbeMs||500))return;paragraphProbeAt=now;
-   const root=voiceRoot();paragraphScope=root?'Voice overlay':'Yok';if(!root)return;
+   const root=voiceRoot()||((control(cfg.endLabels||['Avslutt tale'])&&document.querySelector('[data-testid="avatar-overlay-voice-orb"]')?.getClientRects().length)?document.body:null);paragraphScope=root?(root===document.body?'Voice • side DOM':'Voice overlay'):'Yok';if(!root)return;
    const selectors=(cfg.readerSelectors||['p > span']).slice(0,8);
    const nodes=[...new Set(selectors.flatMap(sel=>{try{return [...root.querySelectorAll(sel)].slice(-30);}catch(e){return [];}}))].slice(-60);
    for(const n of nodes){
@@ -58,6 +59,22 @@
      paragraphHistory.push({text,role:elementRole(n.closest(roleSelector))||'unknown',path:pathOf(n),ms:Math.round(now-readerStartedAt),remoteAgoMs:lastRemoteSpeech?Math.round(now-lastRemoteSpeech):null,callerAgoMs:lastCallerSpeech?Math.round(now-lastCallerSpeech):null});
      if(paragraphHistory.length>8)paragraphHistory.shift();
    }
+ }
+ // Observed Voice transcript class from the operator's test. Unknown sender remains
+ // diagnostic unless it is in the distinct left-aligned assistant message wrapper.
+ function voiceTranscript(){
+   const orb=[...document.querySelectorAll('[data-testid="avatar-overlay-voice-orb"]')].filter(n=>n.getClientRects().length>0);
+   if(orb.length!==1||!control(cfg.endLabels||['Avslutt tale']))return null;
+   const selectors=(cfg.readerSelectors||[]).filter(s=>s.includes('p')||s.includes('span'));
+   const nodes=[...new Set(selectors.flatMap(sel=>{try{return [...document.querySelectorAll(sel)].slice(-40)}catch(e){return []}}))].filter(n=>n.getClientRects().length>0&&visibleText(n)&&!n.closest('[hidden],[aria-hidden="true"],form,button,input,textarea,[contenteditable="true"]'));
+   const last=nodes[nodes.length-1];if(!last)return null;
+   const role=elementRole(last.closest(roleSelector));if(role==='user')return null;
+   const rect=last.getBoundingClientRect();
+   const wrapper=last.closest('div.rZKhxa00');
+   // Require observed wrapper, left-aligned text and an active Voice screen.
+   // This is a testable heuristic, not a documented ChatGPT role marker.
+   if(role!=='assistant'&&(!wrapper||rect.left>Math.max(48,window.innerWidth*.20)||getComputedStyle(last).textAlign==='right'))return null;
+   return {text:visibleText(last),source:role==='assistant'?'Voice role':'Voice transcript',node:last};
  }
  function approvedCaption(){
    const selector=cfg.assistantSelector;
@@ -70,9 +87,10 @@
    const candidates=[...document.querySelectorAll(captionSelector)].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true'&&!n.closest('[contenteditable="true"],textarea,input'));
    const live=candidates.filter(n=>visibleText(n));
    // Never guess which of two populated caption regions is the assistant.
-   if(live.length===1)return {text:visibleText(live[0]),source:'Voice',node:live[0]};
+   if(live.length===1&&elementRole(live[0].closest(roleSelector))!=='user')return {text:visibleText(live[0]),source:'Voice',node:live[0]};
    if(live.length>1)return {text:'',source:'Belirsiz',node:null};
    const approved=approvedCaption();if(approved)return approved;
+   const transcript=voiceTranscript();if(transcript)return transcript;
    const messages=[...document.querySelectorAll(roleSelector)].filter(n=>n.getClientRects().length>0&&!n.parentElement?.closest(roleSelector));
    const last=messages[messages.length-1];
    if(elementRole(last)==='user')callerRead=visibleText(last);
@@ -88,6 +106,7 @@
    observedKey=key;observedNode=r.node;
    if(initial)return; // never arm from a message already on screen when this call begins
    const at=performance.now();
+   if(/stemmer det[?!. ]*$/i.test(r.text)&&r.text.length<=1000&&r.text.length>18&&lastRemoteSpeech>=lastCallerSpeech&&at-lastRemoteSpeech<5000){orderDraft=r.text.replace(/stemmer det[?!. ]*$/i,'').trim();draftAt=at;}
    lastRead={text:r.text,source:r.source,at};
    readerChanges++;
    readerHistory.push(lastRead);if(readerHistory.length>12)readerHistory.shift();
@@ -96,7 +115,7 @@
  function startReader(){
    if(textObserver)textObserver.disconnect();
    observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
-   paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';
+   paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;
    sampleCaption(true);sampleParagraphs(true);
    if(document.body&&typeof MutationObserver!=='undefined'){
      textObserver=new MutationObserver(records=>{
@@ -109,7 +128,7 @@
    // Only invoked by a local explicit test action, never in the PCM polling response.
    const root=voiceRoot();const safePath=pathOf;
    const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
-   return {version:'2.0.0',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
+   return {version:'2.0.1',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -145,7 +164,7 @@
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||(event.source!=='Onaylı seçici'&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
+     if(freshSpeech&&(full||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
        endCandidate=t;endSeen=now;endCall=false;
      }else{
        resetEnd();
@@ -264,7 +283,7 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,clicks,endCall:checkEnd(),endStatus};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
  function push(encoded){
    if(!active||!context||context.state!=='running'||!live()||!Array.isArray(encoded)||encoded.length>6)return false;

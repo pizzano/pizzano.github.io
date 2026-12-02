@@ -1,8 +1,8 @@
 window.KolSettings = {
-  "apiVersion": 6,
+  "apiVersion": 7,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
-  "openingPrompt": "Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Oppsummer bestillingen én gang, og be kunden bekrefte. Først etter kundens bekreftelse, avslutt alltid med nøyaktig «Takk for bestillingen. Ha det bra!» Si begge setningene sammen, uten lang pause eller ekstra ord etterpå. Ikke si at ordren er registrert uten systembekreftelse.",
+  "openingPrompt": "Du svarer hos KØL Grill og Pizza. Begynn: Hei, KØL Grill og Pizza, vær så god! Vent. Svar kort på norsk. Ikke gjett varer, priser eller hentetid. Når kunden er ferdig, les opp hele bestillingen med antall, størrelser, endringer og avtalt hentetid, og avslutt oppsummeringen med «Stemmer det?» Vent på svar. Først etter tydelig bekreftelse si nøyaktig «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert. Ikke snakk mer etter avskjeden.",
   "greetingDelayMs": 850,
   "autoEnd": true,
   "endPhrases": [
@@ -14,9 +14,9 @@ window.KolSettings = {
   "endQuietMs": 2000,
   "endStableMs": 2000,
   "micLeadMs": 180,
-  "outputBufferFrames": 18,
-  "pollMs": 15,
-  "revision": 10,
+  "outputBufferFrames": 15,
+  "pollMs": 20,
+  "revision": 11,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -99,7 +99,7 @@ window.KolSettings = {
   ],
   "summaryEnabled": true,
   "summaryPrompt": "Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",
-  "summaryTimeoutMs": 45000,
+  "summaryTimeoutMs": 25000,
   "summaryStableMs": 1500,
   "summaryStopLabels": [
     "Stop generating",
@@ -112,5 +112,15 @@ window.KolSettings = {
   ],
   "initialRingFrames": 50,
   "directPrintEnabled": true,
-  "receiptFontSize": 30
+  "receiptFontSize": 30,
+  "readerSelectors": [
+    "p.kKnbIo6Y",
+    "div.rZKhxa00 p"
+  ],
+  "assistantSelector": "",
+  "domProbeMs": 350,
+  "paragraphProbeMs": 600,
+  "muteScanMs": 500,
+  "initialSilenceFrames": 0,
+  "localOutputMute": false
 };

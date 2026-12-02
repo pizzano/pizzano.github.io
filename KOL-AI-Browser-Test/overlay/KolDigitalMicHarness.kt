@@ -32,6 +32,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         }
     }
     private var busy=false
+    private var reportAt=0L
     private var generation=0
     private var installed=false
     private var installAttempts=0
@@ -120,12 +121,15 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             session.lastGood=System.nanoTime()
                             if(session.connectedInMs==0L)session.connectedInMs=(session.lastGood-session.startedAt)/1_000_000L
                         }
-                        report(when{
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(now-reportAt>=400L){reportAt=now;report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.output.size+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
-                        })
+                        })}
+                        val draft=state?.optString("orderDraft").orEmpty().trim()
+                        if(draft.isNotBlank()&&draft.length<=1000)session.liveDraft=draft
                         val output=state?.optJSONArray("output")
                         if(session.voiceReady&&output!=null){
                             session.browserDrops=state?.optLong("remoteQueueDrops",0L)?:0L

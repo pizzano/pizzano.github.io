@@ -22,7 +22,7 @@ internal object KolExtensionConfig {
         val revision:Int=0,val autoUnmute:Boolean=true,
         val startLabels:List<String> = listOf("Start Voice","Start voice mode","Start voice chat","Start talemodus","Start talesamtale","Start tale","Sesli sohbeti başlat"),
         val unmuteLabels:List<String> = listOf("Turn on microphone","Unmute microphone","Unmute","Slå på mikrofonen","Aktiver mikrofon"),
-        val endLabels:List<String> = listOf("End Voice","End voice chat","Avslutt talesamtale","Avslutt talemodus"),
+        val endLabels:List<String> = listOf("End Voice","End voice chat","Avslutt talesamtale","Avslutt talemodus","Avslutt tale"),
         val composerLabels:List<String> = listOf("Type","Skriv","Ask ChatGPT","Skriv en melding","Message","Melding","Yaz"),
         val sendLabels:List<String> = listOf("Send","Send text","Send message","Send tekst","Send melding","Send inn","Mesaj gönder"),
         val roleAttributes:List<String> = listOf("data-message-author-role","data-message-role"),
@@ -37,7 +37,7 @@ internal object KolExtensionConfig {
         val summaryEnabled:Boolean=true,val summaryPrompt:String="Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",val summaryTimeoutMs:Int=45000,val summaryStableMs:Int=1500,
         val summaryStopLabels:List<String> = listOf("Stop generating","Stopp generering","Stop response"),val summaryStopIds:List<String> = listOf("stop-button"),
         val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30,
-        val readerSelectors:List<String> = listOf("p > span"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false){
+        val readerSelectors:List<String> = listOf("p.kKnbIo6Y","div.rZKhxa00 p"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
             .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
             .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
@@ -100,7 +100,7 @@ internal object KolExtensionConfig {
         fun selector(raw:String):String{
             val v=raw.trim()
             require(v.length in 1..200)
-            val atom=Regex("""(?:div|p|span|section|article|main|\\.[A-Za-z0-9_-]+|\\[data-testid="[A-Za-z0-9_-]+"\\]|\\[data-message-author-role="(?:assistant|user)"\\]|\\[data-message-role="(?:assistant|user)"\\]|[ >])+""")
+            val atom=Regex("""(?:div|p|span|section|article|main|\.[A-Za-z0-9_-]+|\[data-testid="[A-Za-z0-9_-]+"\]|\[data-message-author-role="(?:assistant|user)"\]|\[data-message-role="(?:assistant|user)"\]|[ >])+""")
             require(atom.matches(v)&&v.any{it.isLetter()})
             return v
         }
@@ -114,7 +114,7 @@ internal object KolExtensionConfig {
         synchronized(this){
             if(!initialized){
                 val cached=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("last_good",null)
-                runCatching{current=parse(cached?:ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status=if(cached!=null)"Eklenti ayarları: son geçerli sürüm" else "JS motoru: paketli ayarlar"}
+                runCatching{current=parse(cached?:ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="JS ayarları • r"+current.revision}.onFailure{runCatching{current=parse(ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status="Paketli JS ayarları • r"+current.revision}.onFailure{status="Yerel varsayılan • r0"}}
                 initialized=true
             }
             val approved=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("approved_selector","")
@@ -176,7 +176,7 @@ internal object KolExtensionConfig {
                         }
                     }
                 }finally{con.disconnect()}
-            }.getOrElse{"Eklenti erişilemedi • son geçerli ayarlar"}
+            }.getOrElse{e->"Ayar güncellemesi başarısız ("+e.javaClass.simpleName+") • son geçerli ayarlar"}
             status=result;updating=false
             Handler(Looper.getMainLooper()).post{done(result)}
         }.start()
