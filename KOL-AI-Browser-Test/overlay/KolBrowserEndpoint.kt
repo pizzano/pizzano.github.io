@@ -19,6 +19,7 @@ internal object KolBrowserBus {
         @Volatile var browserDetail="Arama beklemede • ChatGPT'yi elle aç"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
+        @Volatile var micReady=false
         @Volatile var voiceReady=false
         val input=ArrayBlockingQueue<ByteArray>(8)
         val output=ArrayBlockingQueue<ByteArray>(8)
@@ -42,13 +43,13 @@ internal object KolBrowserBus {
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
-            s.transferAllowed=false;s.voiceReady=false;s.input.clear();s.output.clear()
+            s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
             session=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
         }
     }
     @Synchronized fun disarm(){
         enabled=false
-        session?.let{it.transferAllowed=false;it.voiceReady=false;it.input.clear();it.output.clear()}
+        session?.let{it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
         session=null;status="Otomatik cevaplama kapalı"
     }
 }
@@ -81,7 +82,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.transferAllowed&&it.voiceReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}
+                if(!ended.get())s?.takeIf{it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}
             }
             override fun readFrame():ShortArray{
                 val session=s?:return pcm.silence()
