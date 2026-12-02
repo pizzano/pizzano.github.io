@@ -1,8 +1,8 @@
-name: KOL AI Browser v0.9.4 Smart Preload APK
-# Explicit build trigger for v0.9.3.
+name: KOL AI Browser v0.9.5 Timing APK
+# Build v0.9.5.
 on:
   push:
-    branches: [kol-ai-browser-preload-v094]
+    branches: [kol-ai-browser-timing-v095]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v094.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v095.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v094.apk > SHA256SUMS.txt)
-          echo 'v0.9.4 APK: warm fresh ChatGPT WebView, cold fallback, setup checks, timing diagnostics, Norwegian ringback, isolated local JavaScript extension self-test. No prompt or menu automation. Real-device performance unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v095.apk > SHA256SUMS.txt)
+          echo 'v0.9.5 APK: single-SIM selection, automatic gateway arming, parallel virtual microphone preparation, shorter optional disclosure recording, normal ringback. Existing disclosure preserved; caller audio gated until complete. Real-device performance unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v094-APK
+          name: KOL-AI-v095-APK
           path: output/
           if-no-files-found: error
