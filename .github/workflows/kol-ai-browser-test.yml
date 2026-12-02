@@ -1,4 +1,4 @@
-name: KOL AI Browser v1.2.0 Local Engine APK
+name: KOL AI Browser v1.2.1 Live Caption APK
 # Build v0.9.7.
 on:
   push:
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v120.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v121.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v120.apk > SHA256SUMS.txt)
-          echo 'v1.2.0: local Whisper JNI engine, separate PCM taps, encrypted staff-reviewed order drafts, SMS composer and Android print. Model import and device tests required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v121.apk > SHA256SUMS.txt)
+          echo 'v1.2.1: read observed Voice live caption test ID, remote caption and farewell configuration, two-way silence gate. Whisper optional for caption path. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v120-APK
+          name: KOL-AI-v121-APK
           path: output/
           if-no-files-found: error

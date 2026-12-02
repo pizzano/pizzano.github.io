@@ -17,25 +17,59 @@
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
- // Only a visible assistant-role transcript can request hangup. Never inspect caller text for a command.
- function checkEnd(){
-   const now=performance.now();
-   if(!cfg.autoEnd){endStatus='Otomatik kapatma kapalı';return false;}
-   if(!active||!remoteFrames||now-lastEndProbe<400)return endCall;
-   lastEndProbe=now;
+ let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
+ const captionIds=cfg.captionTestIds||['voice-commentary-message'];
+ const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
+ const goodbyes=(cfg.farewellPhrases||['Ha det','Ha det bra','Ha en fin dag','Ha en god dag','Ha en fin kveld','Vi ses']).map(normalize);
+ const suffix=(t,v)=>t===v||t.endsWith(' '+v);
+ function readAssistantCaption(){
+   const visible=[...document.querySelectorAll(captionIds.map(id=>'[data-testid="'+id+'"]').join(','))].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true');
+   if(visible.length===1)return {text:(visible[0].innerText||visible[0].textContent||'').trim(),source:'Voice'};
+   if(visible.length>1)return {text:'',source:'Belirsiz'};
    const messages=[...document.querySelectorAll(roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(','))].filter(n=>n.getClientRects().length>0);
    const role=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(x=>x==='assistant'||x==='user');
    const last=messages[messages.length-1];
-   const t=role(last)==='assistant'?(last.innerText||'').trim().toLowerCase().replace(/\s+/g,' '):'';
-   const normalized=normalize(t);
-   const closing=endings.some(v=>normalized===v||normalized.endsWith(' '+v));
-   endStatus=!messages.length?'Kapanış: canlı metin yok':closing?'Kapanış: veda algılandı':'Kapanış bekleniyor';
-   if(!closing){endCandidate='';endSeen=0;endCall=false;return false;}
-   if(t!==endCandidate){endCandidate=t;endSeen=now;endCall=false;}
-   // Wait for audible farewell and quiet in both directions. No transcript => no auto hangup.
-   if(lastCallerSpeech>endSeen+300){endSeen=now;endCall=false;return false;}
-   endCall=now-endSeen>=cfg.endStableMs&&lastRemoteSpeech>0&&lastRemoteSpeech>=endSeen-8000&&now-lastRemoteSpeech>=cfg.endQuietMs&&now-lastCallerSpeech>=cfg.endQuietMs;
-   if(endCall)endStatus='Kapanış doğrulandı';
+   return {text:role(last)==='assistant'?(last.innerText||'').trim():'',source:messages.length?'Sohbet':'Yok'};
+ }
+ function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
+ function checkEnd(){
+   const now=performance.now();
+   if(!cfg.autoEnd){resetEnd();endStatus='Otomatik kapatma kapalı';return false;}
+   if(!active||!remoteFrames)return false;
+   // Caller speech invalidates an armed farewell immediately, including between DOM probes.
+   if(lastCallerSpeech>seenCallerSpeech){
+     seenCallerSpeech=lastCallerSpeech;
+     if(endCandidate&&lastCallerSpeech>=endSeen){lastThanksAt=0;resetEnd();}
+     if(lastCallerSpeech>lastThanksAt)lastThanksAt=0;
+   }
+   if(now-lastEndProbe<200)return endCall;
+   lastEndProbe=now;
+   const caption=readAssistantCaption(), t=normalize(caption.text);
+   if(t&&t!==lastCaption){
+     lastCaption=t;
+     const freshSpeech=lastRemoteSpeech>0&&now-lastRemoteSpeech<5000;
+     const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
+     const full=endings.some(v=>suffix(t,v));
+     const short=goodbyes.some(v=>suffix(t,v));
+     const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
+     if(freshSpeech&&complete)lastThanksAt=now;
+     if(freshSpeech&&(full||(short&&(complete||priorThanks)))&&lastRemoteSpeech>=lastCallerSpeech){
+       endCandidate=t;endSeen=now;endCall=false;
+     }else{
+       resetEnd();
+     }
+   }
+   if(!endCandidate){
+     endStatus=caption.source==='Voice'?(t?'Canlı metin bulundu • veda bekleniyor':'Canlı metin alanı hazır'):(t?'Sohbet metni bulundu • veda bekleniyor':'Kapanış: canlı metin yok');
+     return false;
+   }
+   // A blank/removed caption is normal after the assistant stops speaking; keep the candidate.
+   // Never close if media frames are no longer arriving: silence is not a broken stream.
+   if(now-lastRemoteFrame>1000||now-lastCallerFrame>1000){endCall=false;endStatus='Kapanış: ses akışı bekleniyor';return false;}
+   if(now-endSeen>15000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
+   const quiet=Math.max(0,now-Math.max(lastRemoteSpeech,lastCallerSpeech));
+   endCall=now-endSeen>=cfg.endStableMs&&quiet>=cfg.endQuietMs;
+   endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • '+Math.min(cfg.endQuietMs,Math.floor(quiet))+'/'+cfg.endQuietMs+' ms';
    return endCall;
  }
  const muted=new Map();
@@ -86,10 +120,10 @@
              const bytes=new Uint8Array(960),view=new DataView(bytes.buffer);
              remotePeak=0;
              for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
-             if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000)lastRemoteSpeech=performance.now();
+             if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
              if(queue.length>=24)queue.shift();
              queue.push(btoa(String.fromCharCode(...bytes)));
-             remoteFrames++;pos=0;
+             remoteFrames++;lastRemoteFrame=performance.now();pos=0;
            }
          }
        }
@@ -150,7 +184,8 @@
      const bytes=new Uint8Array(960);for(let i=0;i<960;i++)bytes[i]=raw.charCodeAt(i);
      const view=new DataView(bytes.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
      peak=0;for(let i=0;i<480;i++){out[i]=view.getInt16(i*2,true)/32768;peak=Math.max(peak,Math.abs(out[i]));}
-     if(peak>(cfg.callerSpeechThreshold||45)/1000)lastCallerSpeech=performance.now();
+     lastCallerFrame=performance.now();
+     if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
      const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
    }
    return true;
@@ -159,7 +194,7 @@
    if(active)return true;
    if(!prepareMic())return false;
    active=true;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
-   lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;
+   lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
    captureRemote();
    return true;
  }
