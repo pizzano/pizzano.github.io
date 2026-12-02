@@ -32,7 +32,13 @@ import kotlinx.coroutines.delay
     val status=remember(tick){KolBrowserBus.status}
     LaunchedEffect(cur.takeover,armed){if(cur.takeover&&!armed)rt.setTakeover(false)}
     val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
-    val oneSim=h.sims.count{it.slot !in cur.inboundExcludedSlots}==1
+    val activeSlots=h.sims.map{it.slot}.toSet()
+    val selectedSlots=activeSlots-cur.inboundExcludedSlots
+    val oneSim=selectedSlots.size==1
+    fun selectOnly(slot:Int){
+        if(slot !in activeSlots)return
+        rt.applySettings{old->old.copy(inboundExcludedSlots=(old.inboundExcludedSlots+activeSlots+setOf(0,1))-slot)}
+    }
     val connected=h.shizuku.name=="CONNECTED"
     val mayEnable=editable&&h.holdsDialer&&connected&&oneSim
     var notice by remember{mutableStateOf("")}
@@ -42,7 +48,7 @@ import kotlinx.coroutines.delay
     fun recordAnnouncement(){
         if(recording||cur.takeover||h.takeoverOnPending||KolBrowserBus.session!=null)return
         recording=true
-        notice="Kısa bilgilendirmeyi şimdi söyleyin (6 saniyeye kadar)."
+        notice="Kısa bilgilendirmeyi 4 saniye içinde tamamlayın."
         KolConsentAudio.record(ctx.applicationContext){ok->
             Handler(Looper.getMainLooper()).post{
                 recording=false
@@ -67,11 +73,14 @@ import kotlinx.coroutines.delay
     }
     val micGranted=remember(tick){ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED}
     val power=ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-    val batteryExempt=remember(tick){power.isIgnoringBatteryOptimizations(ctx.packageName)}
-    // Only preselect if the device actually exposes exactly one SIM.
-    LaunchedEffect(h.sims.size,oneSim,editable,connected){
-        if(connected&&editable&&!oneSim&&h.sims.size==1)rt.setSimInbound(h.sims.first().slot,true)
+    // Preserve a valid saved selection. Never choose between two ambiguous lines.
+    LaunchedEffect(activeSlots,selectedSlots,editable,connected,h.systemSimSlot){
+        if(connected&&editable&&!oneSim){
+            val choice=activeSlots.singleOrNull()?:h.systemSimSlot?.takeIf{it in activeSlots}
+            if(choice!=null)selectOnly(choice)
+        }
     }
+    LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
     LaunchedEffect(stopped,announcementReady){
         while(!stopped){
             if(KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
@@ -89,11 +98,9 @@ import kotlinx.coroutines.delay
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.9.4 • Smart Preload")
+        Text("V0.9.5 • Hız ve otomatik Gateway")
         Text("Kurulum kontrolü",style=MaterialTheme.typography.titleMedium)
         Text("Mikrofon: "+if(micGranted)"İzin hazır" else "İzin gerekli")
-        Text("Pil optimizasyonu: "+if(batteryExempt)"Kısıtlama yok" else "Kontrol et")
-        OutlinedButton(onClick={runCatching{ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}.onFailure{notice="Pil ayarları açılamadı"}}){Text("Pil ayarlarını aç")}
         Text(remember(tick){KolWarmBrowser.status})
         Text(remember(tick){KolBrowserBus.lastTimings},style=MaterialTheme.typography.bodySmall)
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
@@ -108,7 +115,7 @@ import kotlinx.coroutines.delay
         Text("Gelen aramalar için SIM seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""))
-            Switch(checked=sim.slot !in cur.inboundExcludedSlots,enabled=editable,onCheckedChange={rt.setSimInbound(sim.slot,it)})
+            RadioButton(selected=sim.slot in selectedSlots,enabled=editable,onClick={selectOnly(sim.slot)})
         }}
         Text(if(stopped)"Sistem durduruldu" else if(cur.takeover||h.takeoverOnPending)"Otomatik cevaplama aktif" else "Otomatik başlatma • hazırlık bekleniyor")
         if(!announcementReady||stopped){
@@ -116,15 +123,16 @@ import kotlinx.coroutines.delay
                 if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
                 else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)
             }){Text(if(recording)"Bilgilendirme kaydediliyor..." else "Kısa bilgilendirme kaydet")}
-            Text("Örnek: Hei, du snakker med KI. Samtalen sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
+            Text("Örnek: Du snakker med KI. Lyd sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
         }
         if(!stopped){
             OutlinedButton(onClick={stopped=true;KolWarmBrowser.clear();KolBrowserBus.disarm();setTakeover(false);tick++}){Text("Sistemi durdur")}
         }else{
-            Text("Yeniden başlatmak için uygulamayı tekrar açın.",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=!recording&&announcementReady,onClick={stopped=false}){Text("Otomatik sistemi başlat")}
+            Text("Buradan kısa bilgilendirme kaydını yenileyebilirsiniz.",style=MaterialTheme.typography.bodySmall)
         }
         Text(status)
-        Text(h.readinessDetail,style=MaterialTheme.typography.bodySmall)
+        Text(if(cur.takeover&&h.cellularReady&&oneSim&&armed)"ChatGPT Gateway ready • otomatik" else h.readinessDetail,style=MaterialTheme.typography.bodySmall)
         if(!cur.takeover){
             if(!connected)Text("Shizuku bağlantısı gerekli",color=MaterialTheme.colorScheme.error)
             if(!h.holdsDialer)Text("Varsayılan telefon uygulaması gerekli",color=MaterialTheme.colorScheme.error)
