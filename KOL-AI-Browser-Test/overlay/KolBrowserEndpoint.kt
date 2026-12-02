@@ -83,7 +83,8 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat):CallEndpoint,AutoCl
                 if(KolBrowserBus.session!==s||s==null){
                     hangup(HangupCause.NORMAL)
                 }else if(state==LegState.RINGING){
-                    if(s.voiceReady){
+                    // Wait at least two seconds after the inbound bridge starts; never answer before both media paths are ready.
+                    if(s.voiceReady && now-started>=TimeUnit.SECONDS.toNanos(2)){
                         s.lastGood=now
                         if(transition(LegState.CONNECTED))publishMedia(port)
                     }else if(now-started>TimeUnit.SECONDS.toNanos(20))hangup(HangupCause.UNAVAILABLE)
