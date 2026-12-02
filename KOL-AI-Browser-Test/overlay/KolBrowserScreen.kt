@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er en test. Snakk kort på norsk. Spør hva personen ønsker. Bruk kun oppgitt meny. Gjenta antall, størrelse og tilvalg og spør om det stemmer. Ikke lov ekte bestilling, SMS eller hentetid. Lag et kort sammendrag merket TEST."
 
 @Composable internal fun KolBrowserScreen(rt:GatewayRuntime,modifier:Modifier,requestDialer:()->Unit,chooseDialer:()->Unit,setTakeover:(Boolean)->Unit){
     val ctx=LocalContext.current
@@ -68,8 +67,8 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
             }
         }
     }
-    var prompt by remember{mutableStateOf(runCatching{store.get("prompt")}.getOrNull()?:DEFAULT_PROMPT)}
-    var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"TEST: 1 × STOR KEBAB PIZZA")}
+    var prompt by remember{mutableStateOf(KolPrompt.display(runCatching{store.get("prompt")}.getOrNull()))}
+    var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"")}
     fun openBrowser(){
         val s=KolBrowserBus.session
         if(s!=null&&s.answered){
@@ -80,7 +79,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.9 • Hız optimizasyonu")
+        Text("V0.9.1 • Otomatik prompt ve çalma sesi")
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
@@ -125,10 +124,10 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Voice hazır olana kadar hafif bekleme tonu çalar. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
+        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Prompt ve menü otomatik gönderilir. Voice hazır olana kadar telefon çalma sesi çalar. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
-        OutlinedTextField(menu,{menu=it},label={Text("Menü")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        OutlinedTextField(menu,{menu=it},label={Text("Menü (gerçek menüyü buraya kaydet)")},modifier=Modifier.fillMaxWidth(),minLines=2)
         Button(onClick={notice=runCatching{store.save("prompt",prompt);store.save("menu",menu);"Kaydedildi"}.getOrElse{"Kayıt başarısız"}}){Text("Kaydet")}
         OutlinedButton(onClick={val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("KOL",prompt+"\n\n"+menu));notice="Prompt kopyalandı"}){Text("Promptu kopyala")}
         if(notice.isNotBlank())Text(notice)
