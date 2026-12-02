@@ -16,7 +16,7 @@ window.KolSettings = {
   "micLeadMs": 150,
   "outputBufferFrames": 9,
   "pollMs": 20,
-  "revision": 1,
+  "revision": 2,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -38,7 +38,8 @@ window.KolSettings = {
     "End Voice",
     "End voice chat",
     "Avslutt talesamtale",
-    "Avslutt talemodus"
+    "Avslutt talemodus",
+    "Avslutt tale"
   ],
   "composerLabels": [
     "Type",
