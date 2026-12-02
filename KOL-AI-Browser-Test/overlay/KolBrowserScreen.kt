@@ -23,8 +23,6 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     DisposableEffect(Unit){onDispose{KolBrowserBus.disarm();rt.setTakeover(false);harness.close();store.close()}}
     var tick by remember{mutableIntStateOf(0)};LaunchedEffect(Unit){while(true){delay(400);tick++}}
     var digital by remember{KolBrowserBus.selectDigital(true);mutableStateOf(true)}
-    val remote=if(digital) remember{KolDigitalMicHarness(ctx)} else null
-    DisposableEffect(remote){onDispose{remote?.close()}}
     var notice by remember{mutableStateOf("")};var number by remember{mutableStateOf("")}
     var prompt by remember{mutableStateOf(runCatching{store.get("prompt")}.getOrNull()?:DEFAULT_PROMPT)}
     var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"TEST: 1 × STOR KEBAB PIZZA")}
@@ -35,31 +33,10 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
     fun persist(id:String,value:String){notice=runCatching{store.save(id,value);"Yerel kayıt tamamlandı"}.getOrElse{"Kayıt başarısız"}}
     val scroll=rememberScrollState()
-    var browserOpen by remember{mutableStateOf(false)}
     val activeSession=remember(tick){KolBrowserBus.session}
-    LaunchedEffect(activeSession,digital){if(activeSession!=null&&digital)browserOpen=true}
-    Box(modifier.fillMaxSize()){
-        if(digital&&remote!=null){
-            Column(Modifier.fillMaxSize()){
-                Surface(color=MaterialTheme.colorScheme.surface){
-                    Column(Modifier.fillMaxWidth().padding(8.dp)){
-                        Text("KØL Browser • chatgpt.com",style=MaterialTheme.typography.titleMedium)
-                        Text(remember(tick){remote.detail},style=MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            OutlinedButton(onClick={browserOpen=false}){Text("Ayarlara dön")}
-                            OutlinedButton(enabled=activeSession==null&&!cur.takeover,onClick={remote.web.reload()}){Text("Yenile")}
-                        }
-                        Text("Mikrofonu hazırlamak için sayfaya dokun. Voice arama geldiğinde başlatılır.",style=MaterialTheme.typography.bodySmall)
-                    }
-                }
-                AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().weight(1f))
-            }
-        }
-        if(!browserOpen||!digital){
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.3 • ChatGPT bağlantısı varsayılan")
+        Text("V0.4 • Ayrı tarayıcı ve arama tetikleyicisi")
         Text("1. Shizuku: "+when(h.shizuku.name){
             "CONNECTED"->"Bağlı"
             "STOPPED"->"Bağlantı kapalı"
@@ -84,11 +61,11 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
             Text("ChatGPT dijital mikrofon")
             Switch(checked=digital,enabled=editable,onCheckedChange={v->KolBrowserBus.selectDigital(v);digital=v;tick++})
         }
-        if(digital&&remote!=null){
-            Text(remember(tick){remote.detail})
-            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Mikrofon etkin yazısını görünce numaranı gir ve ChatGPT otomatik cevaplamayı aç. Voice yalnızca mikrofon hazır olduğunda başlatılır.")
-            Button(onClick={browserOpen=true}){Text("ChatGPT tam ekran aç")}
-            Text("Giriş ve dönüş kanalı hazır olmadan test araması cevaplanmaz. Otomatik Voice ve ses dönüşü deneysel.")
+        if(digital){
+            Button(enabled=editable,onClick={ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("ChatGPT aç • normal mikrofon")}
+            Text("Bu tarayıcı eski, bağımsız ve değiştirilmemiş normal Voice modudur. Burada oturum açıp konuşabilirsin.")
+            Text("Otomatik cevaplama açıldığında izinli gelen arama ayrı ChatGPT ekranını tetikler.")
+            if(activeSession!=null)Text(activeSession.browserDetail)
         }else{
             AndroidView(factory={harness.web},modifier=Modifier.fillMaxWidth().height(110.dp))
             Button(enabled=editable,onClick={harness.selfTest{ok->notice=if(ok)"PCM testi başarılı" else "PCM testi başarısız";tick++}}){Text("Dijital ses testi")}
@@ -101,7 +78,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         Text("Yalnızca bir test SIM'i seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""));Switch(checked=sim.slot !in cur.inboundExcludedSlots,enabled=editable,onCheckedChange={rt.setSimInbound(sim.slot,it)})}}
         val oneSim=h.sims.count{it.slot !in cur.inboundExcludedSlots}==1
-        val prerequisites=verified&&h.holdsDialer&&h.shizuku.name=="CONNECTED"&&oneSim
+        val prerequisites=(digital||verified)&&h.holdsDialer&&h.shizuku.name=="CONNECTED"&&oneSim
         val mayEnable=editable&&prerequisites&&(if(digital) KolPcm.tester(number)!=null else armed)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text(if(digital)"ChatGPT otomatik cevaplama" else "Yerel echo otomatik cevaplama")
@@ -121,27 +98,22 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
                 val checks=listOf(
                     "Shizuku" to (h.shizuku.name=="CONNECTED"),
                     "Varsayılan telefon uygulaması" to h.holdsDialer,
-                    "ChatGPT dijital mikrofon" to verified,
+                    "Arama tetikleyicisi" to digital,
                     "Tek SIM seçimi" to oneSim,
                     "Geçerli test arayan numarası" to (KolPcm.tester(number)!=null),
                     "Telefon ayar işlemi tamamlandı" to editable
                 )
                 checks.forEach{(label,ok)->Text((if(ok)"✓ " else "✕ ")+label,color=if(ok)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)}
-                if(!verified)OutlinedButton(onClick={browserOpen=true}){Text("ChatGPT bağlantısını kontrol et")}
             }
-            Text("Tek arama / 90 saniye. Ses kanalları hazır değilse otomatik bağlantı kurulmaz.")
+            Text("Tek arama / 90 saniye. Arama geldiğinde tarayıcı açılır. İki ses kanalı hazır olmazsa görüşme cevaplanmaz.")
         }
         Text(h.readinessDetail)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Yerel sesi sustur (deneysel)");Switch(checked=cur.muteEarpiece,enabled=editable,onCheckedChange={rt.setMuteEarpiece(it)})}
         Text(if(digital)"ChatGPT modu: yalnızca izinli test numarası; iki PCM kanalı hazırlanır." else "Yerel echo: arayan kişi kendi sesini geri alır.")
-        HorizontalDivider();Text("4. ChatGPT bağlantısı")
-        Button(onClick={
-            if(!digital&&editable){KolBrowserBus.selectDigital(true);digital=true;tick++}
-            browserOpen=true
-        },enabled=digital||editable){Text("ChatGPT dijital bağlantısını aç")}
-        Text("ChatGPT ayrı tam ekran görünümünde açılır; arama ayarları korunur.")
-        OutlinedButton(enabled=editable&&!digital,onClick={ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("Bağımsız fiziksel mikrofon testi")}
-        Text("Fiziksel mikrofon testi telefon görüşmesine bağlı değildir.")
+        HorizontalDivider();Text("4. Prompt ve menü")
+        if(activeSession!=null&&digital){
+            OutlinedButton(onClick={ctx.startActivity(Intent(ctx,KolCallBrowserActivity::class.java).putExtra("session_id",activeSession.id))}){Text("Arama ekranını aç")}
+        }
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Test menüsü")},modifier=Modifier.fillMaxWidth(),minLines=2)
         Button(onClick={persist("prompt",prompt);persist("menu",menu)}){Text("Prompt ve menüyü kaydet")}
@@ -151,8 +123,5 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         Button(onClick={persist("transcript",transcript);persist("summary",summary)}){Text("Test metinlerini sakla")}
         OutlinedButton(onClick={runCatching{store.delete("transcript");store.delete("summary");transcript="";summary="";notice="Test metinleri silindi"}.onFailure{notice="Silme başarısız"}}){Text("Test metinlerini sil")}
         if(notice.isNotEmpty())Text(notice)
-    }
-        }
-        }
     }
 }
