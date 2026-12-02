@@ -2,6 +2,11 @@ package io.github.sparkcyf.voicesipagent.app
 
 import io.github.sparkcyf.voicesipagent.voice.*
 import java.util.UUID
+import android.content.Context
+import android.content.Intent
+import android.app.KeyguardManager
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -14,6 +19,8 @@ internal object KolBrowserBus {
         private set
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
     class Session {
+        val id=UUID.randomUUID().toString()
+        @Volatile var browserDetail="ChatGPT ekranı açılıyor"
         val input=ArrayBlockingQueue<ByteArray>(8)
         val output=ArrayBlockingQueue<ByteArray>(8)
         @Volatile var lastGood=System.nanoTime()
@@ -26,16 +33,16 @@ internal object KolBrowserBus {
     private var armedUntil=0L
     @Volatile var session:Session?=null
         private set
-    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!ok){allowed=null;session=null};status=if(ok){if(digital)"ChatGPT sayfası hazır" else "Yerel PCM testi başarılı"}else "PCM hazır değil"}
+    @Synchronized fun verified(ok:Boolean){pageVerified=ok;if(!digital){if(!ok){allowed=null;session=null};status=if(ok)"Yerel PCM testi başarılı" else "PCM hazır değil"}}
     @Synchronized fun arm(number:String):Boolean {
-        if(!pageVerified||session!=null)return false
+        if((!digital&&!pageVerified)||session!=null)return false
         allowed=KolPcm.tester(number)?:return false
         armedUntil=System.nanoTime()+TimeUnit.SECONDS.toNanos(90)
         status="Bir kişisel test araması için hazır";return true
     }
     @Synchronized fun ready():Boolean {
         if(allowed!=null&&System.nanoTime()>armedUntil){allowed=null;status="Test süresi doldu"}
-        return pageVerified&&(allowed!=null||session!=null)
+        return (digital||pageVerified)&&(allowed!=null||session!=null)
     }
     @Synchronized fun begin(number:String):Session? {
         val n=KolPcm.tester(number)?:return null
@@ -46,7 +53,8 @@ internal object KolBrowserBus {
     @Synchronized fun finish(s:Session){if(session===s){session=null;status="Test bitti; yeniden eşleştir"}}
     @Synchronized fun disarm(){allowed=null;session=null;status="Test kapalı"}
 }
-internal class KolBrowserEndpoint(private val pcm:PcmFormat):CallEndpoint,AutoCloseable {
+internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Context):CallEndpoint,AutoCloseable {
+    private val main=Handler(Looper.getMainLooper())
     override val name="kol-local-browser-test"
     private val timer=Executors.newSingleThreadScheduledExecutor()
     @Volatile private var closed=false
@@ -59,7 +67,22 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat):CallEndpoint,AutoCl
         val s=if(closed||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
-        active=leg;leg.start();return leg
+        active=leg;leg.start()
+        if(KolBrowserBus.digital){
+            main.post{
+                if(KolBrowserBus.session!==s)return@post
+                if(app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==true){
+                    s.browserDetail="Telefon kilitli; ekranın kilidini aç"
+                    return@post
+                }
+                runCatching{
+                    app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
+                        .putExtra("session_id",s.id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure{s.browserDetail="Tarayıcı açılamadı: "+it.javaClass.simpleName}
+            }
+        }
+        return leg
     }
     @Synchronized override fun close(){closed=true;active?.hangup(HangupCause.NORMAL);timer.shutdownNow()}
     private inner class Leg(id:String,target:String,private val s:KolBrowserBus.Session?):
