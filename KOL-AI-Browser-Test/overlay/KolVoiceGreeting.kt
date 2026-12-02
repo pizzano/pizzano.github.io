@@ -9,7 +9,7 @@ import org.json.JSONObject
 // This helper cannot change the media session, start/stop Voice, or navigate.
 internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.Session, private val web:WebView){
     private val config=KolExtensionConfig.get(ctx)
-    private val prompt=if(config.enabled&&ctx.getSharedPreferences("kol_single_panel",Context.MODE_PRIVATE).getBoolean("greeting",true)) "Start samtalen nå. Si: «"+config.greeting+"» Vent på kunden og følg prosjektets instrukser." else null
+    private val prompt=if(config.enabled)"Si høyt nå, kun denne setningen: «"+config.greeting+"»" else null
     private var started=false
     private var busy=false
     private var finished=false
@@ -22,14 +22,14 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
     }.getOrDefault(false)
     fun tick(){
-        if(finished||busy||KolBrowserBus.session!==session||!session.disclosurePlayed||!session.transferAllowed||!session.micReady||!trusted())return
+        if(finished||busy||KolBrowserBus.session!==session||!session.voiceReady||!trusted())return
         val p=prompt
         if(p.isNullOrBlank()){finished=true;status="Karşılama kapalı";return}
         if(!started){
             started=true;busy=true;status="Karşılama: sesli ekranda deneniyor"
             val js="""
                 (() => {
-                  if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.micReady)return 'skipped';
+                  if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready)return 'skipped';
                   if(window.__kolVoiceGreetingResult)return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
                   const shown=e=>{
@@ -84,7 +84,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   if(value()!==norm(text)){clearOwn();return result('write-failed');}
                   let checks=0;
                   const attempt=()=>{
-                    if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.micReady||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
+                    if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
                     const b=send();
                     if(b){
                       result('submitted');

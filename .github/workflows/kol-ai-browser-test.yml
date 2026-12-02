@@ -1,5 +1,5 @@
-name: KOL AI Browser v0.9.8 UX APK
-# Build v0.9.8.
+name: KOL AI Browser v0.9.7 Restored APK
+# Build v0.9.7.
 on:
   push:
     branches: [kol-ai-browser-ux-v097]
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v098.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v097-restored.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v098.apk > SHA256SUMS.txt)
-          echo 'v0.9.8 APK: single screen control panel, saved switches, direct project URL and short remote greeting. Existing audio bridge and remote settings retained. Real-device behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v097-restored.apk > SHA256SUMS.txt)
+          echo 'v0.9.7 restored: standard ChatGPT URL, previous audio bridge and UI, short remotely editable greeting. Version code 18 permits update over v0.9.8. Real-device behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v098-APK
+          name: KOL-AI-v097-restored-APK
           path: output/
           if-no-files-found: error
