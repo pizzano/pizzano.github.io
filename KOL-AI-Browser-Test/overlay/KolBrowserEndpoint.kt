@@ -18,7 +18,7 @@ internal object KolBrowserBus {
     @Volatile var digital=true
         private set
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
-    class Session {
+    class Session(val callerKey:String?,val preapproved:Boolean) {
         val id=UUID.randomUUID().toString()
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
@@ -33,6 +33,13 @@ internal object KolBrowserBus {
         private set
     @Volatile var status="Otomatik cevaplama kapalı"
     @Volatile private var enabled=false
+    private var nextApproved:String?=null
+    private var nextApprovedUntil=0L
+    @Synchronized fun approveNext(s:Session){
+        if(session!==s||!s.transferAllowed||s.callerKey==null)return
+        nextApproved=s.callerKey
+        nextApprovedUntil=System.nanoTime()+TimeUnit.MINUTES.toNanos(5)
+    }
     @Volatile var session:Session?=null
         private set
     @Synchronized fun verified(ok:Boolean){pageVerified=ok}
@@ -43,7 +50,10 @@ internal object KolBrowserBus {
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
         if(!enabled||session!=null||!digital)return null
-        return Session().also{session=it;status="Gelen arama • 2 saniye sonra cevaplanacak"}
+        val key=KolPcm.tester(number)
+        val preapproved=key!=null&&key==nextApproved&&System.nanoTime()<nextApprovedUntil
+        nextApproved=null;nextApprovedUntil=0L
+        return Session(key,preapproved).also{session=it;status="Gelen arama • 2 saniye sonra cevaplanacak"}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
@@ -52,7 +62,7 @@ internal object KolBrowserBus {
         }
     }
     @Synchronized fun disarm(){
-        enabled=false
+        enabled=false;nextApproved=null;nextApprovedUntil=0L
         session?.let{it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
         session=null;status="Otomatik cevaplama kapalı"
     }
