@@ -1,7 +1,7 @@
-name: KOL AI Browser mic trigger v0.7 APK
+name: KOL AI Browser auto cycle v0.8 APK
 on:
   push:
-    branches: [kol-ai-browser-mic-v07]
+    branches: [kol-ai-browser-auto-v08]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -66,14 +66,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v07.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v08.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v07.apk > SHA256SUMS.txt)
-          echo 'Mic trigger APK: rendered-page readiness gate; automatic consent dialog or preapproved next test call; eSpeak disabled. Real-device automation unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v08.apk > SHA256SUMS.txt)
+          echo 'Automatic cycle APK: one-time local disclosure recording, no DTMF or per-call confirmation dialog, 2s answer, rendered-page readiness gate, automatic Voice, session cleanup. Real-device automation unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v07-APK
+          name: KOL-AI-v08-APK
           path: output/
           if-no-files-found: error
