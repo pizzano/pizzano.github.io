@@ -44,6 +44,7 @@ internal object KolBrowserBus {
         val output=ArrayBlockingQueue<ByteArray>(24)
         @Volatile var autoEndRequested=false
         @Volatile var summaryUiReady=false
+        @Volatile var mediaEnded=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
         @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
@@ -223,6 +224,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             if(!ended.compareAndSet(false,true))return
             watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=draft;KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
+            s?.mediaEnded=true
         }
     }
 }

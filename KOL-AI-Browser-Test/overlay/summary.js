@@ -21,7 +21,7 @@
      const b=buttons(c.endLabels);
      if(b.length===1){if(state.endClicks<2&&Date.now()-state.lastClick>1800){state.lastClick=Date.now();state.endClicks++;b[0].click();}return {state:'voice'};}
      if(b.length>1||document.querySelector('[data-testid="avatar-overlay-voice-orb"]')?.getClientRects().length)return {state:'voice'};
-     if(!route()||!messages().some(m=>role(m)==='user'&&text(m).includes(c.callAnchor)))return {state:'transcript'};
+     if(!route()||messages().filter(m=>role(m)==='user'&&text(m).includes(c.callAnchor)).length!==1)return {state:'transcript'};
      state.path=route();state.phase='compose';
      // Once Voice closes, terminate any remaining virtual tracks; no phone PCM is connected.
      try{window.__kolDigitalMic?.stop()}catch(_){}
@@ -50,6 +50,7 @@
    const ms=messages();let at=-1;
    for(let i=0;i<ms.length;i++)if(role(ms[i])==='user'&&text(ms[i]).includes(c.marker)&&text(ms[i]).includes(c.promptAnchor))at=i;
    if(at<0)return {state:'reply'};
+   if(!ms.slice(0,at).some(m=>role(m)==='user'&&text(m).includes(c.callAnchor)))return {state:'error'};
    const after=ms.slice(at+1);
    if(after.some(m=>role(m)==='user'))return {state:'error'};
    const responses=after.filter(m=>role(m)==='assistant');

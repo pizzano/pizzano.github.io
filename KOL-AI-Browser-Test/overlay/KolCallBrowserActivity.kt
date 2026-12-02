@@ -21,6 +21,7 @@ class KolCallBrowserActivity:Activity(){
     private var greetingTick=0L
     private var ending=false
     private var postCall:KolPostCallSummary?=null
+    private var mediaEndWaitAt=0L
     private var duplexReadyAt=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
@@ -33,7 +34,12 @@ class KolCallBrowserActivity:Activity(){
             if(s==null){finish();return}
             if(KolBrowserBus.session!==s){
                 if(KolBrowserBus.summarySessionId==s.id&&!isFinishing){
-                    if(postCall==null)startSummary(s)
+                    if(postCall==null){
+                        if(mediaEndWaitAt==0L)mediaEndWaitAt=android.os.SystemClock.elapsedRealtime()
+                        if(s.mediaEnded)startSummary(s)
+                        else if(android.os.SystemClock.elapsedRealtime()-mediaEndWaitAt>3000L){KolBrowserBus.summaryStatus="Arama kapanışı doğrulanamadı • özet alınmadı";KolBrowserBus.releaseSummary(s.id);finish()}
+                        else handler.postDelayed(this,100L)
+                    }
                 }else finish()
                 return
             }
@@ -101,7 +107,7 @@ class KolCallBrowserActivity:Activity(){
                 KolBrowserBus.pendingDraft=result
                 KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
                 if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,result)}}.start()
-            }else KolBrowserBus.summaryStatus="Özet alınamadı • sohbet geçmişini kontrol et"
+            }else KolBrowserBus.summaryStatus="Son aramanın özeti alınamadı • varsa gösterilen taslak önceki aramaya ait"
             KolBrowserBus.releaseSummary(s.id)
             // No automatic printing or SMS; operator checks the extracted order first.
             finish()

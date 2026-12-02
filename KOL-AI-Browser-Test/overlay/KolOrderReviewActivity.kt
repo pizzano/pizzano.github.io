@@ -36,7 +36,7 @@ class KolOrderReviewActivity:Activity(){
         if(config.smsEnabled)button("SMS taslağı"){val t=editor.text.toString().trim();if(t.isNotBlank())runCatching{startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")).putExtra("sms_body",config.smsPrefix+" "+t))}.onFailure{state.text="SMS uygulaması açılamadı"}}
         if(config.printEnabled&&config.directPrintEnabled)button("Epson • doğrudan yazdır"){
             val t=editor.text.toString().trim()
-            if(t.isBlank()||printing)return@button
+            if(t.isBlank()||printing||t.startsWith("INGEN BESTILLING"))return@button
             val again=printedText==t
             android.app.AlertDialog.Builder(this).setMessage(if(again)"Bu fiş daha önce gönderildi veya sonucu belirsiz. Yazıcıyı kontrol ettin mi?" else "Siparişi kontrol ettin mi? Epson'a gönderilsin mi?")
                 .setPositiveButton("Yazdır"){_,_->

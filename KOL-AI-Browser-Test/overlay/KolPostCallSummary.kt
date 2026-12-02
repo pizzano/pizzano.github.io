@@ -14,7 +14,7 @@ internal class KolPostCallSummary(ctx:Context,private val session:KolBrowserBus.
     private val script=ctx.assets.open("kol-summary.js").bufferedReader().use{it.readText()}
     private val config=session.remoteConfig
     private val marker="KOL_"+session.id.replace("-","")
-    private val anchor=config.openingPrompt.take(70).trim()
+    private val anchor="CALL_"+session.id.replace("-","")
     private val promptAnchor="KJØKKENUTKAST"
     private val request=promptAnchor+": "+config.summaryPrompt+" Svar med "+marker+"_BEGIN etterfulgt av gyldig JSON og "+marker+"_END. JSON: {\"confirmed\":false,\"items\":[{\"qty\":1,\"name\":\"\",\"size\":\"\",\"notes\":[\"\"]}],\"pickup\":\"\",\"uncertainty\":\"\"}. Bruk tom streng for ukjent. Ingen markdown."
     private val args=JSONObject().put("marker",marker).put("callAnchor",anchor).put("prompt",request).put("promptAnchor",promptAnchor)
