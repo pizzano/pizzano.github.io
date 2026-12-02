@@ -16,6 +16,9 @@ class KolCallBrowserActivity:Activity(){
     private lateinit var status:TextView
     private lateinit var mic:Button
     private var autoStarted=false
+    private var greeting:KolVoiceGreeting?=null
+    private var greetingInitialized=false
+    private var greetingTick=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
     private var coldRetried=false
@@ -56,6 +59,16 @@ class KolCallBrowserActivity:Activity(){
                     attachBrowser(s,null)
                 }
             }
+            if(s.voiceReady&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
+                greetingTick=android.os.SystemClock.elapsedRealtime()+300
+                if(!greetingInitialized){
+                    greetingInitialized=true
+                    greeting=runCatching{harness?.let{KolVoiceGreeting(this@KolCallBrowserActivity,s,it.web)}}.getOrNull()
+                }
+                runCatching{greeting?.tick()}
+            }
+            greeting?.let{status.text=status.text.toString()+" • "+it.status}
+            mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
             status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()
             handler.postDelayed(this,100)
         }
@@ -118,6 +131,7 @@ class KolCallBrowserActivity:Activity(){
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
+        greeting=null
         wakeLock?.let{if(it.isHeld)it.release()};wakeLock=null
         harness?.close();harness=null
         ownSession?.let{s->
