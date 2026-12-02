@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,9 +34,13 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
     LaunchedEffect(cur.takeover,armed){if(cur.takeover&&!armed)rt.setTakeover(false)}
     val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
     fun persist(id:String,value:String){notice=runCatching{store.save(id,value);"Yerel kayıt tamamlandı"}.getOrElse{"Kayıt başarısız"}}
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    val scroll=rememberScrollState()
+    var browserY by remember{mutableIntStateOf(0)}
+    val activeSession=remember(tick){KolBrowserBus.session}
+    LaunchedEffect(activeSession,digital){if(activeSession!=null&&digital)scroll.animateScrollTo(browserY.coerceIn(0,scroll.maxValue))}
+    Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.2 • Dijital mikrofon deneyi")
+        Text("V0.3 • Otomatik Voice ve çift yönlü PCM deneyi")
         Text("1. Shizuku: "+when(h.shizuku.name){
             "CONNECTED"->"Bağlı"
             "STOPPED"->"Bağlantı kapalı"
@@ -62,7 +68,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         if(digital&&remote!=null){
             Text(remember(tick){remote.detail})
             Text("Önce ChatGPT'de oturum aç, promptu yapıştır ve Voice'u başlat. Sonra kendi test numaranı eşleştir.")
-            AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().height(540.dp))
+            AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().height(540.dp).onGloballyPositioned{browserY=(it.positionInRoot().y+scroll.value).toInt()})
             Text("Arayanın sesi ChatGPT'nin sanal mikrofonuna gönderilir. ChatGPT yanıt sesi henüz arayana gönderilmez.")
         }else{
             AndroidView(factory={harness.web},modifier=Modifier.fillMaxWidth().height(110.dp))
@@ -76,7 +82,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Otomatik cevaplama (test)");Switch(checked=cur.takeover,enabled=cur.takeover||editable&&armed&&h.sims.count{it.slot !in cur.inboundExcludedSlots}==1,onCheckedChange={on->if(!on)KolBrowserBus.disarm();setTakeover(on)})}
         Text(h.readinessDetail)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Yerel sesi sustur (deneysel)");Switch(checked=cur.muteEarpiece,enabled=editable,onCheckedChange={rt.setMuteEarpiece(it)})}
-        Text(if(digital)"Dijital giriş modu: yalnızca izinli test numarası; karşı tarafa ses dönüşü yok." else "Yerel echo: arayan kişi kendi sesini geri alır.")
+        Text(if(digital)"ChatGPT modu: yalnızca izinli test numarası; iki PCM kanalı hazırlanır." else "Yerel echo: arayan kişi kendi sesini geri alır.")
         HorizontalDivider();Text("4. ChatGPT Browser (bağımsız test)")
         Button(enabled=editable&&!digital,onClick={KolBrowserBus.disarm();ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("chatgpt.com aç")}
         Text("Bu düğme yalnızca ayrı fiziksel mikrofon testi içindir.")
