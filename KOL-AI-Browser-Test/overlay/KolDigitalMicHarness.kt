@@ -64,7 +64,7 @@ internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
                     val returned=state?.optInt("remoteFrames")?:0
                     val clicks=state?.optInt("clicks")?:0
                     detail=if(session==null){
-                        if(available)"Mikrofon etkin • ChatGPT hazır • test aramasını hazırla" else "Mikrofon bekliyor: oturum aç ve ChatGPT sayfasına bir kez dokun"
+                        if(available)"Mikrofon etkin • ChatGPT hazır • test aramasını hazırla" else if(state?.optBoolean("installed")!=true)"Dijital mikrofon bileşeni yüklenmedi" else "Mikrofon bekliyor: oturum aç ve ChatGPT sayfasına bir kez dokun"
                     }else "Mikrofon etkin: $micPrepared • Voice: $clicks deneme • Giriş: $inputReady ($packets PCM) • Dönüş: $returnReady ($returned PCM)"
                     if(session!=null&&KolBrowserBus.session===session){
                         session.voiceReady=micPrepared&&inputReady&&returnReady
@@ -93,12 +93,15 @@ internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
                 return !allowed
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){loaded=false;publishReady(false);if(KolBrowserBus.digital)KolBrowserBus.disarm();detail="Açılıyor: "+(url?.let{Uri.parse(it).host}?:"")}
-            override fun onPageFinished(view:WebView,url:String?){loaded=trusted(url)}
+            override fun onPageFinished(view:WebView,url:String?){loaded=trusted(url);if(loaded)detail="Sayfa yüklendi • dijital mikrofon kontrol ediliyor"}
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){if(request.isForMainFrame){loaded=false;publishReady(false);detail="Sayfa hatası "+error.errorCode}}
             override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,error:WebResourceResponse){if(request.isForMainFrame){loaded=false;publishReady(false);detail="HTTP "+error.statusCode}}
             override fun onReceivedSslError(view:WebView,handler:SslErrorHandler,error:android.net.http.SslError){handler.cancel();loaded=false;publishReady(false);detail="Güvenli HTTPS bağlantısı doğrulanamadı."}
         }
         web.webChromeClient=object:WebChromeClient(){
+            override fun onProgressChanged(view:WebView,newProgress:Int){
+                if(!loaded&&trusted(view.url)&&newProgress<100)detail="ChatGPT yükleniyor: %$newProgress"
+            }
             // A physical microphone or camera is never granted in digital mode.
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
         }
