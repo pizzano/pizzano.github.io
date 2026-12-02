@@ -10,6 +10,26 @@ import org.json.JSONTokener
 
 // Explicit local action only. No page text, input values, URLs, IDs, scripts, cookies or network upload.
 internal object KolDomDiagnostic {
+    fun inspectTree(ctx:Context,web:WebView){
+        android.app.AlertDialog.Builder(ctx).setTitle("Web geliştirici • HTML ağacı")
+            .setMessage("Sadece kendi deneme aramanda metinleri kopyala. Görünür Voice ağacı ve seçici sonuçları yerel panoya yazılır. Sayfa dışındaki giriş alanları, çerezler ve gizli değerler alınmaz.")
+            .setNeutralButton("İptal",null)
+            .setNegativeButton("Yalnızca yapı"){_,_->copyTree(ctx,web,false)}
+            .setPositiveButton("Test metni + yapı"){_,_->copyTree(ctx,web,true)}.show()
+    }
+    private fun copyTree(ctx:Context,web:WebView,includeText:Boolean){
+        val u=Uri.parse(web.url.orEmpty())
+        if(u.scheme!="https"||u.host!="chatgpt.com"||(u.port!=-1&&u.port!=443))return
+        val cfg=KolExtensionConfig.get(ctx)
+        val args=org.json.JSONObject().put("includeText",includeText).put("endLabels",org.json.JSONArray(cfg.endLabels)).put("selectors",org.json.JSONArray(cfg.readerSelectors))
+        val script=runCatching{ctx.assets.open("kol-web-inspector.js").bufferedReader().use{it.readText()}}.getOrElse{return}
+        web.evaluateJavascript("(function(){const KOL_INSPECT_OPTIONS="+args.toString()+";return "+script+";})()"){raw->
+            val data=runCatching{JSONTokener(raw?:"null").nextValue() as String}.getOrDefault("")
+            if(data.isBlank()||data.length>180000){Toast.makeText(ctx,"HTML ağacı çok büyük veya alınamadı",Toast.LENGTH_SHORT).show();return@evaluateJavascript}
+            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("KOL Web ağacı",data))
+            Toast.makeText(ctx,"HTML ağacı panoya kopyalandı",Toast.LENGTH_SHORT).show()
+        }
+    }
     fun copyTextTest(ctx:Context,web:WebView){
         android.app.AlertDialog.Builder(ctx).setTitle("Metin okuyucu testi").setMessage("Yalnızca kişisel bilgi içermeyen deneme aramasında kullan. Son konuşma parçaları panoya kopyalanacak; gerçek müşteri siparişlerini paylaşma.")
             .setNegativeButton("İptal",null).setPositiveButton("Test metnini kopyala"){_,_->

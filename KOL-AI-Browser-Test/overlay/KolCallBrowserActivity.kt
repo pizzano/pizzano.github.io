@@ -175,6 +175,7 @@ class KolCallBrowserActivity:Activity(){
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{if(KolBrowserBus.session===s){KolBrowserBus.finish(s);handler.removeCallbacks(watch);handler.post(watch)}}},LinearLayout.LayoutParams(0,-2,1f))
         layout.addView(Button(this).apply{text="HTML teşhisini kopyala";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copy(this@KolCallBrowserActivity,it)}}})
         layout.addView(Button(this).apply{text="METİN TESTİNİ KOPYALA";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copyTextTest(this@KolCallBrowserActivity,it)}}})
+        layout.addView(Button(this).apply{text="WEB GELİŞTİRİCİ / HTML AĞACI";setOnClickListener{harness?.web?.let{KolDomDiagnostic.inspectTree(this@KolCallBrowserActivity,it)}}})
         layout.addView(bar)
         setContentView(layout)
         browserContainer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}

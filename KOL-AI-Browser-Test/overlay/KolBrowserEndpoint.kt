@@ -127,6 +127,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private val ended=AtomicBoolean(false)
         private var disclosureFrame=0
         private var initialToneFrame=0
+        private var initialSilenceFrame=0
         private var waitingFrame=0
         private var ringbackFinished=false
         private var outputPrimed=false
@@ -148,6 +149,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(session.firstMediaInMs==0L)session.firstMediaInMs=session.elapsed()
                 // Start the local ring immediately on the first available telephone PCM frame.
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
+                if(initialSilenceFrame<session.remoteConfig.initialSilenceFrames){initialSilenceFrame++;return pcm.silence()}
                 if(initialToneFrame<session.remoteConfig.initialRingFrames){
                     val offset=initialToneFrame++*480
                     val first=waitTone.copyOfRange(offset,offset+480)

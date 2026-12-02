@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
             while(true){
                 if(KolBrowserBus.arm()){
                     rt.setKeepDefaultDialer(true)
-                    rt.setMuteEarpiece(false)
+                    rt.setMuteEarpiece(KolExtensionConfig.get(ctx).localOutputMute)
                     setTakeover(true)
                 }
                 delay(3000)
@@ -87,7 +87,7 @@ import kotlinx.coroutines.delay
         }
     }
     LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
-    LaunchedEffect(Unit){while(true){if(KolBrowserBus.session==null)KolExtensionConfig.refresh(ctx);delay(60000)}}
+    LaunchedEffect(Unit){while(true){if(KolExtensionConfig.idle())KolExtensionConfig.refresh(ctx);delay(60000)}}
     LaunchedEffect(stopped,announcementReady){
         while(!stopped){
             if(KolBrowserBus.session==null&&KolBrowserBus.summarySessionId==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
@@ -127,7 +127,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v1.3.5",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v2.0.0",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }
@@ -219,7 +219,17 @@ import kotlinx.coroutines.delay
                     Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
                     Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
-                    OutlinedButton(enabled=activeSession==null,onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}
+                    OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}
+                    OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={extensionStatus=runCatching{KolExtensionConfig.rollback(ctx)}.getOrDefault("Geri dönüş başarısız")}){Text("Önceki JS ayarlarına dön")}
+                    val proposal=remember(tick){KolExtensionConfig.get(ctx).assistantSelector}
+                    val approved=remember(tick){KolExtensionConfig.get(ctx).approvedAssistantSelector}
+                    Text("Web metin seçicisi: "+(if(proposal.isBlank())"Henüz öneri yok" else proposal),style=MaterialTheme.typography.bodySmall)
+                    if(proposal.isNotBlank()&&proposal!=approved)OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={
+                        android.app.AlertDialog.Builder(ctx).setTitle("Asistan metin alanını doğrula").setMessage("Yalnızca gerçek deneme aramasında asistan metni olduğu doğrulanan seçiciyi onayla. Yanlış seçici aramayı erken kapatabilir.\n"+proposal)
+                            .setPositiveButton("Onayla"){_,_->extensionStatus=runCatching{KolExtensionConfig.approveSelector(ctx,proposal)}.getOrDefault("Onay başarısız")}
+                            .setNegativeButton("İptal",null).show()
+                    }){Text("Asistan seçicisini onayla")}
+                    if(approved.isNotBlank())OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={extensionStatus=runCatching{KolExtensionConfig.revokeSelector(ctx)}.getOrDefault("İşlem başarısız")}){Text("Seçici onayını kaldır")}
                     Text("Karşılama: "+remember(tick){KolExtensionConfig.get(ctx).greeting},style=MaterialTheme.typography.bodySmall)
                     if(notice.isNotBlank())Text(notice,color=gold)
                 }

@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v6.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v2-engine/KOL-AI-Browser-Test/v2/settings.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Ikke gjenta hele bestillingen underveis. Oppsummer én gang når kunden er ferdig, be om bekreftelse, og avslutt etter bekreftelse med «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert uten systembekreftelse."
@@ -36,14 +36,16 @@ internal object KolExtensionConfig {
         val farewellPhrases:List<String> = listOf("Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Vi ses"),
         val summaryEnabled:Boolean=true,val summaryPrompt:String="Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",val summaryTimeoutMs:Int=45000,val summaryStableMs:Int=1500,
         val summaryStopLabels:List<String> = listOf("Stop generating","Stopp generering","Stop response"),val summaryStopIds:List<String> = listOf("stop-button"),
-        val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30){
+        val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30,
+        val readerSelectors:List<String> = listOf("p > span"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
             .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
             .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
             .put("endLabels",JSONArray(endLabels)).put("roleAttributes",JSONArray(roleAttributes))
             .put("voiceStartTestIds",JSONArray(voiceStartTestIds)).put("remoteSpeechThreshold",remoteSpeechThreshold)
             .put("callerSpeechThreshold",callerSpeechThreshold)
-            .put("captionTestIds",JSONArray(captionTestIds)).put("completionPhrases",JSONArray(completionPhrases)).put("farewellPhrases",JSONArray(farewellPhrases)).toString()
+            .put("captionTestIds",JSONArray(captionTestIds)).put("completionPhrases",JSONArray(completionPhrases)).put("farewellPhrases",JSONArray(farewellPhrases))
+            .put("readerSelectors",JSONArray(readerSelectors)).put("assistantSelector",approvedAssistantSelector).put("domProbeMs",domProbeMs).put("paragraphProbeMs",paragraphProbeMs).put("muteScanMs",muteScanMs).toString()
     }
     @Volatile private var current=Config()
     @Volatile private var initialized=false
@@ -55,7 +57,7 @@ internal object KolExtensionConfig {
         require(s.startsWith(PREFIX)&&s.endsWith(";"))
         val o=JSONObject(s.removePrefix(PREFIX).dropLast(1))
         val version=o.optInt("apiVersion")
-        require(version in 1..6)
+        require(version in 1..7)
         require(o.get("enabled") is Boolean&&o.get("greeting") is String)
         fun boundedText(v:String,max:Int)=v.trim().also{require(it.length in 1..max&&it.none{c->c.isISOControl()})}
         val greeting=boundedText(o.getString("greeting"),160)
@@ -65,7 +67,8 @@ internal object KolExtensionConfig {
         val engine=setOf("localStt","localHistory","printEnabled","smsEnabled","sttConfidencePercent","receiptTitle","smsPrefix")
         val captions=setOf("captionTestIds","completionPhrases","farewellPhrases")
         val post=setOf("summaryEnabled","summaryPrompt","summaryTimeoutMs","summaryStableMs","summaryStopLabels","summaryStopIds","initialRingFrames","directPrintEnabled","receiptFontSize")
-        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version==6&&it in post)})
+        val web=setOf("readerSelectors","assistantSelector","domProbeMs","paragraphProbeMs","muteScanMs","initialSilenceFrames","localOutputMute")
+        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version>=6&&it in post)||(version==7&&it in web)})
         fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
         require(o.get("autoEnd") is Boolean)
         val arr=o.getJSONArray("endPhrases")
@@ -74,7 +77,7 @@ internal object KolExtensionConfig {
         val basic=Config(o.getBoolean("enabled"),greeting,boundedText(o.getString("openingPrompt"),800),
             number("greetingDelayMs",0..2000),o.getBoolean("autoEnd"),phrases,
             number("endQuietMs",1800..6000),number("endStableMs",2000..8000),
-            number("micLeadMs",60..240),number("outputBufferFrames",4..12),number("pollMs",15..40))
+            number("micLeadMs",60..240),number("outputBufferFrames",4..18),number("pollMs",15..40))
         if(version==2)return basic
         fun strings(key:String):List<String>{val ar=o.getJSONArray(key);require(ar.length() in 1..20);return (0 until ar.length()).map{boundedText(ar.getString(it),80)}.distinct()}
         fun ids(key:String)=strings(key).also{require(it.all{v->v.matches(Regex("[a-zA-Z0-9_-]{1,80}"))})}
@@ -91,21 +94,56 @@ internal object KolExtensionConfig {
         if(version==4)return local
         val live=local.copy(captionTestIds=ids("captionTestIds"),completionPhrases=strings("completionPhrases"),farewellPhrases=strings("farewellPhrases"))
         if(version==5)return live
-        return live.copy(summaryEnabled=flag("summaryEnabled"),summaryPrompt=boundedText(o.getString("summaryPrompt"),1000),summaryTimeoutMs=number("summaryTimeoutMs",15000..60000),summaryStableMs=number("summaryStableMs",1000..5000),summaryStopLabels=strings("summaryStopLabels"),summaryStopIds=ids("summaryStopIds"),initialRingFrames=number("initialRingFrames",10..50),directPrintEnabled=flag("directPrintEnabled"),receiptFontSize=number("receiptFontSize",22..36))
+        val base=live.copy(summaryEnabled=flag("summaryEnabled"),summaryPrompt=boundedText(o.getString("summaryPrompt"),1000),summaryTimeoutMs=number("summaryTimeoutMs",15000..60000),summaryStableMs=number("summaryStableMs",1000..5000),summaryStopLabels=strings("summaryStopLabels"),summaryStopIds=ids("summaryStopIds"),initialRingFrames=number("initialRingFrames",10..50),directPrintEnabled=flag("directPrintEnabled"),receiptFontSize=number("receiptFontSize",22..36))
+        if(version==6)return base
+        // Small CSS grammar: tag/class and selected semantic attributes only. No code, URLs or arbitrary attribute access.
+        fun selector(raw:String):String{
+            val v=raw.trim()
+            require(v.length in 1..200)
+            val atom=Regex("""(?:div|p|span|section|article|main|\\.[A-Za-z0-9_-]+|\\[data-testid="[A-Za-z0-9_-]+"\\]|\\[data-message-author-role="(?:assistant|user)"\\]|\\[data-message-role="(?:assistant|user)"\\]|[ >])+""")
+            require(atom.matches(v)&&v.any{it.isLetter()})
+            return v
+        }
+        val ar=o.getJSONArray("readerSelectors");require(ar.length() in 1..8)
+        val proposed=o.getString("assistantSelector").trim().let{if(it.isEmpty())it else selector(it)}
+        return base.copy(readerSelectors=(0 until ar.length()).map{selector(ar.getString(it))}.distinct(),
+            assistantSelector=proposed,domProbeMs=number("domProbeMs",150..800),paragraphProbeMs=number("paragraphProbeMs",300..2000),
+            muteScanMs=number("muteScanMs",150..1000),initialSilenceFrames=number("initialSilenceFrames",0..200),localOutputMute=flag("localOutputMute"))
     }
     fun get(ctx:Context):Config{
         synchronized(this){
             if(!initialized){
                 val cached=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("last_good",null)
-                if(cached!=null)runCatching{current=parse(cached);status="Eklenti ayarları: son geçerli sürüm"}
+                runCatching{current=parse(cached?:ctx.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()});status=if(cached!=null)"Eklenti ayarları: son geçerli sürüm" else "JS motoru: paketli ayarlar"}
                 initialized=true
             }
-            return current
+            val approved=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).getString("approved_selector","")
+            return current.copy(approvedAssistantSelector=current.assistantSelector.takeIf{it.isNotBlank()&&it==approved}.orEmpty())
         }
+    }
+    fun idle()=KolBrowserBus.session==null&&KolBrowserBus.summarySessionId==null
+    @Synchronized fun approveSelector(ctx:Context,selector:String):String{
+        check(idle())
+        require(selector.isNotBlank()&&get(ctx).assistantSelector==selector)
+        check(ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).edit().putString("approved_selector",selector).commit())
+        return "Seçici onaylandı • sonraki aramada kullanılacak"
+    }
+    @Synchronized fun revokeSelector(ctx:Context):String{
+        check(idle());ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).edit().remove("approved_selector").apply()
+        return "Seçici onayı kaldırıldı"
+    }
+    @Synchronized fun rollback(ctx:Context):String{
+        check(idle()&&!updating)
+        val p=ctx.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE)
+        val raw=p.getString("previous_good",null)?:return "Önceki sürüm bulunamadı"
+        val next=parse(raw)
+        check(p.edit().putString("last_good",raw).remove("previous_good").remove("approved_selector").putInt("skip_revision",current.revision).commit())
+        current=next;status="Önceki ayarlar • r"+next.revision
+        return status
     }
     @Synchronized fun refresh(ctx:Context,done:(String)->Unit={}){
         get(ctx)
-        if(updating)return
+        if(updating||!idle()){done("Arama veya güncelleme devam ediyor");return}
         updating=true
         val app=ctx.applicationContext
         Thread{
@@ -120,13 +158,23 @@ internal object KolExtensionConfig {
                     val data=con.inputStream.use{input->
                         val out=java.io.ByteArrayOutputStream()
                         val buf=ByteArray(1024)
-                        while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=8192);out.write(buf,0,n)}
+                        while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=16384);out.write(buf,0,n)}
                         out.toString("UTF-8")
                     }
                     val next=parse(data)
-                    app.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).edit().putString("last_good",data).apply()
-                    current=next
-                    "Eklenti ayarları güncel • r"+next.revision
+                    synchronized(this@KolExtensionConfig){
+                        val p=app.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE)
+                        if(!idle())"Arama başladı • eski ayarlar korundu"
+                        else if(next.revision<=maxOf(current.revision,p.getInt("skip_revision",0)))"JS ayarları • r"+current.revision
+                        else{
+                            val ed=p.edit().putString("last_good",data).remove("skip_revision")
+                            val previous=p.getString("last_good",null)?:app.assets.open("kol-v2-default-settings.js").bufferedReader().use{it.readText()}
+                            ed.putString("previous_good",previous)
+                            check(ed.commit())
+                            current=next
+                            "Eklenti ayarları güncel • r"+next.revision
+                        }
+                    }
                 }finally{con.disconnect()}
             }.getOrElse{"Eklenti erişilemedi • son geçerli ayarlar"}
             status=result;updating=false

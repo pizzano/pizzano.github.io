@@ -1,8 +1,8 @@
-name: KOL AI Browser v1.3.5 Return Home APK
+name: KOL AI Browser v2.0.0 Web Engine APK
 # Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-browser-ux-v097]
+    branches: [kol-ai-v2-engine]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -26,6 +26,8 @@ jobs:
           node --check KOL-AI-Browser-Test/overlay/digital-mic.js
           node --check KOL-AI-Browser-Test/overlay/kol-extension.js
           node --check KOL-AI-Browser-Test/overlay/summary.js
+          node --check KOL-AI-Browser-Test/v2/web-inspector.js
+          node KOL-AI-Browser-Test/v2/test.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies
@@ -70,14 +72,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v135.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v200.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v135.apk > SHA256SUMS.txt)
-          echo 'v1.3.5: return existing main activity to front on hangup, retain summary WebView for bounded work, expose summary progress and failure, release reservation after browser disposal. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v200.apk > SHA256SUMS.txt)
+          echo 'v2.0.0: isolated test package, remote validated web settings, owner-approved selector, DOM tree inspector, cached revisions and rollback; existing call engine retained. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v135-APK
+          name: KOL-AI-v200-APK
           path: output/
           if-no-files-found: error

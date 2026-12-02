@@ -47,15 +47,24 @@
  }
  function sampleParagraphs(initial=false){
    if(!active)return;
-   const now=performance.now();if(!initial&&now-paragraphProbeAt<400)return;paragraphProbeAt=now;
+   const now=performance.now();if(!initial&&now-paragraphProbeAt<(cfg.paragraphProbeMs||500))return;paragraphProbeAt=now;
    const root=voiceRoot();paragraphScope=root?'Voice overlay':'Yok';if(!root)return;
-   for(const n of [...root.querySelectorAll('p')].slice(-60)){
-     if(!n.getClientRects().length||n.closest('[aria-hidden="true"],[hidden],button,[contenteditable="true"]')||!n.querySelector('span'))continue;
+   const selectors=(cfg.readerSelectors||['p > span']).slice(0,8);
+   const nodes=[...new Set(selectors.flatMap(sel=>{try{return [...root.querySelectorAll(sel)].slice(-30);}catch(e){return [];}}))].slice(-60);
+   for(const n of nodes){
+     if(!n.getClientRects().length||n.closest('[aria-hidden="true"],[hidden],button,[contenteditable="true"]')||n.closest('textarea,input,form'))continue;
      const text=visibleText(n).slice(0,500);if(!text||paragraphKeys.get(n)===text)continue;
      paragraphKeys.set(n,text);if(initial)continue;
      paragraphHistory.push({text,role:elementRole(n.closest(roleSelector))||'unknown',path:pathOf(n),ms:Math.round(now-readerStartedAt),remoteAgoMs:lastRemoteSpeech?Math.round(now-lastRemoteSpeech):null,callerAgoMs:lastCallerSpeech?Math.round(now-lastCallerSpeech):null});
      if(paragraphHistory.length>8)paragraphHistory.shift();
    }
+ }
+ function approvedCaption(){
+   const selector=cfg.assistantSelector;
+   if(!selector)return null;
+   const root=voiceRoot();if(!root)return null;
+   let nodes;try{nodes=[...root.querySelectorAll(selector)].filter(n=>n.getClientRects().length>0&&visibleText(n)&&!n.closest('[aria-hidden="true"],[hidden],button,form,textarea,input,[contenteditable="true"]')&&elementRole(n.closest(roleSelector))!=='user');}catch(e){return null;}
+   return nodes.length===1?{text:visibleText(nodes[0]),source:'Onaylı seçici',node:nodes[0]}:null;
  }
  function readAssistantCaption(){
    const candidates=[...document.querySelectorAll(captionSelector)].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true'&&!n.closest('[contenteditable="true"],textarea,input'));
@@ -63,6 +72,7 @@
    // Never guess which of two populated caption regions is the assistant.
    if(live.length===1)return {text:visibleText(live[0]),source:'Voice',node:live[0]};
    if(live.length>1)return {text:'',source:'Belirsiz',node:null};
+   const approved=approvedCaption();if(approved)return approved;
    const messages=[...document.querySelectorAll(roleSelector)].filter(n=>n.getClientRects().length>0&&!n.parentElement?.closest(roleSelector));
    const last=messages[messages.length-1];
    if(elementRole(last)==='user')callerRead=visibleText(last);
@@ -99,7 +109,7 @@
    // Only invoked by a local explicit test action, never in the PCM polling response.
    const root=voiceRoot();const safePath=pathOf;
    const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
-   return {version:'1.3.4',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
+   return {version:'2.0.0',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -112,7 +122,7 @@
      if(endCandidate&&lastCallerSpeech>=endSeen){lastThanksAt=0;resetEnd();}
      if(lastCallerSpeech>lastThanksAt)lastThanksAt=0;
    }
-   if(now-lastEndProbe<200)return endCall;
+   if(now-lastEndProbe<(cfg.domProbeMs||200))return endCall;
    lastEndProbe=now;
    sampleCaption();sampleParagraphs();
    const caption=readAssistantCaption();
@@ -135,7 +145,7 @@
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||split||(short&&(complete||priorThanks)))&&lastRemoteSpeech>=lastCallerSpeech){
+     if(freshSpeech&&(full||(event.source!=='Onaylı seçici'&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
        endCandidate=t;endSeen=now;endCall=false;
      }else{
        resetEnd();
@@ -298,7 +308,7 @@
    const b=control(cfg.endLabels);if(!b)return false;b.click();return true;
  }
  let lastMuteScan=-1000;
- function take(){const now=performance.now();if(now-lastMuteScan>=200){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
+ function take(){const now=performance.now();if(now-lastMuteScan>=(cfg.muteScanMs||200)){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
  function stop(){
    if(textObserver){textObserver.disconnect();textObserver=null;}
    readerHistory=[];readerEvents=[];lastRead=null;callerRead='';paragraphHistory=[];paragraphKeys=new WeakMap();
