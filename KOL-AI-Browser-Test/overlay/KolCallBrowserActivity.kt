@@ -104,9 +104,10 @@ class KolCallBrowserActivity:Activity(){
         postCall=KolPostCallSummary(this,s,bridge.web,{status.text=it}){result->
             if(isDestroyed||isFinishing)return@KolPostCallSummary
             if(result!=null){
-                KolBrowserBus.pendingDraft=result
+                val order=KolOrderMetadata.decorate(s,result)
+                KolBrowserBus.pendingDraft=order
                 KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
-                if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,result)}}.start()
+                if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
             }else KolBrowserBus.summaryStatus="Son aramanın özeti alınamadı • varsa gösterilen taslak önceki aramaya ait"
             KolBrowserBus.releaseSummary(s.id)
             // No automatic printing or SMS; operator checks the extracted order first.

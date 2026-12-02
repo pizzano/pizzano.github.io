@@ -20,7 +20,10 @@ internal object KolBrowserBus {
     @Volatile var digital=true
         private set
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
-    class Session {
+    class Session(number:String="") {
+        // Store only the network-provided caller number, never a guessed number from AI.
+        val callerNumber=number.trim().take(64).takeIf{it.matches(Regex("[+0-9][0-9 ()-]{2,63}"))}?.filter{it.isDigit()||it=='+'}.orEmpty()
+        val receivedAtMillis=System.currentTimeMillis()
         val id=UUID.randomUUID().toString()
         val startedAt=System.nanoTime()
         @Volatile var connectedInMs=0L
@@ -74,7 +77,7 @@ internal object KolBrowserBus {
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
         if(!enabled||session!=null||summarySessionId!=null||!digital)return null
-        return Session().also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
+        return Session(number).also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
@@ -222,7 +225,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         override fun sendDtmf(digit:Char,durationMs:Int){}
         override fun hangup(cause:HangupCause){
             if(!ended.compareAndSet(false,true))return
-            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=draft;KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
+            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=KolOrderMetadata.decorate(it,draft);KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
             s?.mediaEnded=true
         }
