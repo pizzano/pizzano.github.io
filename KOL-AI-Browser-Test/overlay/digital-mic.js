@@ -8,6 +8,23 @@
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0;
+ let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
+ // Only a visible assistant-role transcript can request hangup. Never inspect caller text for a command.
+ function checkEnd(){
+   const now=performance.now();
+   if(!active||!remoteFrames||now-lastEndProbe<400)return endCall;
+   lastEndProbe=now;
+   const messages=[...document.querySelectorAll('[data-message-author-role="assistant"],[data-message-author-role="user"]')];
+   const last=messages[messages.length-1];
+   const t=last?.getAttribute('data-message-author-role')==='assistant'?(last.innerText||'').trim().toLowerCase().replace(/\s+/g,' '):'';
+   const closing=/takk for bestillingen[.! ,]+ha en fin dag[.!]?\s*$/i.test(t);
+   if(!closing){endCandidate='';endSeen=0;endCall=false;return false;}
+   if(t!==endCandidate){endCandidate=t;endSeen=now;endCall=false;}
+   // Wait for audible farewell and quiet in both directions. No transcript => no auto hangup.
+   if(lastCallerSpeech>endSeen+300){endSeen=now;endCall=false;return false;}
+   endCall=now-endSeen>=3500&&lastRemoteSpeech>0&&lastRemoteSpeech>=endSeen-8000&&now-lastRemoteSpeech>=1800&&now-lastCallerSpeech>=1800;
+   return endCall;
+ }
  const muted=new Map();
  const live=()=>tracks.some(t=>t.readyState==='live');
  function init(){
@@ -56,7 +73,8 @@
              const bytes=new Uint8Array(960),view=new DataView(bytes.buffer);
              remotePeak=0;
              for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
-             if(queue.length>=10)queue.shift();
+             if(remotePeak>0.018)lastRemoteSpeech=performance.now();
+             if(queue.length>=24)queue.shift();
              queue.push(btoa(String.fromCharCode(...bytes)));
              remoteFrames++;pos=0;
            }
@@ -107,17 +125,19 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks,endCall:checkEnd()};
  }
  function push(encoded){
    if(!status().micReady||!Array.isArray(encoded)||encoded.length>6)return false;
    const now=context.currentTime;
-   if(next<now+0.015||next>now+0.22)next=now+0.035;
+   if(next<now+0.015)next=now+0.10;
+   if(next>now+0.60)return false;
    for(const packet of encoded){
      const raw=atob(packet);if(raw.length!==960)return false;
      const bytes=new Uint8Array(960);for(let i=0;i<960;i++)bytes[i]=raw.charCodeAt(i);
      const view=new DataView(bytes.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
      peak=0;for(let i=0;i<480;i++){out[i]=view.getInt16(i*2,true)/32768;peak=Math.max(peak,Math.abs(out[i]));}
+     if(peak>0.045)lastCallerSpeech=performance.now();
      const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
    }
    return true;
@@ -126,6 +146,7 @@
    if(active)return true;
    if(!prepareMic())return false;
    active=true;clicks=0;lastClick=0;packets=0;requested=0;queue=[];
+   lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;
    captureRemote();
    return true;
  }

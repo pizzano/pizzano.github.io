@@ -68,6 +68,12 @@ class KolCallBrowserActivity:Activity(){
                 runCatching{greeting?.tick()}
             }
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
+            if(s.autoEndRequested&&s.voiceReady){
+                // The bridge has seen the assistant's exact closing phrase and waited for silence.
+                KolBrowserBus.finish(s)
+                finish()
+                return
+            }
             mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
             status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()
             handler.postDelayed(this,100)

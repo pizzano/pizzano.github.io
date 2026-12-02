@@ -40,8 +40,9 @@ internal object KolBrowserBus {
         @Volatile var disclosurePlayed=false
         @Volatile var micReady=false
         @Volatile var voiceReady=false
-        val input=ArrayBlockingQueue<ByteArray>(8)
-        val output=ArrayBlockingQueue<ByteArray>(8)
+        val input=ArrayBlockingQueue<ByteArray>(24)
+        val output=ArrayBlockingQueue<ByteArray>(24)
+        @Volatile var autoEndRequested=false
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
@@ -108,6 +109,8 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private var initialToneFrame=0
         private var waitingFrame=0
         private var ringbackFinished=false
+        private var outputPrimed=false
+        private var outputUnderruns=0L
         private val waitTone=ShortArray(24000){i->
             val envelope=minOf(1.0,i/240.0,(23999-i)/240.0)
             (sin(2*PI*425*i/24000.0)*2400*envelope).toInt().toShort()
@@ -143,7 +146,14 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 }
                 if(session.transferAllowed&&session.voiceReady){
                     ringbackFinished=true
-                    return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
+                    // Buffer 100 ms before playback; recover from short WebView scheduling gaps.
+                    if(!outputPrimed){
+                        if(session.output.size<5)return pcm.silence()
+                        outputPrimed=true
+                    }
+                    val packet=session.output.poll()
+                    if(packet==null){outputPrimed=false;outputUnderruns++;return pcm.silence()}
+                    return KolPcm.decode(packet,pcm.frameSamples)
                 }
                 // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).
                 // Permanently stop it for this call on the first ready duplex frame.

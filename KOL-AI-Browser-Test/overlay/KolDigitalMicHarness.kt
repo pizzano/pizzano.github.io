@@ -98,7 +98,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 }else if(session.transferAllowed){
                     val g=generation
                     val frames=JSONArray()
-                    repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
+                    repeat(6){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                     busy=true
                     val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()&&a.status().prepared){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                     web.evaluateJavascript(js){raw->
@@ -132,11 +132,14 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                                 runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{KolPcm.offer(session.output,it)}
                             }
                         }
+                        if(session.voiceReady&&state?.optBoolean("endCall")==true){
+                            session.autoEndRequested=true
+                        }
                         if(session.voiceReady&&state?.optBoolean("ok")==true&&(frames.length()>0||(output?.length()?:0)>0))session.lastGood=System.nanoTime()
                     }
                 }
             }
-            handler.postDelayed(this,40)
+            handler.postDelayed(this,20)
         }
     }
     init{
