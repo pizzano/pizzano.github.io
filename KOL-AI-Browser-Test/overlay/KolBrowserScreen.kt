@@ -39,14 +39,14 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     fun openBrowser(){
         val s=KolBrowserBus.session
         if(s!=null&&s.answered){
-            ctx.startActivity(Intent(ctx,KolCallBrowserActivity::class.java).putExtra("session_id",s.id))
+            ctx.startActivity(Intent(ctx,KolCallBrowserActivity::class.java).putExtra("session_id",s.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }else if(s==null){
             ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.5 • Otomatik cevapla / elle ChatGPT bağlantısı")
+        Text("V0.6 • Otomatik tarayıcı / Voice tetikleyici")
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
