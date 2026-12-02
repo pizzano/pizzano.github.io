@@ -5,7 +5,7 @@
  if(!navigator.mediaDevices||!window.AudioContext||!window.RTCPeerConnection)return;
  const md=navigator.mediaDevices, NativePC=window.RTCPeerConnection;
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
- let prepared=false;
+ let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0;
  const muted=new Map();
@@ -85,6 +85,10 @@
  function prepareMic(){
    try{
      init();
+     if(context.state==='suspended'&&!resumePending){
+       resumePending=true;
+       context.resume().catch(()=>{}).finally(()=>{resumePending=false;});
+     }
      prepared=context.state==='running'&&destination.stream.getAudioTracks().some(t=>t.readyState==='live');
    }catch(e){prepared=false;}
    return prepared;
@@ -125,7 +129,7 @@
    captureRemote();
    return true;
  }
- const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
+ const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','start en talesamtale','start talebasert samtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
  const selectors=['button[data-testid="voice-mode-button"]','button[data-testid="composer-voice-button"]'];
  function tryVoice(){
    if(!prepared||!prepareMic()||!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
@@ -141,7 +145,7 @@
  }
  function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
  function stop(){
-   prepared=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
+   prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
