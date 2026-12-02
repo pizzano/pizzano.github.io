@@ -10,6 +10,18 @@ import org.json.JSONTokener
 
 // Explicit local action only. No page text, input values, URLs, IDs, scripts, cookies or network upload.
 internal object KolDomDiagnostic {
+    fun copyTextTest(ctx:Context,web:WebView){
+        android.app.AlertDialog.Builder(ctx).setTitle("Metin okuyucu testi").setMessage("Yalnızca kişisel bilgi içermeyen deneme aramasında kullan. Son konuşma parçaları panoya kopyalanacak; gerçek müşteri siparişlerini paylaşma.")
+            .setNegativeButton("İptal",null).setPositiveButton("Test metnini kopyala"){_,_->
+                val u=Uri.parse(web.url.orEmpty());if(u.scheme!="https"||u.host!="chatgpt.com"||(u.port!=-1&&u.port!=443))return@setPositiveButton
+                web.evaluateJavascript("JSON.stringify(window.__kolDigitalMic?.readerDiagnostic()||{error:'reader unavailable'})"){raw->
+                    val data=runCatching{JSONTokener(raw?:"null").nextValue() as String}.getOrDefault("")
+                    if(data.isBlank()||data.length>20000){Toast.makeText(ctx,"Metin testi alınamadı",Toast.LENGTH_SHORT).show();return@evaluateJavascript}
+                    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("KOL test metni",data))
+                    Toast.makeText(ctx,"Test metni kopyalandı",Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
     fun copy(ctx:Context,web:WebView){
         val u=Uri.parse(web.url.orEmpty())
         if(u.scheme!="https"||u.host!="chatgpt.com"||(u.port!=-1&&u.port!=443))return

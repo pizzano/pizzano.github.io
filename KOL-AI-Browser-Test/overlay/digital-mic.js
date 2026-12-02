@@ -22,18 +22,53 @@
  const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
  const goodbyes=(cfg.farewellPhrases||['Ha det','Ha det bra','Ha en fin dag','Ha en god dag','Ha en fin kveld','Vi ses']).map(normalize);
  const suffix=(t,v)=>t===v||t.endsWith(' '+v);
+ // Observe actual DOM updates rather than relying on the 200 ms closing poll.
+ // Only recognized assistant channels can arm a close; unknown text is diagnostic-only.
+ const captionSelector=captionIds.map(id=>'[data-testid="'+id+'"]').join(',');
+ const roleSelector=roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(',');
+ const elementRole=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(v=>v==='assistant'||v==='user')||'';
+ const visibleText=n=>n?(n.innerText||n.textContent||'').trim().slice(0,4000):'';
+ let textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
  function readAssistantCaption(){
-   const visible=[...document.querySelectorAll(captionIds.map(id=>'[data-testid="'+id+'"]').join(','))].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true');
-   const bodyText=n=>(n.innerText||n.textContent||'').trim();
-   const live=visible.length===1?bodyText(visible[0]):'';
-   if(live)return {text:live,source:'Voice'};
-   // The live region can remain mounted but empty once its caption is committed.
-   const messages=[...document.querySelectorAll(roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(','))].filter(n=>n.getClientRects().length>0);
-   const role=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(x=>x==='assistant'||x==='user');
+   const candidates=[...document.querySelectorAll(captionSelector)].filter(n=>n.getClientRects().length>0&&n.getAttribute('aria-hidden')!=='true'&&!n.closest('[contenteditable="true"],textarea,input'));
+   const live=candidates.filter(n=>visibleText(n));
+   // Never guess which of two populated caption regions is the assistant.
+   if(live.length===1)return {text:visibleText(live[0]),source:'Voice',node:live[0]};
+   if(live.length>1)return {text:'',source:'Belirsiz',node:null};
+   const messages=[...document.querySelectorAll(roleSelector)].filter(n=>n.getClientRects().length>0&&!n.parentElement?.closest(roleSelector));
    const last=messages[messages.length-1];
-   const latest=role(last)==='assistant'?bodyText(last):'';
-   if(latest)return {text:latest,source:'Sohbet'};
-   return {text:'',source:visible.length===1?'Voice':visible.length>1?'Belirsiz':'Yok'};
+   if(elementRole(last)==='user')callerRead=visibleText(last);
+   if(elementRole(last)==='assistant'&&visibleText(last))return {text:visibleText(last),source:'Sohbet',node:last};
+   return {text:'',source:candidates.length?'Voice':'Yok',node:null};
+ }
+ function sampleCaption(initial=false){
+   if(!active)return;
+   const r=readAssistantCaption(),t=normalize(r.text);
+   if(!t)return; // blank does not destroy the previous sample
+   const key=r.source+'|'+t;
+   if(key===observedKey&&r.node===observedNode)return;
+   observedKey=key;observedNode=r.node;
+   if(initial)return; // never arm from a message already on screen when this call begins
+   const at=performance.now();
+   lastRead={text:r.text,source:r.source,at};
+   readerChanges++;
+   readerHistory.push(lastRead);if(readerHistory.length>12)readerHistory.shift();
+   readerEvents.push({t,at,source:r.source,callerAt:lastCallerSpeech});if(readerEvents.length>24)readerEvents.shift();
+ }
+ function startReader(){
+   if(textObserver)textObserver.disconnect();
+   observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
+   sampleCaption(true);
+   if(document.body&&typeof MutationObserver!=='undefined'){
+     textObserver=new MutationObserver(()=>sampleCaption());
+     textObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
+   }
+ }
+ function readerDiagnostic(){
+   // Only invoked by a local explicit test action, never in the PCM polling response.
+   const safePath=n=>{const a=[];for(let i=0;n&&i<5;i++,n=n.parentElement){const id=n.getAttribute('data-testid');const role=elementRole(n);a.push(n.tagName.toLowerCase()+(id&&/^[a-zA-Z0-9_-]{1,70}$/.test(id)?'[data-testid="'+id+'"]':'')+(role?'[role='+role+']':''));}return a.join(' < ');};
+   const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))}));
+   return {version:'1.3.3',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -48,10 +83,19 @@
    }
    if(now-lastEndProbe<200)return endCall;
    lastEndProbe=now;
-   const caption=readAssistantCaption(), t=normalize(caption.text);
-   if(t&&t!==lastCaption){
+   sampleCaption();
+   const caption=readAssistantCaption();
+   for(const event of readerEvents.splice(0)){
+     const t=event.t;
+     if(event.callerAt!==lastCallerSpeech||now-event.at>5000)continue;
+     if(t===lastCaption)continue;
+     // Captions can arrive slightly before audio. Keep a recent sample pending until speech begins.
+     if(lastRemoteSpeech<=0||lastRemoteSpeech<event.at-5000||lastRemoteSpeech<lastCallerSpeech){
+       if(now-event.at<1800)readerEvents.push(event);
+       continue;
+     }
      lastCaption=t;
-     const freshSpeech=lastRemoteSpeech>0&&now-lastRemoteSpeech<5000;
+     const freshSpeech=now-lastRemoteSpeech<5000;
      const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
      const full=endings.some(v=>suffix(t,v));
      const short=goodbyes.some(v=>suffix(t,v));
@@ -67,7 +111,7 @@
      }
    }
    if(!endCandidate){
-     endStatus=caption.source==='Voice'?(t?'Canlı metin bulundu • veda bekleniyor':'Canlı metin alanı hazır'):(t?'Sohbet metni bulundu • veda bekleniyor':'Kapanış: canlı metin yok');
+     endStatus=lastRead?('Metin: '+lastRead.source+' • '+readerChanges+' değişim • '+lastRead.text.length+' karakter • veda bekleniyor'):(caption.source==='Voice'?'Metin alanı var • henüz içerik yakalanmadı':'Kapanış: metin yakalanmadı');
      return false;
    }
    // A blank/removed caption is normal after the assistant stops speaking; keep the candidate.
@@ -202,6 +246,7 @@
    if(!prepareMic())return false;
    active=true;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
+   startReader();
    captureRemote();
    return true;
  }
@@ -223,12 +268,14 @@
  }
  function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
  function stop(){
+   if(textObserver){textObserver.disconnect();textObserver=null;}
+   readerHistory=[];readerEvents=[];lastRead=null;callerRead='';
    prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop,endVoice}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();
