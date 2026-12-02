@@ -15,6 +15,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     val web=warmed?:WebView(ctx)
     private val handler=Handler(Looper.getMainLooper())
     private var closed=false
+    var rendererGone=false
+        private set
     private var loaded=warmed!=null
     private var checkingPage=false
     fun whenPageVisible(ready:()->Unit){
@@ -49,7 +51,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     fun hasLoadedPage()=loaded&&trusted(web.url)
 
     private fun installOnLoadedPage(){
-        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!rendered)return
+        if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||(!rendered&&!session.transferAllowed))return
         val g=generation
         busy=true
         // Do not replace browser media functions before ChatGPT has rendered its own page.
@@ -77,7 +79,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private val pump=object:Runnable{
         override fun run(){
             if(closed||KolBrowserBus.session!==session)return
-            if(!busy&&loaded&&trusted(web.url)&&rendered){
+            if(!busy&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
                 }else if(session.transferAllowed){
@@ -148,6 +150,15 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             override fun onPageFinished(view:WebView,url:String?){
                 if(trusted(url)){loaded=true;report("ChatGPT yüklendi • mikrofon başlangıcı hazırlanıyor") }
             }
+            override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean{
+                rendererGone=true;closed=true;loaded=false
+                handler.removeCallbacksAndMessages(null)
+                session.micReady=false;session.voiceReady=false
+                session.input.clear();session.output.clear()
+                report("Tarayıcı işlemi durdu")
+                runCatching{(view.parent as? android.view.ViewGroup)?.removeView(view);view.destroy()}
+                return true
+            }
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){
                 if(request.isForMainFrame){loaded=false;session.voiceReady=false;report("Sayfa hatası: "+error.errorCode)}
             }
@@ -175,9 +186,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.prepareMic()",null)
     }
     override fun close(){
+        if(rendererGone){session.transferAllowed=false;session.input.clear();session.output.clear();return}
         closed=true;handler.removeCallbacksAndMessages(null);session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
-        if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)
-        (web.parent as? android.view.ViewGroup)?.removeView(web)
-        web.stopLoading();web.destroy()
+        runCatching{if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)}
+        runCatching{(web.parent as? android.view.ViewGroup)?.removeView(web);web.stopLoading();web.destroy()}
     }
 }
