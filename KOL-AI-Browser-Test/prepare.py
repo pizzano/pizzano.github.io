@@ -27,13 +27,13 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])
 edit(root/'app/build.gradle.kts',[
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 7'),('versionName = "0.4.3"','versionName = "0.7-mic-trigger"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 8'),('versionName = "0.4.3"','versionName = "0.8-auto-cycle"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI Browser Test<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
     ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolBrowserActivity" android:exported="false" />\n        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
 edit(app/'GatewayRuntime.kt',[
-    ('MutableStateFlow(settingsStore.load())','MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER, inboundExcludedSlots = setOf(0, 1)))'),
+    ('MutableStateFlow(settingsStore.load())','MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER))'),
     ('private var echo: EchoEndpoint? = null','private var echo: AutoCloseable? = null'),
     ('val sideB: CallEndpoint? = if (loopback) EchoEndpoint(format = audioFormat()).also { echo = it } else sip','val sideB: CallEndpoint? = if (loopback && KolBrowserBus.ready()) KolBrowserEndpoint(audioFormat(),app).also { echo = it } else null'),
     ('val inboundTarget = s.inboundTarget.ifBlank { s.username }','val inboundTarget = "kol-browser-local-test"'),
