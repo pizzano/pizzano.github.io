@@ -50,7 +50,7 @@ internal object KolBrowserBus {
         allowed=null
         return Session().also{session=it;status=if(digital)"ChatGPT ses kanalı hazırlanıyor" else "Yerel tarayıcı PCM echo testi"}
     }
-    @Synchronized fun finish(s:Session){if(session===s){session=null;status="Test bitti; yeniden eşleştir"}}
+    @Synchronized fun finish(s:Session){if(session===s){session=null;status="Arama sonlandı • "+s.browserDetail}}
     @Synchronized fun disarm(){allowed=null;session=null;status="Test kapalı"}
 }
 internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Context):CallEndpoint,AutoCloseable {
@@ -78,7 +78,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 runCatching{
                     app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
                         .putExtra("session_id",s.id)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 }.onFailure{s.browserDetail="Tarayıcı açılamadı: "+it.javaClass.simpleName}
             }
         }
