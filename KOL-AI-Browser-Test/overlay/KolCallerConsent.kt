@@ -50,6 +50,7 @@ internal object KolConsentAudio {
         return if(start==0&&keep==frames)bytes else bytes.copyOfRange(start*KolPcm.BYTES,keep*KolPcm.BYTES)
     }
     fun available(ctx:Context)=load(ctx).isNotEmpty()
+    fun durationSeconds(ctx:Context)=load(ctx).size/48000.0
     // A recording made by the operator, never an active telephone conversation.
     fun record(ctx:Context,done:(Boolean)->Unit){
         Thread {
