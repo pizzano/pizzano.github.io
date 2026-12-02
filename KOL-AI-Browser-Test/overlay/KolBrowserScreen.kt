@@ -125,7 +125,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v0.9.7",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v1.2.0",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }
@@ -208,6 +208,7 @@ import kotlinx.coroutines.delay
                     Text(lastGreeting,style=MaterialTheme.typography.bodySmall)
                     Button(onClick={openBrowser()},enabled=(activeSession==null||answered)&&!previewing){Text(if(answered)"Görüşmeyi aç" else "ChatGPT aç")}
                     HorizontalDivider()
+                    OutlinedButton(enabled=activeSession==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}){Text("Yerel siparişler / STT modeli")}
                     Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium,color=gold)
                     Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
                     Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)

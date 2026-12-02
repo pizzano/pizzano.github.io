@@ -44,6 +44,7 @@ internal object KolBrowserBus {
         val output=ArrayBlockingQueue<ByteArray>(24)
         @Volatile var autoEndRequested=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
+        @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
@@ -101,6 +102,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         s.remoteConfig=KolExtensionConfig.get(app)
+        s.localSpeech=runCatching{KolLocalSpeech(app,s)}.getOrNull()
         active=leg;leg.start();return leg
     }
     @Synchronized override fun close(){closed=true;active?.hangup(HangupCause.NORMAL);timer.shutdownNow()}
@@ -122,7 +124,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame))}
+                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame));it.localSpeech?.tap(frame,false)}
             }
             override fun readFrame():ShortArray{
                 val session=s?:return pcm.silence()
@@ -155,7 +157,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     }
                     val packet=session.output.poll()
                     if(packet==null){outputPrimed=false;outputUnderruns++;return pcm.silence()}
-                    return KolPcm.decode(packet,pcm.frameSamples)
+                    return KolPcm.decode(packet,pcm.frameSamples).also{session.localSpeech?.tap(it,true)}
                 }
                 // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).
                 // Permanently stop it for this call on the first ready duplex frame.
@@ -212,7 +214,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         override fun sendDtmf(digit:Char,durationMs:Int){}
         override fun hangup(cause:HangupCause){
             if(!ended.compareAndSet(false,true))return
-            watchdog?.cancel(false);s?.let{KolBrowserBus.finish(it);it.input.clear();it.output.clear()}
+            watchdog?.cancel(false);s?.let{KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
         }
     }

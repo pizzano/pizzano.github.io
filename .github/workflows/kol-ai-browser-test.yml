@@ -1,4 +1,4 @@
-name: KOL AI Browser v1.1.0 Remote Controls APK
+name: KOL AI Browser v1.2.0 Local Engine APK
 # Build v0.9.7.
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
           "$SDKMANAGER" --version
           (yes || true) | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
           sudo apt-get update
           sudo apt-get install -y swig autoconf automake libtool make patch perl
       - name: Build native dependencies
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v110.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v120.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v110.apk > SHA256SUMS.txt)
-          echo 'v1.1.0: remote controls, verified control labels, local redacted DOM diagnostics, repeat-reduction prompt. Device test required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v120.apk > SHA256SUMS.txt)
+          echo 'v1.2.0: local Whisper JNI engine, separate PCM taps, encrypted staff-reviewed order drafts, SMS composer and Android print. Model import and device tests required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v110-APK
+          name: KOL-AI-v120-APK
           path: output/
           if-no-files-found: error

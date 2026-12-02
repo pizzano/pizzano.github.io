@@ -11,12 +11,12 @@ window.KolSettings = {
     "Takk for bestillingen. Ha det!",
     "Takk for bestillingen. Ha en god dag!"
   ],
-  "endQuietMs": 2500,
+  "endQuietMs": 2000,
   "endStableMs": 3500,
   "micLeadMs": 150,
   "outputBufferFrames": 9,
   "pollMs": 20,
-  "revision": 2,
+  "revision": 3,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",

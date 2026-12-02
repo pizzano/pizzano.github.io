@@ -26,12 +26,13 @@ edit(root/'gradle/libs.versions.toml',[
 for module in ('app','telephony','privileged','sip-pjsua2'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])
 edit(root/'app/build.gradle.kts',[
+    ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 21'),('versionName = "0.4.3"','versionName = "1.1.0-remote-controls"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 22'),('versionName = "0.4.3"','versionName = "1.2.0-local-engine"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI Browser Test<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
-    ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolBrowserActivity" android:exported="false" />\n        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
+    ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolOrderReviewActivity" android:exported="false" />\n        <activity android:name=".KolBrowserActivity" android:exported="false" />\n        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
 edit(app/'GatewayRuntime.kt',[
     ('MutableStateFlow(settingsStore.load())','MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER))'),
     ('private var echo: EchoEndpoint? = null','private var echo: AutoCloseable? = null'),
@@ -50,4 +51,11 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
 \n'''+data[end:];p.write_text(data,encoding='utf-8')
 for p in (HERE/'overlay').glob('*.kt'):shutil.copy2(p,app/p.name)
 assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js')
+native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
+for f in (HERE/'native').glob('*'):
+    if f.is_file():shutil.copy2(f,native/f.name)
+subprocess.run(['git','init',str(native/'whisper')],check=True)
+subprocess.run(['git','-C',str(native/'whisper'),'fetch','--depth=1','https://github.com/ggml-org/whisper.cpp.git','a8d002cfd879315632a579e73f0148d06959de36'],check=True)
+subprocess.run(['git','-C',str(native/'whisper'),'checkout','--detach','FETCH_HEAD'],check=True)
+assert subprocess.check_output(['git','-C',str(native/'whisper'),'rev-parse','HEAD'],text=True).strip()=='a8d002cfd879315632a579e73f0148d06959de36'
 print(f'Prepared: {root}\nNo existing KOL AI installation or GitHub branch was modified.')

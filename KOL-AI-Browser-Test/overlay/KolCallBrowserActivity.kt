@@ -72,15 +72,16 @@ class KolCallBrowserActivity:Activity(){
                 runCatching{greeting?.tick()}
             }
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
-            if(s.autoEndRequested&&s.voiceReady&&!ending){
+            if((s.autoEndRequested||s.localSpeech?.shouldEnd()==true)&&s.voiceReady&&!ending){
                 ending=true
-                val finishCall={if(KolBrowserBus.session===s)KolBrowserBus.finish(s);finish()}
+                val draft=s.localSpeech?.draft().orEmpty()
+                val finishCall={if(!isFinishing){if(KolBrowserBus.session===s)KolBrowserBus.finish(s);if(draft.isNotBlank())startActivity(android.content.Intent(this@KolCallBrowserActivity,KolOrderReviewActivity::class.java).putExtra("draft",draft));finish()}}
                 handler.postDelayed({finishCall()},800L)
                 harness?.endVoice{finishCall()}?:finishCall()
                 return
             }
             mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
-            status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()
+            status.text=status.text.toString()+" • "+(if(s.warm)"Ön yükleme" else "Normal yükleme")+"\n"+s.timings()+" • "+(s.localSpeech?.status?:"Yerel STT: yok")
             handler.postDelayed(this,100)
         }
     }
