@@ -116,7 +116,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(ended.get())return pcm.silence()
                 // Start the local ring immediately on the first available telephone PCM frame.
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
-                if(initialToneFrame<50){
+                if(initialToneFrame<10){
                     val offset=initialToneFrame++*480
                     return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
                 }
