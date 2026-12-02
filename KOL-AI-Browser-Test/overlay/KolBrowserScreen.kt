@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +39,35 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
     val connected=h.shizuku.name=="CONNECTED"
     val mayEnable=editable&&h.holdsDialer&&connected&&oneSim
     var notice by remember{mutableStateOf("")}
+    var announcementReady by remember{mutableStateOf(KolConsentAudio.available(ctx))}
+    var recording by remember{mutableStateOf(false)}
+    var stopped by remember{mutableStateOf(false)}
+    fun recordAnnouncement(){
+        if(recording||cur.takeover||h.takeoverOnPending||KolBrowserBus.session!=null)return
+        recording=true
+        notice="6 saniyelik bilgilendirmeyi şimdi söyleyin."
+        KolConsentAudio.record(ctx.applicationContext){ok->
+            Handler(Looper.getMainLooper()).post{
+                recording=false
+                announcementReady=KolConsentAudio.available(ctx)
+                notice=if(ok)"Bilgilendirme kaydedildi" else "Ses kaydı başarısız"
+            }
+        }
+    }
+    val requestMic=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        if(granted)recordAnnouncement() else notice="Bilgilendirme kaydı için mikrofon izni gerekli"
+    }
+    LaunchedEffect(mayEnable,announcementReady,recording,stopped){
+        if(mayEnable&&announcementReady&&!recording&&!stopped){
+            while(true){
+                if(KolBrowserBus.arm()){
+                    rt.setMuteEarpiece(false)
+                    setTakeover(true)
+                }
+                delay(3000)
+            }
+        }
+    }
     var prompt by remember{mutableStateOf(runCatching{store.get("prompt")}.getOrNull()?:DEFAULT_PROMPT)}
     var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"TEST: 1 × STOR KEBAB PIZZA")}
     fun openBrowser(){
@@ -61,17 +95,18 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
             Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""))
             Switch(checked=sim.slot !in cur.inboundExcludedSlots,enabled=editable,onCheckedChange={rt.setSimInbound(sim.slot,it)})
         }}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            Text("Otomatik cevaplama (test)")
-            Switch(checked=cur.takeover||h.takeoverOnPending,enabled=cur.takeover||h.takeoverOnPending||mayEnable,onCheckedChange={on->
-                if(!on){KolBrowserBus.disarm();setTakeover(false)}
-                else if(mayEnable&&KolBrowserBus.arm()){
-                    // Preserve the local listening path while waiting for manual transfer.
-                    rt.setMuteEarpiece(false)
-                    setTakeover(true)
-                }
-                tick++
-            })
+        Text(if(stopped)"Sistem durduruldu" else if(cur.takeover||h.takeoverOnPending)"Otomatik cevaplama aktif" else "Otomatik başlatma • hazırlık bekleniyor")
+        if(!announcementReady||stopped){
+            OutlinedButton(enabled=editable&&!recording,onClick={
+                if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
+                else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)
+            }){Text(if(recording)"Bilgilendirme kaydediliyor..." else "Kısa bilgilendirme kaydet")}
+            Text("Örnek: Hei, du snakker med KØLs KI-assistent. Samtalen sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
+        }
+        if(!stopped){
+            OutlinedButton(onClick={stopped=true;KolBrowserBus.disarm();setTakeover(false);tick++}){Text("Sistemi durdur")}
+        }else{
+            Text("Yeniden başlatmak için uygulamayı tekrar açın.",style=MaterialTheme.typography.bodySmall)
         }
         Text(status)
         Text(h.readinessDetail,style=MaterialTheme.typography.bodySmall)
@@ -90,7 +125,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en test. Si at dette er
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Test modu: Seçili SIM'e gelen aramalar ChatGPT'ye otomatik aktarılır. Yalnızca bu aktarımı bilen test katılımcılarıyla kullan. Sayfa hazır olduğunda mikrofon ve Voice otomatik başlatılır.",style=MaterialTheme.typography.bodySmall)
+        Text("Seçili SIM'e gelen aramalar otomatik cevaplanır. Kısa bilgilendirmeden ve sayfa yüklenmesinden sonra Voice otomatik açılır. Arayan 1'e basmaz. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Menü")},modifier=Modifier.fillMaxWidth(),minLines=2)
