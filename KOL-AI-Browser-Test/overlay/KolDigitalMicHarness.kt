@@ -123,7 +123,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
-                            !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
+                            !returnReady->"Voice giriş hazır • cevap sesi bekleniyor • Giriş: $inCount / Dönüş: $outCount PCM"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM"
                         })
                         val output=state?.optJSONArray("output")

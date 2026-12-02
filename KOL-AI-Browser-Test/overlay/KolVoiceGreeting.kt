@@ -22,14 +22,14 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
     }.getOrDefault(false)
     fun tick(){
-        if(finished||busy||KolBrowserBus.session!==session||!session.voiceReady||!trusted())return
+        if(finished||busy||KolBrowserBus.session!==session||!session.disclosurePlayed||!session.transferAllowed||!session.micReady||!trusted())return
         val p=prompt
         if(p.isNullOrBlank()){finished=true;status="Karşılama kapalı";return}
         if(!started){
             started=true;busy=true;status="Karşılama: sesli ekranda deneniyor"
             val js="""
                 (() => {
-                  if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready)return 'skipped';
+                  if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.micReady)return 'skipped';
                   if(window.__kolVoiceGreetingResult)return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
                   const shown=e=>{
@@ -84,7 +84,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   if(value()!==norm(text)){clearOwn();return result('write-failed');}
                   let checks=0;
                   const attempt=()=>{
-                    if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
+                    if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.micReady||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
                     const b=send();
                     if(b){
                       result('submitted');

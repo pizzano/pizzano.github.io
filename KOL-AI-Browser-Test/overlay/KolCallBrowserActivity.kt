@@ -59,7 +59,7 @@ class KolCallBrowserActivity:Activity(){
                     attachBrowser(s,null)
                 }
             }
-            if(s.voiceReady&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
+            if(s.disclosurePlayed&&s.transferAllowed&&s.micReady&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
                 greetingTick=android.os.SystemClock.elapsedRealtime()+300
                 if(!greetingInitialized){
                     greetingInitialized=true
