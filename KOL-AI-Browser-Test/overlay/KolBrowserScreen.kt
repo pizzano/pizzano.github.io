@@ -67,7 +67,7 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         }
         if(digital&&remote!=null){
             Text(remember(tick){remote.detail})
-            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Test numaranı eşleştir. Arama geldiğinde Voice düğmesi otomatik aranacak.")
+            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Mikrofon etkin yazısını görmeden arama hazırlığı yapılmaz. Voice yalnızca mikrofon hazır olduğunda başlatılır.")
             AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().height(540.dp).onGloballyPositioned{browserY=(it.positionInRoot().y+scroll.value).toInt()})
             Text("Giriş ve dönüş kanalı hazır olmadan test araması cevaplanmaz. Otomatik Voice ve ses dönüşü deneysel.")
         }else{
