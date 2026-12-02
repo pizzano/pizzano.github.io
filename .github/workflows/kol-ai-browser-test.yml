@@ -1,4 +1,5 @@
 name: KOL AI Browser v0.9.3 fast greeting APK
+# Explicit build trigger for v0.9.3.
 on:
   push:
     branches: [kol-ai-browser-fast-v093]
