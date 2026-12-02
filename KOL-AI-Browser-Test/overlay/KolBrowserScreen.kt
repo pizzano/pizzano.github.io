@@ -1,0 +1,65 @@
+package io.github.sparkcyf.voicesipagent.app
+import android.content.Context
+import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at dette er en test. Snakk kort på norsk. Spør hva testpersonen ønsker. Bruk kun oppgitt meny. Gjenta antall, størrelse og tilvalg og spør om det stemmer. Ikke lov ekte bestilling, SMS eller hentetid. Lag et kort sammendrag merket TEST."
+@Composable internal fun KolBrowserScreen(rt:GatewayRuntime,modifier:Modifier,requestDialer:()->Unit,chooseDialer:()->Unit,setTakeover:(Boolean)->Unit){
+    val ctx=LocalContext.current
+    val h by rt.health.collectAsState();val cur by rt.settingsFlow.collectAsState()
+    val store=remember{KolLocalStore(ctx)};val harness=remember{KolLocalHarness(ctx)}
+    DisposableEffect(Unit){onDispose{KolBrowserBus.disarm();rt.setTakeover(false);harness.close();store.close()}}
+    var tick by remember{mutableIntStateOf(0)};LaunchedEffect(Unit){while(true){delay(400);tick++}}
+    var notice by remember{mutableStateOf("")};var number by remember{mutableStateOf("")}
+    var prompt by remember{mutableStateOf(runCatching{store.get("prompt")}.getOrNull()?:DEFAULT_PROMPT)}
+    var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"TEST: 1 × STOR KEBAB PIZZA")}
+    var transcript by remember{mutableStateOf(runCatching{store.get("transcript")}.getOrNull()?:"")}
+    var summary by remember{mutableStateOf(runCatching{store.get("summary")}.getOrNull()?:"")}
+    val status=remember(tick){KolBrowserBus.status};val verified=remember(tick){KolBrowserBus.pageVerified};val armed=remember(tick){KolBrowserBus.ready()}
+    LaunchedEffect(cur.takeover,armed){if(cur.takeover&&!armed)rt.setTakeover(false)}
+    val editable=!cur.takeover&&!h.dialerChangeRunning&&!h.takeoverOnPending
+    fun persist(id:String,value:String){notice=runCatching{store.save(id,value);"Yerel kayıt tamamlandı"}.getOrElse{"Kayıt başarısız"}}
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
+        Text("V0.1 • Yalnızca kişisel test. Mevcut KØL AI ayrı kalır.")
+        Text("1. Shizuku: "+if(h.shizuku.name=="CONNECTED")"Bağlı" else "İzin gerekli")
+        OutlinedButton(onClick={runCatching{rt.shizuku.requestPermission()}}){Text("Shizuku izni")}
+        Text("2. Telefon: "+if(h.holdsDialer)"Hazır" else "İzin gerekli")
+        OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
+        OutlinedButton(onClick=chooseDialer){Text("Varsayılan telefon uygulaması")}
+        HorizontalDivider();Text("3. Yerel dijital PCM")
+        AndroidView(factory={harness.web},modifier=Modifier.fillMaxWidth().height(110.dp))
+        Button(enabled=editable,onClick={harness.selfTest{ok->notice=if(ok)"PCM testi başarılı" else "PCM testi başarısız";tick++}}){Text("Dijital ses testi")}
+        Text(status)
+        OutlinedTextField(value=number,onValueChange={number=it},label={Text("Kendi test arayan numaran")},singleLine=true,enabled=editable,modifier=Modifier.fillMaxWidth())
+        Button(enabled=verified&&editable,onClick={notice=if(KolBrowserBus.arm(number)){number="";"Tek arama için hazır"}else "Geçersiz test numarası";tick++}){Text("Test aramasını hazırla")}
+        Text("Yalnızca bir test SIM'i seç")
+        h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""));Switch(checked=sim.slot !in cur.inboundExcludedSlots,enabled=editable,onCheckedChange={rt.setSimInbound(sim.slot,it)})}}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Otomatik cevaplama (test)");Switch(checked=cur.takeover,enabled=cur.takeover||editable&&armed&&h.sims.count{it.slot !in cur.inboundExcludedSlots}==1,onCheckedChange={on->if(!on)KolBrowserBus.disarm();setTakeover(on)})}
+        Text(h.readinessDetail)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Yerel sesi sustur (deneysel)");Switch(checked=cur.muteEarpiece,enabled=editable,onCheckedChange={rt.setMuteEarpiece(it)})}
+        Text("Yerel echo: arayan kişi kendi sesini geri alır. Test dışı aramalar reddedilebilir. Gerçek müşteri hattında kullanmayın.")
+        HorizontalDivider();Text("4. ChatGPT Browser (bağımsız test)")
+        Button(enabled=editable,onClick={KolBrowserBus.disarm();ctx.startActivity(Intent(ctx,KolBrowserActivity::class.java))}){Text("chatgpt.com aç")}
+        Text("Manuel sesli sohbet; telefon PCM bağlantısı yok.")
+        OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
+        OutlinedTextField(menu,{menu=it},label={Text("Test menüsü")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        Button(onClick={persist("prompt",prompt);persist("menu",menu)}){Text("Prompt ve menüyü kaydet")}
+        OutlinedButton(onClick={val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("KOL TEST",prompt+"\n\n"+menu));notice="Test promptu kopyalandı"}){Text("Test promptunu kopyala")}
+        OutlinedTextField(transcript,{transcript=it},label={Text("Test dökümü (elle yapıştır)")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        OutlinedTextField(summary,{summary=it},label={Text("Test özeti (elle yapıştır)")},modifier=Modifier.fillMaxWidth(),minLines=3)
+        Button(onClick={persist("transcript",transcript);persist("summary",summary)}){Text("Test metinlerini sakla")}
+        OutlinedButton(onClick={runCatching{store.delete("transcript");store.delete("summary");transcript="";summary="";notice="Test metinleri silindi"}.onFailure{notice="Silme başarısız"}}){Text("Test metinlerini sil")}
+        if(notice.isNotEmpty())Text(notice)
+    }
+}
