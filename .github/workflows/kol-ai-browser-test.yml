@@ -1,7 +1,7 @@
-name: KOL AI Browser duplex v0.3 APK
+name: KOL AI Browser recovery v0.4 APK
 on:
   push:
-    branches: [kol-ai-browser-duplex-v03]
+    branches: [kol-ai-browser-recovery-v04]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Validate browser JavaScript syntax
+        run: node --check KOL-AI-Browser-Test/overlay/digital-mic.js
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies
@@ -64,14 +66,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-V1-Test.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v04.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-V1-Test.apk > SHA256SUMS.txt)
+          (cd output && sha256sum KOL-AI-v04.apk > SHA256SUMS.txt)
           echo 'Test APK only: experimental two-way WebRTC bridge; real device recognition, auto-Voice and audio return unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-V1-Test
+          name: KOL-AI-v04-APK
           path: output/
           if-no-files-found: error
