@@ -78,9 +78,9 @@ class KolCallBrowserActivity:Activity(){
                     attachBrowser(s,null)
                 }
             }
-            if(s.voiceReady&&duplexReadyAt==0L)duplexReadyAt=android.os.SystemClock.elapsedRealtime()
-            if(!s.voiceReady)duplexReadyAt=0L
-            if(s.voiceReady&&android.os.SystemClock.elapsedRealtime()-duplexReadyAt>=s.remoteConfig.greetingDelayMs&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
+            if(s.voiceReady&&s.outputReadySinceMs>0L)duplexReadyAt=s.outputReadySinceMs
+            else duplexReadyAt=0L
+            if(s.voiceReady&&duplexReadyAt>0L&&(android.os.SystemClock.elapsedRealtime()-duplexReadyAt>=s.remoteConfig.greetingDelayMs||s.elapsed()-s.connectedInMs>=5000L)&&android.os.SystemClock.elapsedRealtime()>=greetingTick){
                 greetingTick=android.os.SystemClock.elapsedRealtime()+300
                 if(!greetingInitialized){
                     greetingInitialized=true

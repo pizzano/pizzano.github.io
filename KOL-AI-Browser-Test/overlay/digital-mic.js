@@ -7,6 +7,8 @@
  const cfg=typeof kolConfig==='object'?kolConfig:{autoEnd:true,endPhrases:['Takk for bestillingen. Ha en fin dag!'],endQuietMs:2200,endStableMs:3500,micLeadMs:120};
  const normalize=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const endings=cfg.endPhrases.map(normalize);
+ // No-order farewell is deliberately separate from a confirmed order.
+ if((cfg.completionPhrases||[]).map(normalize).includes('takk for samtalen'))endings.push('takk for samtalen ha det bra');
  const roleAttrs=cfg.roleAttributes||['data-message-author-role'];
  const labelsOf=a=>new Set((a||[]).map(x=>x.trim().toLowerCase()));
  const shown=b=>!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&b.getClientRects().length>0&&!b.closest('[aria-hidden="true"],[hidden],[inert]')&&getComputedStyle(b).visibility!=='hidden';
@@ -114,7 +116,7 @@
    // Streaming Voice may split a single farewell around a short caller response.
    // Capture the prefix from the observed assistant wrapper, not caller text.
    // A prefix is never a closing command. Require a recent order readback and actual assistant audio.
-   if(orderDraft&&draftAt>0&&at-draftAt<30000&&suffix(t,'takk')&&lastRemoteSpeech>0&&at-lastRemoteSpeech<3000){
+   if(((orderDraft&&draftAt>0&&at-draftAt<30000)||endings.includes('takk for samtalen ha det bra'))&&suffix(t,'takk')&&lastRemoteSpeech>0&&at-lastRemoteSpeech<3000){
      splitThanksAt=at;splitThanksSource=r.source;splitThanksCallerAt=lastCallerSpeech;
    }
    lastRead={text:r.text,source:r.source,at};
@@ -140,7 +142,7 @@
    // Only invoked by a local explicit test action, never in the PCM polling response.
    const root=voiceRoot();const safePath=pathOf;
    const unknown=[...document.querySelectorAll('div,p,span')].filter(n=>n.childElementCount===0&&n.getClientRects().length>0&&!n.closest('[contenteditable="true"],textarea,input')&&goodbyes.some(v=>suffix(normalize(visibleText(n)),v))).slice(0,8).map(n=>({path:safePath(n),text:visibleText(n).slice(0,500),paragraph:visibleText(n.closest('p')).slice(0,500),inVoiceOverlay:!!root&&root.contains(n),role:elementRole(n.closest(roleSelector))||'unknown',length:visibleText(n).length,ending:goodbyes.find(v=>suffix(normalize(visibleText(n)),v))})).slice(0,3);
-   return {version:'2.0.2',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),splitPrefixAgeMs:splitThanksAt?Math.round(performance.now()-splitThanksAt):null,readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
+   return {version:'2.0.3',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),splitPrefixAgeMs:splitThanksAt?Math.round(performance.now()-splitThanksAt):null,readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
  function checkEnd(){
@@ -177,9 +179,9 @@
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
      // Strictly match the remainder of a configured full closing phrase.
      // No bare goodbye, no guessed text and no old prefix.
-     const joinedSplit=!!orderDraft&&splitThanksAt>0&&event.at>=splitThanksAt&&event.at-splitThanksAt<=6000&&event.source===splitThanksSource&&
+     const joinedSplit=splitThanksAt>0&&event.at>=splitThanksAt&&event.at-splitThanksAt<=6000&&event.source===splitThanksSource&&
        lastCallerSpeech>=splitThanksCallerAt&&
-       endings.some(v=>v.startsWith('takk ')&&t===v.slice(5));
+       endings.some(v=>v.startsWith('takk ')&&t===v.slice(5)&&(v==='takk for samtalen ha det bra'||!!orderDraft));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
      if(freshSpeech&&(full||joinedSplit||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
@@ -250,7 +252,7 @@
              remotePeak=0;
              for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
              if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
-             if(queue.length>=36){queue.shift();remoteQueueDrops++;}
+             if(queue.length>=48){queue.shift();remoteQueueDrops++;}
              queue.push(btoa(String.fromCharCode(...bytes)));
              remoteFrames++;lastRemoteFrame=performance.now();pos=0;
            }

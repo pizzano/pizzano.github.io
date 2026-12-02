@@ -2,21 +2,18 @@ window.KolSettings = {
   "apiVersion": 7,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
-  "openingPrompt": "Du svarer hos KØL Grill og Pizza. Begynn: Hei, KØL Grill og Pizza, vær så god! Vent. Svar kort på norsk. Ikke gjett varer, priser eller hentetid. Når kunden er ferdig, les opp hele bestillingen med antall, størrelser, endringer og avtalt hentetid, og avslutt oppsummeringen med «Stemmer det?» Vent på svar. Først etter tydelig bekreftelse si nøyaktig «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert. Ikke snakk mer etter avskjeden.",
-  "greetingDelayMs": 850,
+  "openingPrompt": "Du tar telefonen hos KØL Grill og Pizza. Si først «Hei, KØL Grill og Pizza, vær så god!» i rolig, naturlig tempo. Vent på kunden. Svar kort på norsk, ett spørsmål om gangen. Ikke gjett varer, priser eller hentetid. Når kunden er ferdig, les opp hele bestillingen med antall, størrelse, endringer og avtalt hentetid. Spør «Stemmer det?» Vent på tydelig bekreftelse. Ved bekreftet bestilling: si nøyaktig «Takk for bestillingen. Ha det bra!» Ved avslutning uten bestilling: si «Takk for samtalen. Ha det bra!» ALLTID avslutt med «Ha det bra!», aldri andre avskjedsfraser. Si hele avskjeden sammen, uten ekstra ord. Vær stille etterpå. Ikke si at ordren er registrert.",
+  "greetingDelayMs": 2000,
   "autoEnd": true,
   "endPhrases": [
-    "Takk for bestillingen. Ha en fin dag!",
-    "Takk for bestillingen. Ha det bra!",
-    "Takk for bestillingen. Ha det!",
-    "Takk for bestillingen. Ha en god dag!"
+    "Takk for bestillingen. Ha det bra!"
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
   "micLeadMs": 180,
-  "outputBufferFrames": 15,
+  "outputBufferFrames": 18,
   "pollMs": 20,
-  "revision": 11,
+  "revision": 12,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -85,17 +82,10 @@ window.KolSettings = {
   ],
   "completionPhrases": [
     "Takk for bestillingen",
-    "Tusen takk for bestillingen"
+    "Takk for samtalen"
   ],
   "farewellPhrases": [
-    "Ha det",
-    "Ha det bra",
-    "Ha en fin dag",
-    "Ha en god dag",
-    "Ha en fin kveld",
-    "Ha en god kveld",
-    "Vi ses",
-    "Ha en fortsatt fin dag"
+    "Ha det bra"
   ],
   "summaryEnabled": true,
   "summaryPrompt": "Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",
@@ -119,7 +109,7 @@ window.KolSettings = {
   ],
   "assistantSelector": "",
   "domProbeMs": 350,
-  "paragraphProbeMs": 600,
+  "paragraphProbeMs": 900,
   "muteScanMs": 500,
   "initialSilenceFrames": 0,
   "localOutputMute": false,

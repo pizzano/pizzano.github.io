@@ -44,7 +44,7 @@ internal object KolBrowserBus {
         @Volatile var micReady=false
         @Volatile var voiceReady=false
         val input=ArrayBlockingQueue<ByteArray>(24)
-        val output=ArrayBlockingQueue<ByteArray>(36)
+        val output=ArrayBlockingQueue<ByteArray>(48)
         @Volatile var outputUnderruns=0L
         @Volatile var outputDrops=0L
         @Volatile var browserDrops=0L
@@ -52,6 +52,7 @@ internal object KolBrowserBus {
         @Volatile var autoEndRequested=false
         @Volatile var liveDraft=""
         @Volatile var lastPlayedSpeechMs=0L
+        @Volatile var outputReadySinceMs=0L
         @Volatile var summaryUiReady=false
         @Volatile var mediaEnded=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
@@ -141,6 +142,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private var waitingFrame=0
         private var ringbackFinished=false
         private var outputPrimed=false
+        private var consecutiveUnderruns=0
         private var targetFrames=12
         private val jitter=KolAudioJitter()
         private var previousTail=0
@@ -179,17 +181,25 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     session.disclosurePlayed=true
                 }
                 if(session.transferAllowed&&session.voiceReady){
-                    ringbackFinished=true
-                    // Adaptive 240–360 ms buffer to ride out WebView scheduling jitter.
+                    // Keep initial ringback until the browser output has a playable buffer.
+                    // A single short gap should not discard already queued audio.
                     if(!outputPrimed){
                         targetFrames=maxOf(targetFrames,session.remoteConfig.outputBufferFrames).coerceIn(12,24)
                         session.targetBufferFrames=targetFrames
-                        if(session.output.size<targetFrames)return pcm.silence()
+                        if(session.output.size<targetFrames){
+                            if(!ringbackFinished){val f=waitingFrame;waitingFrame=(waitingFrame+1)%250;if(f<50)return KolPcm.resample(waitTone.copyOfRange(f*480,f*480+480),pcm.frameSamples)}
+                            return pcm.silence()
+                        }
                         outputPrimed=true
                     }
                     val packet=jitter.read(session.output,targetFrames)
-                    if(packet==null){outputPrimed=false;jitter.reset();session.outputUnderruns++;targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames
-                        val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}}
+                    if(packet==null){
+                        session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
+                        if(consecutiveUnderruns>=2){outputPrimed=false;targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames}
+                        val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}
+                    }
+                    consecutiveUnderruns=0;ringbackFinished=true
+                    if(session.outputReadySinceMs==0L)session.outputReadySinceMs=android.os.SystemClock.elapsedRealtime()
                     val out=KolPcm.resample(packet,pcm.frameSamples)
                     previousTail=out.lastOrNull()?.toInt()?:0
                     if(out.any{kotlin.math.abs(it.toInt())>session.remoteConfig.remoteSpeechThreshold*32})session.lastPlayedSpeechMs=android.os.SystemClock.elapsedRealtime()

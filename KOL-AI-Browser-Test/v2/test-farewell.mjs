@@ -2,7 +2,7 @@ import assert from "node:assert/strict";import {readFileSync} from "node:fs";
 const j=readFileSync(new URL("../overlay/digital-mic.js",import.meta.url),"utf8");
 const inject=`window.__test={reset(){active=true;remoteFrames=1;lastRemoteSpeech=1000;lastCallerSpeech=0;lastEndProbe=0;lastRemoteFrame=1000;lastCallerFrame=1000;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;resetEnd();readerEvents=[];orderDraft='';draftAt=0;splitThanksAt=0;splitThanksSource='';splitThanksCallerAt=0;observedKey='';observedNode=null;voiceBaselineText=new Set();voiceBaseline=new WeakMap();},sample:sampleCaption,check:checkEnd,frames(at){lastRemoteFrame=at;lastCallerFrame=at;},remote(at){lastRemoteSpeech=at;},caller(at){lastCallerSpeech=at;},draft(){return orderDraft;}};\n`;
 const script=j.replace(" Object.defineProperty(window,'__kolDigitalMic'",inject+" Object.defineProperty(window,'__kolDigitalMic'");
-const cfg={autoEnd:true,endPhrases:["Takk for bestillingen. Ha det bra!"],endQuietMs:2000,endStableMs:2000,readerSelectors:["p.kKnbIo6Y","div.rZKhxa00 p"],transcriptWrapper:"div.rZKhxa00",endLabels:["Avslutt tale"],domProbeMs:200,paragraphProbeMs:600};
+const cfg={autoEnd:true,endPhrases:["Takk for bestillingen. Ha det bra!"],completionPhrases:["Takk for bestillingen","Takk for samtalen"],farewellPhrases:["Ha det bra"],endQuietMs:2000,endStableMs:2000,readerSelectors:["p.kKnbIo6Y","div.rZKhxa00 p"],transcriptWrapper:"div.rZKhxa00",endLabels:["Avslutt tale"],domProbeMs:200,paragraphProbeMs:600};
 let now=1000,mode="assistant";
 const n={tagName:"P",innerText:"",textContent:"",getClientRects:()=>[{}],getBoundingClientRect:()=>({left:mode==="right"?200:16}),getAttribute:()=>null,closest:sel=>sel==="div.rZKhxa00"?n:sel.includes("data-message-author-role")&&mode==="user"?{getAttribute:k=>k==="data-message-author-role"?"user":null}:null,compareDocumentPosition:()=>0,querySelectorAll:()=>[],classList:[],parentElement:null};
 const orb={getClientRects:()=>[{}],getAttribute:()=>null,parentElement:null,contains:()=>false};
@@ -22,4 +22,8 @@ reset();prefix();utter(4000,"Ha det bra");assert.equal(quiet(6300),false,"bare g
 reset();prefix();utter(4000,"for bestillingen. Ha det bra");now=4700;api.caller(now);api.frames(now);api.check();assert.equal(quiet(7100),false,"caller interrupts after farewell");
 reset();prefix();mode="user";utter(4000,"for bestillingen. Ha det bra");assert.equal(quiet(6300),false,"user text rejected");
 reset();utter(1000,"Takk for bestillingen. Ha det bra!");assert.equal(quiet(3300),true,"complete phrase still works");
-console.log("Seven closing sequence tests passed");
+reset();utter(1000,"Takk for samtalen. Ha det bra!");assert.equal(quiet(3300),true,"no order farewell");
+reset();utter(1000,"Takk");utter(1800,"for samtalen. Ha det bra!");assert.equal(quiet(4000),true,"split no order farewell");
+reset();utter(1000,"Takk");utter(1800,"for bestillingen. Ha det bra!");assert.equal(quiet(4000),false,"order split requires readback");
+reset();utter(1000,"Ha det bra!");assert.equal(quiet(3300),false,"bare greeting not terminal");
+console.log("Eleven closing sequence tests passed");

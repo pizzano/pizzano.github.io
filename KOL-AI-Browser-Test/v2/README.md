@@ -12,3 +12,6 @@ Use settings-v7.js for v2.0.1 (revision 11+); settings.js remains compatible wit
 
 ## v2.0.2
 A recent assistant readback followed by a detected `Takk` prefix and an exact configured farewell remainder can close even if the Voice UI splits the text around the caller's acknowledgement. Prefix lifetime: six seconds. Existing fresh audio, caller interruption and audible playback quiet checks remain. No audio engine changes in this patch.
+
+## v2.0.3
+Revision 12 requests exactly Ha det bra at every goodbye. The no-order closing is distinct. First scripted greeting waits for actual output playback readiness (up to 5 seconds of duplex time as fallback, only when playing). Ringback continues during initial buffer fill. One missed frame no longer clears the jitter buffer; consecutive gaps increase the prebuffer. Queue cap 48 frames. Real device validation is required; this is not a verified hardware or network fix.
