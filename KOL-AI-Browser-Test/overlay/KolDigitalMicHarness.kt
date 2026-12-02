@@ -62,14 +62,20 @@ internal class KolDigitalMicHarness(ctx:Context):AutoCloseable {
     }
     init{
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW;setSupportMultipleWindows(false);javaScriptCanOpenWindowsAutomatically=false;mediaPlaybackRequiresUserGesture=true}
+        CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
         web.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                 if(!request.isForMainFrame)return false
-                return request.url.scheme!="https"||request.url.host !in setOf("chatgpt.com","auth.openai.com","auth0.openai.com")
+                val u=request.url
+                val allowed=u.scheme=="https"&&(u.port==-1||u.port==443)&&u.host in setOf("chatgpt.com","www.chatgpt.com","auth.openai.com","auth0.openai.com","login.openai.com","openai.com","www.openai.com")
+                if(!allowed){loaded=false;publishReady(false);KolBrowserBus.disarm();detail="Giriş yönlendirmesi: "+(u.host?:"bilinmeyen site")+" • Normal tarayıcıda giriş yöntemini kontrol edin."}
+                return !allowed
             }
-            override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){loaded=false;publishReady(false);if(KolBrowserBus.digital)KolBrowserBus.disarm()}
+            override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){loaded=false;publishReady(false);if(KolBrowserBus.digital)KolBrowserBus.disarm();detail="Açılıyor: "+(url?.let{Uri.parse(it).host}?:"")}
             override fun onPageFinished(view:WebView,url:String?){loaded=trusted(url)}
-            override fun onReceivedSslError(view:WebView,handler:SslErrorHandler,error:android.net.http.SslError){handler.cancel();publishReady(false)}
+            override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){if(request.isForMainFrame){loaded=false;publishReady(false);detail="Sayfa hatası "+error.errorCode}}
+            override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,error:WebResourceResponse){if(request.isForMainFrame){loaded=false;publishReady(false);detail="HTTP "+error.statusCode}}
+            override fun onReceivedSslError(view:WebView,handler:SslErrorHandler,error:android.net.http.SslError){handler.cancel();loaded=false;publishReady(false);detail="Güvenli HTTPS bağlantısı doğrulanamadı."}
         }
         web.webChromeClient=object:WebChromeClient(){
             // A physical microphone or camera is never granted in digital mode.
