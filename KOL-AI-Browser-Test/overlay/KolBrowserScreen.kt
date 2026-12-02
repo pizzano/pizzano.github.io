@@ -82,6 +82,7 @@ import kotlinx.coroutines.delay
         }
     }
     LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
+    LaunchedEffect(Unit){while(true){if(KolBrowserBus.session==null)KolExtensionConfig.refresh(ctx);delay(60000)}}
     LaunchedEffect(stopped,announcementReady){
         while(!stopped){
             if(KolBrowserBus.session==null&&announcementReady&&power.isInteractive&&ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked!=true)KolWarmBrowser.ensure(ctx)
@@ -99,19 +100,21 @@ import kotlinx.coroutines.delay
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.9.5 • Hız ve otomatik Gateway")
+        Text("V0.9.6 • Otomatik karşılama")
         Text("Kurulum kontrolü",style=MaterialTheme.typography.titleMedium)
         Text("Mikrofon: "+if(micGranted)"İzin hazır" else "İzin gerekli")
         Text(remember(tick){KolWarmBrowser.status})
         Text(remember(tick){KolBrowserBus.lastTimings},style=MaterialTheme.typography.bodySmall)
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick={
+        if(!connected)OutlinedButton(onClick={
             runCatching{rt.shizuku.start();rt.shizuku.requestPermission()}.onFailure{notice="Shizuku: "+it.message}
         }){Text("Shizuku bağlantısını başlat")}
         Text("Telefon: "+if(h.holdsDialer)"Hazır" else "İzin gerekli")
-        OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
-        OutlinedButton(onClick=chooseDialer,enabled=editable){Text("Varsayılan telefon uygulaması")}
+        if(!h.holdsDialer){
+            OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
+            OutlinedButton(onClick=chooseDialer,enabled=editable){Text("Varsayılan telefon uygulaması")}
+        }
         HorizontalDivider()
         Text("Gelen aramalar için tek SIM seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -155,7 +158,10 @@ import kotlinx.coroutines.delay
         Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium)
         Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
-        Text("Uzaktan güncelleme için imzalı paket anahtarı gereklidir. Prompt ve menü bu sürümde kullanılmaz.",style=MaterialTheme.typography.bodySmall)
+        Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(enabled=activeSession==null,onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}
+        Text("Karşılama: "+remember(tick){KolExtensionConfig.get(ctx).greeting},style=MaterialTheme.typography.bodySmall)
+        Text("GitHub settings.js otomatik kontrol edilir. Ham uzaktan kod yürütülmez. Prompt ve menü eklenmedi.",style=MaterialTheme.typography.bodySmall)
         if(notice.isNotBlank())Text(notice)
     }
 }
