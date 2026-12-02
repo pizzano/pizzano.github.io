@@ -7,12 +7,18 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Base64
 import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import java.net.HttpURLConnection
 import javax.xml.parsers.DocumentBuilderFactory
 import java.io.ByteArrayInputStream
 
 internal object KolEpsonPrinter {
-    fun print(title:String,receipt:String,font:Int):String {
+    fun isLocalIp(ip:String):Boolean {
+        val s=ip.split(".");if(s.size!=4||s.any{!it.matches(Regex("0|[1-9][0-9]{0,2}"))})return false
+        val v=s.map{it.toInt()};if(v.any{it !in 0..255}||v[3] in setOf(0,255))return false
+        return v[0]==10||v[0]==192&&v[1]==168||v[0]==172&&v[1] in 16..31
+    }
+    fun print(title:String,receipt:String,font:Int,ip:String="192.168.1.25",protocol:String="https"):String {
+        require(isLocalIp(ip)&&protocol in setOf("http","https"))
         require(receipt.isNotBlank()&&receipt.length<=6000&&font in 22..36)
         val width=576
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.BLACK;textSize=font.toFloat();typeface=Typeface.MONOSPACE}
@@ -42,7 +48,7 @@ internal object KolEpsonPrinter {
         bmp.recycle()
         val raster=Base64.encodeToString(bytes,Base64.NO_WRAP)
         val xml="""<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"><image width="$width" height="$height" align="left">$raster</image><feed line="3"/><cut type="feed"/></epos-print></s:Body></s:Envelope>"""
-        val conn=URL("https://192.168.1.25/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000").openConnection() as HttpsURLConnection
+        val conn=URL(protocol+"://"+ip+"/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000").openConnection() as HttpURLConnection
         try{
             conn.instanceFollowRedirects=false;conn.connectTimeout=5000;conn.readTimeout=15000;conn.requestMethod="POST";conn.doOutput=true
             conn.setRequestProperty("Content-Type","text/xml; charset=utf-8");conn.setRequestProperty("SOAPAction","\"\"")

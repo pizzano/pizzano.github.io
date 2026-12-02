@@ -56,10 +56,15 @@ internal object KolBrowserBus {
         @Volatile var summaryUiReady=false
         @Volatile var mediaEnded=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
+        @Volatile var audioOptions=KolAudioPolicy.Options()
         @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
+        private set
+    @Volatile var lastUnderruns=0L
+        private set
+    @Volatile var lastDrops=0L
         private set
     @Volatile var lastConnectionMs=0L
         private set
@@ -93,6 +98,7 @@ internal object KolBrowserBus {
     @Synchronized fun finish(s:Session){
         if(session===s){
             lastFinishedId=s.id
+            lastUnderruns=s.outputUnderruns;lastDrops=s.outputDrops+s.browserDrops
             lastConnectionMs=s.connectedInMs
             lastGreeting=s.greetingDetail
             lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
@@ -129,6 +135,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         s.remoteConfig=KolExtensionConfig.get(app)
+        s.audioOptions=KolAudioPolicy.resolve(app,s.remoteConfig)
         s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
         active=leg;leg.start();return leg
     }
@@ -184,7 +191,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     // Keep initial ringback until the browser output has a playable buffer.
                     // A single short gap should not discard already queued audio.
                     if(!outputPrimed){
-                        targetFrames=maxOf(targetFrames,session.remoteConfig.outputBufferFrames).coerceIn(12,24)
+                        targetFrames=when(session.audioOptions.mode){"direct"->4;"standard"->session.audioOptions.frames;else->maxOf(targetFrames,session.audioOptions.frames)}.coerceIn(4,24)
                         session.targetBufferFrames=targetFrames
                         if(session.output.size<targetFrames){
                             if(!ringbackFinished){val f=waitingFrame;waitingFrame=(waitingFrame+1)%250;if(f<50)return KolPcm.resample(waitTone.copyOfRange(f*480,f*480+480),pcm.frameSamples)}
@@ -192,15 +199,17 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                         }
                         outputPrimed=true
                     }
-                    val packet=jitter.read(session.output,targetFrames)
+                    val packet=if(session.audioOptions.mode=="adaptive")jitter.read(session.output,targetFrames) else session.output.poll()?.let{KolPcm.decode(it,480)}
                     if(packet==null){
                         session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
-                        if(consecutiveUnderruns>=2){outputPrimed=false;targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames}
+                        if(consecutiveUnderruns>=2){outputPrimed=false;if(session.audioOptions.mode=="adaptive")targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames}
                         val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}
                     }
                     consecutiveUnderruns=0;ringbackFinished=true
                     if(session.outputReadySinceMs==0L)session.outputReadySinceMs=android.os.SystemClock.elapsedRealtime()
                     val out=KolPcm.resample(packet,pcm.frameSamples)
+                    val gain=session.audioOptions.gain
+                    if(gain!=100)for(i in out.indices)out[i]=(out[i].toInt()*gain/100).coerceIn(-32768,32767).toShort()
                     previousTail=out.lastOrNull()?.toInt()?:0
                     if(out.any{kotlin.math.abs(it.toInt())>session.remoteConfig.remoteSpeechThreshold*32})session.lastPlayedSpeechMs=android.os.SystemClock.elapsedRealtime()
                     session.localSpeech?.tap(out,true);return out

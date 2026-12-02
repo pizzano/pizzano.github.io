@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v2-engine/KOL-AI-Browser-Test/v2/settings-v7.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v3-web-engine/KOL-AI-Browser-Test/v3/engine-settings.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Ikke gjenta hele bestillingen underveis. Oppsummer én gang når kunden er ferdig, be om bekreftelse, og avslutt etter bekreftelse med «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert uten systembekreftelse."
@@ -37,7 +37,7 @@ internal object KolExtensionConfig {
         val summaryEnabled:Boolean=true,val summaryPrompt:String="Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",val summaryTimeoutMs:Int=45000,val summaryStableMs:Int=1500,
         val summaryStopLabels:List<String> = listOf("Stop generating","Stopp generering","Stop response"),val summaryStopIds:List<String> = listOf("stop-button"),
         val initialRingFrames:Int=50,val directPrintEnabled:Boolean=true,val receiptFontSize:Int=30,
-        val readerSelectors:List<String> = listOf("p.kKnbIo6Y","div.rZKhxa00 p"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false,val transcriptWrapper:String="div.rZKhxa00"){
+        val readerSelectors:List<String> = listOf("p.kKnbIo6Y","div.rZKhxa00 p"),val assistantSelector:String="",val approvedAssistantSelector:String="",val domProbeMs:Int=200,val paragraphProbeMs:Int=500,val muteScanMs:Int=200,val initialSilenceFrames:Int=0,val localOutputMute:Boolean=false,val transcriptWrapper:String="div.rZKhxa00",val audioMode:String="adaptive",val outputGain:Int=100){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
             .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
             .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
@@ -57,7 +57,7 @@ internal object KolExtensionConfig {
         require(s.startsWith(PREFIX)&&s.endsWith(";"))
         val o=JSONObject(s.removePrefix(PREFIX).dropLast(1))
         val version=o.optInt("apiVersion")
-        require(version in 1..7)
+        require(version in 1..8)
         require(o.get("enabled") is Boolean&&o.get("greeting") is String)
         fun boundedText(v:String,max:Int)=v.trim().also{require(it.length in 1..max&&it.none{c->c.isISOControl()})}
         val greeting=boundedText(o.getString("greeting"),160)
@@ -68,7 +68,7 @@ internal object KolExtensionConfig {
         val captions=setOf("captionTestIds","completionPhrases","farewellPhrases")
         val post=setOf("summaryEnabled","summaryPrompt","summaryTimeoutMs","summaryStableMs","summaryStopLabels","summaryStopIds","initialRingFrames","directPrintEnabled","receiptFontSize")
         val web=setOf("readerSelectors","assistantSelector","domProbeMs","paragraphProbeMs","muteScanMs","initialSilenceFrames","localOutputMute","transcriptWrapper")
-        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version>=6&&it in post)||(version==7&&it in web)})
+        require(o.keys().asSequence().all{it in common||(version>=3&&it in extra)||(version>=4&&it in engine)||(version>=5&&it in captions)||(version>=6&&it in post)||(version>=7&&it in web)||(version==8&&it in setOf("audioMode","outputGain"))})
         fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
         require(o.get("autoEnd") is Boolean)
         val arr=o.getJSONArray("endPhrases")
@@ -77,7 +77,7 @@ internal object KolExtensionConfig {
         val basic=Config(o.getBoolean("enabled"),greeting,boundedText(o.getString("openingPrompt"),800),
             number("greetingDelayMs",0..2000),o.getBoolean("autoEnd"),phrases,
             number("endQuietMs",1800..6000),number("endStableMs",2000..8000),
-            number("micLeadMs",60..240),number("outputBufferFrames",4..18),number("pollMs",15..40))
+            number("micLeadMs",60..240),number("outputBufferFrames",4..24),number("pollMs",15..40))
         if(version==2)return basic
         fun strings(key:String):List<String>{val ar=o.getJSONArray(key);require(ar.length() in 1..20);return (0 until ar.length()).map{boundedText(ar.getString(it),80)}.distinct()}
         fun ids(key:String)=strings(key).also{require(it.all{v->v.matches(Regex("[a-zA-Z0-9_-]{1,80}"))})}
@@ -108,7 +108,7 @@ internal object KolExtensionConfig {
         val proposed=o.getString("assistantSelector").trim().let{if(it.isEmpty())it else selector(it)}
         return base.copy(readerSelectors=(0 until ar.length()).map{selector(ar.getString(it))}.distinct(),
             assistantSelector=proposed,domProbeMs=number("domProbeMs",150..800),paragraphProbeMs=number("paragraphProbeMs",300..2000),
-            muteScanMs=number("muteScanMs",150..1000),initialSilenceFrames=number("initialSilenceFrames",0..200),localOutputMute=flag("localOutputMute"),transcriptWrapper=selector(o.optString("transcriptWrapper","div.rZKhxa00")))
+            muteScanMs=number("muteScanMs",150..1000),initialSilenceFrames=number("initialSilenceFrames",0..200),localOutputMute=flag("localOutputMute"),transcriptWrapper=selector(o.optString("transcriptWrapper","div.rZKhxa00")),audioMode=o.optString("audioMode","adaptive").also{require(it in setOf("direct","standard","adaptive"))},outputGain=if(version==8)number("outputGain",50..150) else 100)
     }
     fun get(ctx:Context):Config{
         synchronized(this){

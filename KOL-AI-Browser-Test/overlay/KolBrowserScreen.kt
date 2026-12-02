@@ -104,6 +104,7 @@ import kotlinx.coroutines.delay
         }
     }
     var showSettings by remember{mutableStateOf(false)}
+    var nativeRecovery by remember{mutableStateOf(false)}
     val homeReturn=remember(tick){KolBrowserBus.homeReturnSerial}
     LaunchedEffect(homeReturn){if(homeReturn>0)showSettings=false}
     var previewing by remember{mutableStateOf(false)}
@@ -121,15 +122,36 @@ import kotlinx.coroutines.delay
     fun stopSystem(){
         stopped=true;KolWarmBrowser.clear();KolBrowserBus.disarm();setTakeover(false);tick++
     }
+    val currentSnapshot=rememberUpdatedState<()->org.json.JSONObject>({
+        val active=KolBrowserBus.session
+        val audio=active?.audioOptions?:KolAudioPolicy.resolve(ctx,KolExtensionConfig.get(ctx))
+        org.json.JSONObject().put("state",when{active!=null->"Görüşme aktif";stopped->"Sistem durduruldu";ready->"Aramaya hazır";else->"Hazırlanıyor"})
+            .put("detail",active?.browserDetail?:KolBrowserBus.status).put("sim",selectedSim?.let{"SIM "+(it.slot+1)+" · "+(it.carrier?:"")}?: "SIM seçimi gerekli")
+            .put("active",active!=null).put("ready",ready).put("lastMs",KolBrowserBus.lastConnectionMs).put("summary",KolBrowserBus.summaryStatus)
+            .put("underruns",active?.outputUnderruns?:KolBrowserBus.lastUnderruns).put("drops",active?.let{it.outputDrops+it.browserDrops}?:KolBrowserBus.lastDrops)
+            .put("buffer",active?.let{it.output.size.toString()+"/"+it.targetBufferFrames}?:audio.frames.toString()).put("audioMode",audio.mode)
+    })
+    val currentControl=rememberUpdatedState<(String)->Unit>({cmd->when(cmd){
+        "setup"->{nativeRecovery=true;showSettings=true};"start"->{if(announcementReady&&!recording&&!previewing)stopped=false else {nativeRecovery=true;showSettings=true}};"stop"->stopSystem();"hangup"->{KolBrowserBus.session?.let{KolBrowserBus.finish(it)};Unit};"browser"->if(!previewing&&KolBrowserBus.summarySessionId==null)openBrowser();else->Unit
+    }})
+    if(!nativeRecovery){
+        val dashboard=remember{KolDashboard(ctx,{currentSnapshot.value.invoke()},{currentControl.value.invoke(it)})}
+        DisposableEffect(dashboard){onDispose{dashboard.close()}}
+        Column(modifier.fillMaxSize()){
+            TextButton(onClick={nativeRecovery=true;showSettings=true},modifier=Modifier.fillMaxWidth()){Text("Yerel kurulum / kurtarma")}
+            androidx.compose.ui.viewinterop.AndroidView(factory={dashboard.web},modifier=Modifier.weight(1f).fillMaxWidth())
+        }
+        return
+    }
     MaterialTheme(colorScheme=darkColorScheme(primary=gold,onPrimary=dark,background=dark,onBackground=Color.White,surface=panel,onSurface=Color.White,surfaceVariant=panel,onSurfaceVariant=muted)){
         Surface(modifier.fillMaxSize(),color=dark){
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v2.0.3",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v3.0.0",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
+                    OutlinedButton(onClick={nativeRecovery=false;showSettings=false}){Text("Web ana ekran")}
                 }
                 if(!showSettings){
                     Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()){
