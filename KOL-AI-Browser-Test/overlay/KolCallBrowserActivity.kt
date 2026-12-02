@@ -22,7 +22,7 @@ class KolCallBrowserActivity:Activity(){
         override fun run(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
-            status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail
+            status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
             if(!autoStarted&&s.disclosurePlayed){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
@@ -31,7 +31,7 @@ class KolCallBrowserActivity:Activity(){
                     }
                 }
             }
-            handler.postDelayed(this,150)
+            handler.postDelayed(this,100)
         }
     }
     private fun activateMic(s:KolBrowserBus.Session){
