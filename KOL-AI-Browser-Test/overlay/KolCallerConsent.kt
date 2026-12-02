@@ -65,8 +65,8 @@ internal object KolConsentAudio {
                 recorder.startRecording()
                 val data=ByteArrayOutputStream()
                 val samples=ShortArray(480)
-                // Record six seconds, padded to complete 20ms frames.
-                repeat(300){
+                // Record up to four seconds; the operator must finish the disclosure within this window.
+                repeat(200){
                     var offset=0
                     while(offset<480){
                         val n=recorder.read(samples,offset,480-offset)
