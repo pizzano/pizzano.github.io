@@ -42,6 +42,7 @@ class KolCallBrowserActivity:Activity(){
                     }
                 }
             }
+            if(autoStarted&&s.transferAllowed)runCatching{voicePrompt?.tick()}
             voicePrompt?.let{status.text=status.text.toString()+" • "+it.status}
             handler.postDelayed(this,100)
         }
