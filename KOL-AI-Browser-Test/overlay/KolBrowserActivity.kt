@@ -17,12 +17,23 @@ import android.widget.TextView
 // No privileged interfaces, script injection, PCM, credentials, or telephony data cross this boundary.
 class KolBrowserActivity:Activity(){
     private lateinit var web:WebView
-    private var pending:PermissionRequest?=null
+    private var micEnabled=false
+    private lateinit var micStatus:TextView
+    private fun trusted(uri:Uri):Boolean=uri.scheme=="https"&&uri.host=="chatgpt.com"&&(uri.port==-1||uri.port==443)
+    private fun hasMic():Boolean=checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED
+    private fun enableMic(){
+        if(!trusted(Uri.parse(web.url.orEmpty()))){micStatus.text="Önce chatgpt.com sayfasını açın";return}
+        if(hasMic()){micEnabled=true;micStatus.text="Mikrofon izni hazır. Voice'u yeniden başlatın."}
+        else requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),79)
+    }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         val notice=TextView(this).apply{text="KØL Browser • kişisel uyumluluk testi • telefon sesi bağlı değil";setPadding(16,16,16,16)}
         layout.addView(notice)
+        micStatus=TextView(this).apply{text="Mikrofon: kapalı";setPadding(16,4,16,4)}
+        layout.addView(micStatus)
+        layout.addView(Button(this).apply{text="Mikrofonu etkinleştir";setOnClickListener{enableMic()}})
         val controls=LinearLayout(this)
         fun button(label:String,click:()->Unit){controls.addView(Button(this).apply{text=label;setOnClickListener{click()}})}
         button("Ana sayfa"){web.loadUrl("https://chatgpt.com/")}
@@ -39,31 +50,36 @@ class KolBrowserActivity:Activity(){
                 if(!allowed)notice.text="Giriş yönlendirmesi: "+(u.host?:"bilinmeyen site")+" • Harici tarayıcıda açıp giriş yapın."
                 return !allowed
             }
-            override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){notice.text="KØL Browser • "+(url?.let{Uri.parse(it).host}?:"")}
+            override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){notice.text="KØL Browser • "+(url?.let{Uri.parse(it).host}?:"");if(!trusted(Uri.parse(url.orEmpty()))){micEnabled=false;micStatus.text="Mikrofon: kapalı"}}
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceError){if(request.isForMainFrame)notice.text="Sayfa açılamadı ("+error.errorCode+"). Tarayıcıda aç seçeneğini deneyin."}
             override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceResponse){if(request.isForMainFrame)notice.text="HTTP "+error.statusCode+" • Tarayıcıda aç seçeneğini deneyin."}
             override fun onReceivedSslError(view:WebView,handler:android.webkit.SslErrorHandler,error:android.net.http.SslError){handler.cancel();notice.text="Güvenli HTTPS bağlantısı doğrulanamadı."}
         }
         web.webChromeClient=object:WebChromeClient(){
             override fun onPermissionRequest(request:PermissionRequest){
-                if(request.origin.scheme!="https"||request.origin.host!="chatgpt.com"||request.resources.toSet()!=setOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)){request.deny();return}
-                android.app.AlertDialog.Builder(this@KolBrowserActivity)
-                    .setTitle("ChatGPT mikrofon testi")
-                    .setMessage("Yalnızca kendi sesinizi kullanın. Telefon görüşmesine bağlı değildir.")
-                    .setNegativeButton("Reddet"){_,_->request.deny()}
-                    .setOnCancelListener{request.deny()}
-                    .setPositiveButton("İzin ver"){_,_->
-                        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                        else{pending?.deny();pending=request;requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),79)}
-                    }.show()
+                val audioOnly=request.resources.toSet()==setOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if(trusted(request.origin)&&trusted(Uri.parse(web.url.orEmpty()))&&audioOnly&&micEnabled&&hasMic()){
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    micStatus.text="WebView mikrofon izni verildi"
+                }else{
+                    request.deny()
+                    micStatus.text=when{
+                        !trusted(request.origin)->"Mikrofon isteği başka bir adresten geldi; reddedildi."
+                        !audioOnly->"Yalnızca mikrofon isteğine izin verilir."
+                        !hasMic()->"Android mikrofon izni kapalı."
+                        else->"Önce Mikrofonu etkinleştir düğmesine basın."
+                    }
+                }
             }
-            override fun onPermissionRequestCanceled(request:PermissionRequest){if(pending===request)pending=null}
+            override fun onPermissionRequestCanceled(request:PermissionRequest){
+                if(trusted(request.origin))micStatus.text="Mikrofon isteği iptal edildi. Voice'u yeniden başlatın."
+            }
         }
         web.loadUrl("https://chatgpt.com/")
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode==79){val r=pending;pending=null;if(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED)r?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r?.deny()}
+        if(requestCode==79){micEnabled=hasMic()&&trusted(Uri.parse(web.url.orEmpty()));micStatus.text=if(micEnabled)"Mikrofon izni hazır. Voice\u0027u yeniden başlatın." else "Mikrofon izni verilmedi."}
     }
-    override fun onDestroy(){pending?.deny();pending=null;if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
+    override fun onDestroy(){micEnabled=false;if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
 }
