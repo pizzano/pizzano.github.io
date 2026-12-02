@@ -1,8 +1,8 @@
-name: KOL AI Browser v0.9.6 Greeting APK
-# Build v0.9.6.
+name: KOL AI Browser v0.9.7 UX APK
+# Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-browser-greeting-v096]
+    branches: [kol-ai-browser-ux-v097]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -69,14 +69,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v096.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v097.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v096.apk > SHA256SUMS.txt)
-          echo 'v0.9.6 APK: greeting after duplex readiness, idle remote settings.js fetch with validated data and cached fallback, quieter local disclosure, permission controls hidden when granted. Voice bridge unchanged. Real-device behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v097.apk > SHA256SUMS.txt)
+          echo 'v0.9.7 APK: compact emerald dashboard, separate settings, local disclosure playback test, first media timing and improved greeting composer diagnostics. Existing audio bridge and remote settings retained. Real-device behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v096-APK
+          name: KOL-AI-v097-APK
           path: output/
           if-no-files-found: error
