@@ -25,24 +25,24 @@ class KolCallBrowserActivity:Activity(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
-            if(!autoStarted&&s.disclosurePlayed){
+            // Try the saved prompt as soon as the rendered page is visible.
+            // The original Voice startup never waits for the prompt callback or text reply.
+            if(!autoStarted){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
-                        autoStarted=true
-                        if(!s.transferAllowed)activateMic(s)
+                        if(!voicePromptInitialized){
+                            voicePromptInitialized=true
+                            voicePrompt=runCatching{harness?.let{KolVoicePrompt(this@KolCallBrowserActivity,s,it.web)}}.getOrNull()
+                        }
+                        runCatching{voicePrompt?.tick()}
+                        if(s.disclosurePlayed){
+                            autoStarted=true
+                            if(!s.transferAllowed)activateMic(s)
+                        }
                     }
                 }
             }
-            // Independent, best-effort prompt after duplex audio is already established.
-            // No prompt state is used by the v0.9 Voice activation path above.
-            if(s.voiceReady){
-                if(!voicePromptInitialized){
-                    voicePromptInitialized=true
-                    voicePrompt=runCatching{harness?.let{KolVoicePrompt(this@KolCallBrowserActivity,s,it.web)}}.getOrNull()
-                }
-                runCatching{voicePrompt?.tick()}
-                voicePrompt?.let{status.text=status.text.toString()+" • "+it.status}
-            }
+            voicePrompt?.let{status.text=status.text.toString()+" • "+it.status}
             handler.postDelayed(this,100)
         }
     }
