@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.9.2 • Önce ses bağlantısı")
+        Text("V0.9.3 • Kesintisiz bekleme")
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
@@ -124,7 +124,7 @@ import kotlinx.coroutines.delay
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Voice önceliklidir; telefon çalma sesi hazır olunca kesilir. Prompt ve menü bağlantıdan sonra uygun sesli yazma alanı varsa bir kez denenir. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
+        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Çalma sesi cevapla birlikte başlar; bilgilendirme sonrası devam eder. Prompt Voice öncesinde otomatik denenir; Voice prompt cevabını beklemez. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
         OutlinedTextField(menu,{menu=it},label={Text("Menü (gerçek menüyü buraya kaydet)")},modifier=Modifier.fillMaxWidth(),minLines=2)
