@@ -47,7 +47,12 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private fun validPage(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
     private fun valid(g:Int)=validPage(g)&&session.transferAllowed
     private var rendered=false
-    fun preparePage(){rendered=true}
+    fun preparePage(){
+        if(closed||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!session.answered)return
+        rendered=true
+        web.settings.mediaPlaybackRequiresUserGesture=false
+    }
+    private var preMicPrepared=false
     fun hasLoadedPage()=loaded&&trusted(web.url)
 
     private fun installOnLoadedPage(){
@@ -82,6 +87,14 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             if(!busy&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
+                }else if(!session.transferAllowed&&!preMicPrepared){
+                    // Only prepare the local virtual AudioContext; do not click Voice or send audio yet.
+                    val g=generation
+                    busy=true
+                    web.evaluateJavascript("Boolean(window.__kolDigitalMic?.prepareMic())"){raw->
+                        busy=false
+                        if(validPage(g))preMicPrepared=raw=="true"
+                    }
                 }else if(session.transferAllowed){
                     val g=generation
                     val frames=JSONArray()
@@ -144,7 +157,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 return !allowed
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){
-                generation++;loaded=false;rendered=false;busy=false;installed=false;installAttempts=0;nextInstall=0
+                generation++;loaded=false;rendered=false;busy=false;installed=false;preMicPrepared=false;installAttempts=0;nextInstall=0
                 session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
