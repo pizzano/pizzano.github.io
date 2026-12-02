@@ -27,7 +27,7 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])
 edit(root/'app/build.gradle.kts',[
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 12'),('versionName = "0.4.3"','versionName = "0.9.3-fast-greeting"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.browsertest"'),('versionCode = 8','versionCode = 13'),('versionName = "0.4.3"','versionName = "0.9.4-smart-preload"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI Browser Test<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
@@ -49,5 +49,5 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
 }
 \n'''+data[end:];p.write_text(data,encoding='utf-8')
 for p in (HERE/'overlay').glob('*.kt'):shutil.copy2(p,app/p.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js')
 print(f'Prepared: {root}\nNo existing KOL AI installation or GitHub branch was modified.')
