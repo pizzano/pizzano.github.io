@@ -116,7 +116,7 @@
    captureRemote();
  }
  const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
- const selectors=['button[data-testid="composer-speech-button"]','button[data-testid="voice-mode-button"]'];
+ const selectors=['button[data-testid="voice-mode-button"]','button[data-testid="composer-voice-button"]'];
  function tryVoice(){
    if(!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
    const buttons=[...document.querySelectorAll('button')];
