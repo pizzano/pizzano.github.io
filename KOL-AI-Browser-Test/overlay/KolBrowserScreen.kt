@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
         if(mayEnable&&announcementReady&&!recording&&!stopped){
             while(true){
                 if(KolBrowserBus.arm()){
+                    rt.setKeepDefaultDialer(true)
                     rt.setMuteEarpiece(false)
                     setTakeover(true)
                 }
@@ -112,12 +113,13 @@ import kotlinx.coroutines.delay
         OutlinedButton(onClick=requestDialer,enabled=editable){Text("Telefon izni")}
         OutlinedButton(onClick=chooseDialer,enabled=editable){Text("Varsayılan telefon uygulaması")}
         HorizontalDivider()
-        Text("Gelen aramalar için SIM seç")
+        Text("Gelen aramalar için tek SIM seç")
         h.sims.forEach{sim->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             Text("SIM "+(sim.slot+1)+" "+(sim.carrier?:""))
             RadioButton(selected=selectedSlots.singleOrNull()==sim.slot,enabled=editable,onClick={selectOnly(sim.slot)})
         }}
         Text(if(stopped)"Sistem durduruldu" else if(cur.takeover||h.takeoverOnPending)"Otomatik cevaplama aktif" else "Otomatik başlatma • hazırlık bekleniyor")
+        Text("Bilgilendirme kaydı: "+(if(announcementReady)"%.2f sn".format(java.util.Locale.US,KolConsentAudio.durationSeconds(ctx)) else "Kayıt gerekli"),style=MaterialTheme.typography.bodySmall)
         if(!announcementReady||stopped){
             OutlinedButton(enabled=editable&&!recording,onClick={
                 if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
