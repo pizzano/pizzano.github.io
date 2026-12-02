@@ -73,6 +73,7 @@ import kotlinx.coroutines.delay
         }
     }
     val micGranted=remember(tick){ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED}
+    val announcementDuration=remember(announcementReady,recording){KolConsentAudio.durationSeconds(ctx)}
     val power=ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
     // Preserve a valid saved selection. Never choose between two ambiguous lines.
     LaunchedEffect(activeSlots,selectedSlots,editable,connected,h.systemSimSlot){
@@ -122,7 +123,7 @@ import kotlinx.coroutines.delay
             RadioButton(selected=selectedSlots.singleOrNull()==sim.slot,enabled=editable,onClick={selectOnly(sim.slot)})
         }}
         Text(if(stopped)"Sistem durduruldu" else if(cur.takeover||h.takeoverOnPending)"Otomatik cevaplama aktif" else "Otomatik başlatma • hazırlık bekleniyor")
-        Text("Bilgilendirme kaydı: "+(if(announcementReady)"%.2f sn".format(java.util.Locale.US,KolConsentAudio.durationSeconds(ctx)) else "Kayıt gerekli"),style=MaterialTheme.typography.bodySmall)
+        Text("Bilgilendirme kaydı: "+(if(announcementReady)"%.2f sn".format(java.util.Locale.US,announcementDuration) else "Kayıt gerekli"),style=MaterialTheme.typography.bodySmall)
         if(!announcementReady||stopped){
             OutlinedButton(enabled=editable&&!recording,onClick={
                 if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement()
