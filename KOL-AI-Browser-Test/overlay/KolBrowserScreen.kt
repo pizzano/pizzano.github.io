@@ -2,8 +2,6 @@ package io.github.sparkcyf.voicesipagent.app
 
 import android.content.Context
 import android.content.Intent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -24,8 +22,8 @@ import kotlinx.coroutines.delay
     val ctx=LocalContext.current
     val h by rt.health.collectAsState()
     val cur by rt.settingsFlow.collectAsState()
-    val store=remember{KolBrowserBus.selectDigital(true);KolLocalStore(ctx)}
-    DisposableEffect(Unit){onDispose{KolBrowserBus.disarm();rt.setTakeover(false);store.close()}}
+    remember{KolBrowserBus.selectDigital(true);true}
+    DisposableEffect(Unit){onDispose{KolWarmBrowser.clear();KolBrowserBus.disarm();rt.setTakeover(false)}}
     var tick by remember{mutableIntStateOf(0)}
     LaunchedEffect(Unit){while(true){delay(200);tick++}}
     val activeSession=remember(tick){KolBrowserBus.session}
@@ -67,8 +65,20 @@ import kotlinx.coroutines.delay
             }
         }
     }
-    var prompt by remember{mutableStateOf(KolPrompt.display(runCatching{store.get("prompt")}.getOrNull()))}
-    var menu by remember{mutableStateOf(runCatching{store.get("menu")}.getOrNull()?:"")}
+    val micGranted=remember(tick){ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED}
+    val power=ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+    val batteryExempt=remember(tick){power.isIgnoringBatteryOptimizations(ctx.packageName)}
+    // Only preselect if the device actually exposes exactly one SIM.
+    LaunchedEffect(h.sims.size,oneSim,editable,connected){
+        if(connected&&editable&&!oneSim&&h.sims.size==1)rt.setSimInbound(h.sims.first().slot,true)
+    }
+    LaunchedEffect(stopped,announcementReady){
+        while(!stopped){
+            if(KolBrowserBus.session==null&&announcementReady)KolWarmBrowser.ensure(ctx)
+            delay(1000)
+        }
+    }
+    var extensionStatus by remember{mutableStateOf("Eklenti altyapısı hazır • yerel güvenli mod")}
     fun openBrowser(){
         val s=KolBrowserBus.session
         if(s!=null&&s.answered){
@@ -79,7 +89,12 @@ import kotlinx.coroutines.delay
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("KØL AI Browser",style=MaterialTheme.typography.headlineMedium)
-        Text("V0.9.3 • Kesintisiz bekleme")
+        Text("V0.9.4 • Smart Preload")
+        Text("Kurulum kontrolü",style=MaterialTheme.typography.titleMedium)
+        Text("Mikrofon: "+if(micGranted)"İzin hazır" else "İzin gerekli")
+        Text("Pil optimizasyonu: "+if(batteryExempt)"Kısıtlama yok" else "Kontrol et")
+        OutlinedButton(onClick={runCatching{ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}.onFailure{notice="Pil ayarları açılamadı"}}){Text("Pil ayarlarını aç")}
+        Text(remember(tick){KolWarmBrowser.status})
         Text("Shizuku: "+if(connected)"Bağlı" else h.shizuku.name)
         if(h.shizukuDetail.isNotBlank())Text(h.shizukuDetail,style=MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick={
@@ -103,7 +118,7 @@ import kotlinx.coroutines.delay
             Text("Örnek: Hei, du snakker med KI. Samtalen sendes til ChatGPT.",style=MaterialTheme.typography.bodySmall)
         }
         if(!stopped){
-            OutlinedButton(onClick={stopped=true;KolBrowserBus.disarm();setTakeover(false);tick++}){Text("Sistemi durdur")}
+            OutlinedButton(onClick={stopped=true;KolWarmBrowser.clear();KolBrowserBus.disarm();setTakeover(false);tick++}){Text("Sistemi durdur")}
         }else{
             Text("Yeniden başlatmak için uygulamayı tekrar açın.",style=MaterialTheme.typography.bodySmall)
         }
@@ -124,12 +139,12 @@ import kotlinx.coroutines.delay
         if(activeSession!=null){
             OutlinedButton(onClick={KolBrowserBus.finish(activeSession);tick++},modifier=Modifier.fillMaxWidth()){Text("Aramayı kapat")}
         }
-        Text("Seçili SIM'e gelen aramalar 1 saniyede cevaplanır. Bilgilendirme kaydının sonundaki sessizlik azaltılır; Çalma sesi cevapla birlikte başlar; bilgilendirme sonrası devam eder. Prompt Voice öncesinde otomatik denenir; Voice prompt cevabını beklemez. Arama sonlandığında yeni arama beklenir.",style=MaterialTheme.typography.bodySmall)
+        Text("ChatGPT aramadan önce hazırlanır. Voice hazır olunca çalma sesi kesilir. Ön yükleme başarısız olursa normal bağlantı kullanılır.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
-        OutlinedTextField(prompt,{prompt=it},label={Text("Başlangıç promptu")},modifier=Modifier.fillMaxWidth(),minLines=4)
-        OutlinedTextField(menu,{menu=it},label={Text("Menü (gerçek menüyü buraya kaydet)")},modifier=Modifier.fillMaxWidth(),minLines=2)
-        Button(onClick={notice=runCatching{store.save("prompt",prompt);store.save("menu",menu);"Kaydedildi"}.getOrElse{"Kayıt başarısız"}}){Text("Kaydet")}
-        OutlinedButton(onClick={val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("KOL",prompt+"\n\n"+menu));notice="Prompt kopyalandı"}){Text("Promptu kopyala")}
+        Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium)
+        Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
+        Text("Uzaktan güncelleme için imzalı paket anahtarı gereklidir. Prompt ve menü bu sürümde kullanılmaz.",style=MaterialTheme.typography.bodySmall)
         if(notice.isNotBlank())Text(notice)
     }
 }
