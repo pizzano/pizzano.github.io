@@ -86,6 +86,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         AbstractCallLeg(id,"kol-manual-browser",LegDirection.OUTBOUND,Party(target),target) {
         private val ended=AtomicBoolean(false)
         private var disclosureFrame=0
+        private var initialToneFrame=0
         private var waitingFrame=0
         private var ringbackFinished=false
         private val waitTone=ShortArray(24000){i->
@@ -102,22 +103,27 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override fun readFrame():ShortArray{
                 val session=s?:return pcm.silence()
                 if(ended.get())return pcm.silence()
+                // Start the local ring immediately on the first available telephone PCM frame.
+                // Play the complete disclosure before transferring caller audio to ChatGPT.
+                if(initialToneFrame<15){
+                    val offset=initialToneFrame++*480
+                    return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
+                }
                 if(!session.disclosurePlayed){
                     val offset=disclosureFrame*KolPcm.BYTES
                     disclosureFrame++
                     if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
-                    if(disclosureFrame>=disclosure.size/KolPcm.BYTES+5)session.disclosurePlayed=true
-                    return pcm.silence()
+                    session.disclosurePlayed=true
                 }
                 if(session.transferAllowed&&session.voiceReady){
                     ringbackFinished=true
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
                 }
-                // Local 425 Hz ringback: one second on, two seconds off.
+                // Local 425 Hz ringback: one second on, 300ms off.
                 // Permanently stop it for this call on the first ready duplex frame.
                 if(ringbackFinished)return pcm.silence()
                 val f=waitingFrame
-                waitingFrame=(waitingFrame+1)%150
+                waitingFrame=(waitingFrame+1)%65
                 if(f<50){
                     val offset=f*480
                     return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
