@@ -11,6 +11,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.PI
+import kotlin.math.sin
 
 // Calls are answered locally first. No caller PCM goes to a web page before the local disclosure is played.
 internal object KolBrowserBus {
@@ -20,6 +22,8 @@ internal object KolBrowserBus {
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
     class Session {
         val id=UUID.randomUUID().toString()
+        val startedAt=System.nanoTime()
+        @Volatile var connectedInMs=0L
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
@@ -44,7 +48,7 @@ internal object KolBrowserBus {
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
         if(!enabled||session!=null||!digital)return null
-        return Session().also{session=it;status="Gelen arama • 2 saniye sonra cevaplanacak"}
+        return Session().also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
@@ -82,6 +86,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         AbstractCallLeg(id,"kol-manual-browser",LegDirection.OUTBOUND,Party(target),target) {
         private val ended=AtomicBoolean(false)
         private var disclosureFrame=0
+        private var waitingFrame=0
+        private val waitTone=ShortArray(4800){i->
+            val envelope=minOf(1.0,i/480.0,(4799-i)/480.0)
+            (sin(2*PI*440*i/24000.0)*520*envelope).toInt().toShort()
+        }
         private val port=object:MediaPort{
             override val format=pcm
             override val isClockSource=false
@@ -96,11 +105,18 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     val offset=disclosureFrame*KolPcm.BYTES
                     disclosureFrame++
                     if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
-                    if(disclosureFrame>=disclosure.size/KolPcm.BYTES+25)session.disclosurePlayed=true
+                    if(disclosureFrame>=disclosure.size/KolPcm.BYTES+5)session.disclosurePlayed=true
                     return pcm.silence()
                 }
                 if(session.transferAllowed&&session.voiceReady){
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
+                }
+                // Soft 200 ms local tone every 2 seconds, only until Voice is ready.
+                val f=waitingFrame
+                waitingFrame=(waitingFrame+1)%100
+                if(f in 40..49){
+                    val offset=(f-40)*480
+                    return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
                 }
                 return pcm.silence()
             }
@@ -114,7 +130,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(KolBrowserBus.session!==s||s==null){
                     hangup(HangupCause.NORMAL)
                 }else if(state==LegState.RINGING){
-                    if(now-started>=TimeUnit.SECONDS.toNanos(2)){
+                    if(now-started>=TimeUnit.SECONDS.toNanos(1)){
                         s.lastGood=now
                         if(transition(LegState.CONNECTED)){
                             s.answered=true
