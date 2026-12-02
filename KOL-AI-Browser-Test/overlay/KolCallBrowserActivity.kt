@@ -22,8 +22,8 @@ class KolCallBrowserActivity:Activity(){
         override fun run(){
             val s=ownSession
             if(s==null||KolBrowserBus.session!==s){finish();return}
-            status.text=s.browserDetail
-            if(!autoStarted){
+            status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail
+            if(!autoStarted&&s.disclosurePlayed){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
                         autoStarted=true
@@ -35,7 +35,7 @@ class KolCallBrowserActivity:Activity(){
         }
     }
     private fun activateMic(s:KolBrowserBus.Session){
-        if(KolBrowserBus.session!==s||!s.answered||isFinishing)return
+        if(KolBrowserBus.session!==s||!s.answered||!s.disclosurePlayed||isFinishing)return
         s.input.clear();s.output.clear();s.transferAllowed=true
         s.browserDetail="Dijital mikrofon hazırlanıyor • ardından Voice otomatik denenecek"
         harness?.retryMic()
@@ -54,7 +54,7 @@ class KolCallBrowserActivity:Activity(){
             if(KolBrowserBus.session!==s)return@setOnClickListener
             if(s.transferAllowed){harness?.retryMic();return@setOnClickListener}
             harness?.whenPageVisible{
-                if(!isFinishing&&!isDestroyed&&KolBrowserBus.session===s&&!s.transferAllowed){
+                if(!isFinishing&&!isDestroyed&&KolBrowserBus.session===s&&s.disclosurePlayed&&!s.transferAllowed){
                     autoStarted=true
                     activateMic(s)
                 }
