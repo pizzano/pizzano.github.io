@@ -44,7 +44,7 @@ class KolCallBrowserActivity:Activity(){
                         else if(android.os.SystemClock.elapsedRealtime()-mediaEndWaitAt>3000L){finishSummary(s,null,"Arama kapanışı doğrulanamadı • özet alınmadı")}
                         else handler.postDelayed(this,100L)
                     }
-                }else finish()
+                }else if(postCall!=null&&!summaryFinalized)finishSummary(s,null,"Özet yeni arama nedeniyle durduruldu") else {if(s.liveDraft.isNotBlank()&&!summaryFinalized)finishSummary(s,null,"Yazılı özet yok") else finish()}
                 return
             }
             status.text=if(!s.disclosurePlayed)"Arayana kısa bilgilendirme oynatılıyor" else s.browserDetail+(if(s.connectedInMs>0) " • Bağlantı: "+s.connectedInMs+" ms" else "")
@@ -89,7 +89,7 @@ class KolCallBrowserActivity:Activity(){
                 runCatching{greeting?.tick()}
             }
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
-            if((s.autoEndRequested||s.localSpeech?.shouldEnd()==true)&&s.voiceReady&&!ending){
+            if((s.autoEndRequested||s.localSpeech?.shouldEnd()==true)&&s.voiceReady&&!ending&&s.lastPlayedSpeechMs>0L&&android.os.SystemClock.elapsedRealtime()-s.lastPlayedSpeechMs>=s.remoteConfig.endQuietMs){
                 ending=true
                 KolBrowserBus.finish(s)
                 handler.post(this)
@@ -105,7 +105,7 @@ class KolCallBrowserActivity:Activity(){
     // Bring the existing main activity forward without CLEAR_TOP (which would destroy
     // this WebView before the post-call summary is collected).
     private fun showHomeAfterHangup(){
-        if(homeRequested||isFinishing||isDestroyed||!visibleActivity)return
+        if(homeRequested||isFinishing||isDestroyed||!visibleActivity||KolBrowserBus.session!=null)return
         if(getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==true)return
         homeRequested=true
         KolBrowserBus.homeReturnSerial++
@@ -117,12 +117,12 @@ class KolCallBrowserActivity:Activity(){
         if(summaryFinalized||isDestroyed||isFinishing)return
         summaryFinalized=true
         postCall?.close();postCall=null
-        if(result!=null){
-            val order=KolOrderMetadata.decorate(s,result)
+        val order=if(result!=null)KolOrderMetadata.decorate(s,result) else if(s.liveDraft.isNotBlank())KolOrderMetadata.decorate(s,"IKKE BEKREFTET • KONTROLLER\n\n"+s.liveDraft) else ""
+        if(KolBrowserBus.lastFinishedId==s.id){
             KolBrowserBus.pendingDraft=order
-            KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
-            if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
-        }else KolBrowserBus.summaryStatus=failure+" • önceki taslak yeni sipariş değildir"
+            KolBrowserBus.summaryStatus=if(result!=null)"Sipariş taslağı hazır • kontrol gerekli" else if(order.isNotBlank())failure+" • konuşmadan taslak korundu" else failure+" • sipariş yok veya yakalanamadı"
+        }
+        if(order.isNotBlank()&&s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
         showHomeAfterHangup()
         // Dispose the old browser before releasing the reservation for the next call.
         runCatching{harness?.close()};harness=null

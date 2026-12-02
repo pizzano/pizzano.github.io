@@ -50,6 +50,8 @@ internal object KolBrowserBus {
         @Volatile var browserDrops=0L
         @Volatile var targetBufferFrames=12
         @Volatile var autoEndRequested=false
+        @Volatile var liveDraft=""
+        @Volatile var lastPlayedSpeechMs=0L
         @Volatile var summaryUiReady=false
         @Volatile var mediaEnded=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
@@ -61,6 +63,7 @@ internal object KolBrowserBus {
     @Volatile var lastConnectionMs=0L
         private set
     @Volatile var pendingDraft=""
+    @Volatile var lastFinishedId:String?=null
     @Volatile var homeReturnSerial=0L
     @Volatile var summarySessionId:String?=null
         private set
@@ -81,15 +84,21 @@ internal object KolBrowserBus {
     }
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
-        if(!enabled||session!=null||summarySessionId!=null||!digital)return null
+        if(!enabled||session!=null||!digital)return null
+        if(summarySessionId!=null){summarySessionId=null;summaryStatus="Önceki özet yeni arama nedeniyle durduruldu • mevcut taslak kontrol edilmeli"}
         return Session(number).also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
+            lastFinishedId=s.id
             lastConnectionMs=s.connectedInMs
             lastGreeting=s.greetingDetail
             lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
             s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
+            if(s.connectedInMs>0){
+                pendingDraft=if(s.liveDraft.isNotBlank())KolOrderMetadata.decorate(s,"IKKE BEKREFTET • KONTROLLER\n\n"+s.liveDraft) else ""
+                summaryStatus=if(pendingDraft.isBlank())"Son aramadan taslak yok" else "Konuşmadan alınan taslak • kontrol gerekli"
+            }
             if(enabled&&s.summaryUiReady&&s.remoteConfig.summaryEnabled&&s.connectedInMs>0){summarySessionId=s.id;summaryStatus="Sipariş özeti hazırlanıyor"}
             session=null;status=if(summarySessionId!=null)"Sipariş özeti hazırlanıyor" else if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
         }
@@ -118,7 +127,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         s.remoteConfig=KolExtensionConfig.get(app)
-        s.localSpeech=runCatching{KolLocalSpeech(app,s)}.getOrNull()
+        s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
         active=leg;leg.start();return leg
     }
     @Synchronized override fun close(){closed=true;active?.hangup(HangupCause.NORMAL);timer.shutdownNow()}
@@ -132,6 +141,8 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private var ringbackFinished=false
         private var outputPrimed=false
         private var targetFrames=12
+        private val jitter=KolAudioJitter()
+        private var previousTail=0
         private val waitTone=ShortArray(24000){i->
             val envelope=minOf(1.0,i/240.0,(23999-i)/240.0)
             (sin(2*PI*425*i/24000.0)*2400*envelope).toInt().toShort()
@@ -170,14 +181,18 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     ringbackFinished=true
                     // Adaptive 240–360 ms buffer to ride out WebView scheduling jitter.
                     if(!outputPrimed){
-                        targetFrames=maxOf(targetFrames,session.remoteConfig.outputBufferFrames)
+                        targetFrames=maxOf(targetFrames,session.remoteConfig.outputBufferFrames).coerceIn(12,24)
                         session.targetBufferFrames=targetFrames
                         if(session.output.size<targetFrames)return pcm.silence()
                         outputPrimed=true
                     }
-                    val packet=session.output.poll()
-                    if(packet==null){outputPrimed=false;session.outputUnderruns++;targetFrames=minOf(18,targetFrames+2);session.targetBufferFrames=targetFrames;return pcm.silence()}
-                    return KolPcm.decode(packet,pcm.frameSamples).also{session.localSpeech?.tap(it,true)}
+                    val packet=jitter.read(session.output,targetFrames)
+                    if(packet==null){outputPrimed=false;jitter.reset();session.outputUnderruns++;targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames
+                        val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}}
+                    val out=KolPcm.resample(packet,pcm.frameSamples)
+                    previousTail=out.lastOrNull()?.toInt()?:0
+                    if(out.any{kotlin.math.abs(it.toInt())>session.remoteConfig.remoteSpeechThreshold*32})session.lastPlayedSpeechMs=android.os.SystemClock.elapsedRealtime()
+                    session.localSpeech?.tap(out,true);return out
                 }
                 // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).
                 // Permanently stop it for this call on the first ready duplex frame.
@@ -217,7 +232,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                                 }
                                 runCatching{app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
                                     .putExtra("session_id",callSession.id)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
                                     .onFailure{callSession.browserDetail="ChatGPT otomatik açılamadı • elle aç"}
                             }
                         }

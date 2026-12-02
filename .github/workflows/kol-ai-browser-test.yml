@@ -1,4 +1,4 @@
-name: KOL AI Browser v2.0.0 Web Engine APK
+name: KOL AI Browser v2.0.1 Call Stability APK
 # Build v0.9.7.
 on:
   push:
@@ -72,14 +72,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v200.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v201.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v200.apk > SHA256SUMS.txt)
+          (cd output && sha256sum KOL-AI-v201.apk > SHA256SUMS.txt)
           echo 'v2.0.0: isolated test package, remote validated web settings, owner-approved selector, DOM tree inspector, cached revisions and rollback; existing call engine retained. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v200-APK
+          name: KOL-AI-v201-APK
           path: output/
           if-no-files-found: error

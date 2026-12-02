@@ -4,7 +4,7 @@
  if(window!==window.top||location.origin!=='https://chatgpt.com')return;
  if(window.__kolSummaryTick)return;
  const norm=x=>String(x||'').replace(/\s+/g,' ').trim();
- const shown=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&e.getAttribute('aria-hidden')!=='true';
+ const shown=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"],[inert]');
  const enabled=e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true';
  const label=e=>norm(e.getAttribute('aria-label')).toLowerCase();
  const buttons=(labels,ids=[])=>[...document.querySelectorAll('button')].filter(e=>enabled(e)&&(labels.map(s=>s.toLowerCase()).includes(label(e))||ids.includes(e.getAttribute('data-testid'))));
@@ -20,7 +20,7 @@
    if(state.phase==='voice'){
      const b=buttons(c.endLabels);
      if(b.length===1){if(state.endClicks<2&&Date.now()-state.lastClick>1800){state.lastClick=Date.now();state.endClicks++;b[0].click();}return {state:'voice'};}
-     if(b.length>1||document.querySelector('[data-testid="avatar-overlay-voice-orb"]')?.getClientRects().length)return {state:'voice'};
+     if(b.length>1||[...document.querySelectorAll('[data-testid="avatar-overlay-voice-orb"]')].some(shown))return {state:'voice'};
      if(!route()||messages().filter(m=>role(m)==='user'&&text(m).includes(c.callAnchor)).length!==1)return {state:'transcript'};
      state.path=route();state.phase='compose';
      // Once Voice closes, terminate any remaining virtual tracks; no phone PCM is connected.

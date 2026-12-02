@@ -21,7 +21,8 @@
       const value=t.slice(0,350);chars+=value.length;
       parent.append(document.createTextNode(value));return;
     }
-    if(node.nodeType!==1||node.matches(excluded)||!visible(node))return;
+    if(node.nodeType!==1||node.matches(excluded))return;
+    if(!visible(node)){for(const ch of node.children){if(count>=800){truncated=true;break;}walk(ch,parent,depth+1);}return;}
     const tag=node.tagName.toLowerCase();
     if(!/^[a-z][a-z0-9-]{0,30}$/.test(tag))return;
     const n=document.createElement(tag.includes("-")?"div":tag);count++;

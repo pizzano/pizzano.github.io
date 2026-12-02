@@ -5,5 +5,5 @@ assert.equal(cfg.apiVersion,7);assert.equal(cfg.assistantSelector,"");assert.ok(
 const atom=/^(?:div|p|span|section|article|main|\.[A-Za-z0-9_-]+|\[data-testid="[A-Za-z0-9_-]+"\]|\[data-message-author-role="(?:assistant|user)"\]|\[data-message-role="(?:assistant|user)"\]|[ >])+$/;
 for(const s of cfg.readerSelectors)assert.ok(atom.test(s));assert.ok(!atom.test("input[type=password]"));assert.ok(!atom.test("fetch('x')"));
 const j=read("../overlay/digital-mic.js");new vm.Script(j);new vm.Script(read("web-inspector.js"));
-assert.ok(j.includes("event.source!=='Onaylı seçici'"));assert.ok(j.includes("nodes.length===1"));
+assert.ok(j.includes("!['Onaylı seçici','Voice transcript'].includes(event.source)"));assert.ok(j.includes("nodes.length===1"));
 console.log("Default rules, selector syntax, code syntax and closing guard presence: PASS");

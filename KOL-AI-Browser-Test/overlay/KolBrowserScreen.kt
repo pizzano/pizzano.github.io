@@ -127,7 +127,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v2.0.0",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v2.0.1",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }
@@ -217,6 +217,7 @@ import kotlinx.coroutines.delay
                     OutlinedButton(enabled=activeSession==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}){Text("Yerel siparişler / STT modeli")}
                     Text("JavaScript eklentileri",style=MaterialTheme.typography.titleMedium,color=gold)
                     Text(extensionStatus,style=MaterialTheme.typography.bodySmall)
+                    Text("Yüklü ayarlar: r"+remember(tick){KolExtensionConfig.get(ctx).revision},style=MaterialTheme.typography.bodySmall)
                     Text(remember(tick){KolExtensionConfig.status},style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(enabled=activeSession==null,onClick={KolExtensionHost.test(ctx){extensionStatus=it}}){Text("Eklenti altyapısını test et")}
                     OutlinedButton(enabled=KolExtensionConfig.idle(),onClick={KolExtensionConfig.refresh(ctx){extensionStatus=it}}){Text("JavaScript ayarlarını güncelle")}

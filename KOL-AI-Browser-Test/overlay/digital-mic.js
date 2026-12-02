@@ -32,7 +32,7 @@
  let textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
  // Unknown speaker paragraphs are observed locally, never eligible for hangup.
  let paragraphHistory=[],paragraphKeys=new WeakMap(),paragraphScope='Yok',paragraphProbeAt=-1000;
- let orderDraft='',draftAt=0,voiceBaseline=new WeakMap();
+ let orderDraft='',draftAt=0,voiceBaseline=new WeakMap(),voiceBaselineText=new Set();
  function pathOf(n){
    const a=[];for(let i=0;n&&i<10;i++,n=n.parentElement){
      const id=n.getAttribute('data-testid'),r=elementRole(n);
@@ -49,7 +49,7 @@
  function sampleParagraphs(initial=false){
    if(!active)return;
    const now=performance.now();if(!initial&&now-paragraphProbeAt<(cfg.paragraphProbeMs||500))return;paragraphProbeAt=now;
-   const root=voiceRoot()||((control(cfg.endLabels||['Avslutt tale'])&&document.querySelector('[data-testid="avatar-overlay-voice-orb"]')?.getClientRects().length)?document.body:null);paragraphScope=root?(root===document.body?'Voice • side DOM':'Voice overlay'):'Yok';if(!root)return;
+   const root=voiceRoot()||((control(cfg.endLabels||['Avslutt tale'])&&[...document.querySelectorAll('[data-testid="avatar-overlay-voice-orb"]')].some(n=>n.getClientRects().length>0))?document.body:null);paragraphScope=root?(root===document.body?'Voice • side DOM':'Voice overlay'):'Yok';if(!root)return;
    const selectors=(cfg.readerSelectors||['p > span']).slice(0,8);
    const nodes=[...new Set(selectors.flatMap(sel=>{try{return [...root.querySelectorAll(sel)].slice(-30);}catch(e){return [];}}))].slice(-60);
    for(const n of nodes){
@@ -67,7 +67,9 @@
    if(orb.length!==1||!control(cfg.endLabels||['Avslutt tale']))return null;
    const selectors=(cfg.readerSelectors||[]).filter(s=>s.includes('p')||s.includes('span'));
    const nodes=[...new Set(selectors.flatMap(sel=>{try{return [...document.querySelectorAll(sel)].slice(-40)}catch(e){return []}}))].filter(n=>n.getClientRects().length>0&&visibleText(n)&&!n.closest('[hidden],[aria-hidden="true"],form,button,input,textarea,[contenteditable="true"]'));
+   nodes.sort((a,b)=>a===b?0:(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1));
    const last=nodes[nodes.length-1];if(!last)return null;
+   if(voiceBaseline.get(last)===visibleText(last)||voiceBaselineText.has(visibleText(last)))return null;
    const role=elementRole(last.closest(roleSelector));if(role==='user')return null;
    const rect=last.getBoundingClientRect();
    const wrapper=last.closest('div.rZKhxa00');
@@ -116,6 +118,8 @@
    if(textObserver)textObserver.disconnect();
    observedKey='';observedNode=null;lastRead=null;readerEvents=[];readerHistory=[];callerRead='';readerChanges=0;readerStartedAt=performance.now();
    paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;
+   voiceBaseline=new WeakMap();voiceBaselineText=new Set();
+   for(const sel of (cfg.readerSelectors||[])){try{for(const n of [...document.querySelectorAll(sel)].slice(-80)){const t=visibleText(n);if(t){voiceBaseline.set(n,t);voiceBaselineText.add(t);}}}catch(e){}}
    sampleCaption(true);sampleParagraphs(true);
    if(document.body&&typeof MutationObserver!=='undefined'){
      textObserver=new MutationObserver(records=>{
@@ -144,7 +148,7 @@
    if(now-lastEndProbe<(cfg.domProbeMs||200))return endCall;
    lastEndProbe=now;
    sampleCaption();sampleParagraphs();
-   const caption=readAssistantCaption();
+   const caption={source:document.querySelector(captionSelector)?'Voice':'Yok'};
    for(const event of readerEvents.splice(0)){
      const t=event.t;
      if(event.callerAt!==lastCallerSpeech||now-event.at>5000)continue;
