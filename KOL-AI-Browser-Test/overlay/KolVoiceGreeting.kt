@@ -36,18 +36,18 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     if(!e||!e.getClientRects().length||getComputedStyle(e).visibility!=='visible')return false;
                     const r=e.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
                     const top=document.elementFromPoint(x,y);
-                    return !!top&&(top===e||e.contains(top));
+                    return !!top&&(top===e||e.contains(top)||top.contains(e));
                   };
                   const legacy=[...document.querySelectorAll('textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],textarea[placeholder="Skriv en melding"],[contenteditable="true"][data-placeholder="Skriv"],#prompt-textarea')].filter(shown);
-                  const textEntry=e=>e instanceof HTMLTextAreaElement||(e instanceof HTMLInputElement&&['text','search'].includes(e.type))||e.isContentEditable;
-                  const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
+                  const textEntry=e=>e instanceof HTMLTextAreaElement||(e instanceof HTMLInputElement&&e.type==='text')||e.isContentEditable;
+                  const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
                   const candidates=[...new Set([...legacy,...document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]')])].filter(e=>shown(e)&&textEntry(e)&&!e.disabled&&!e.readOnly);
                   const matched=candidates.filter(e=>named(e)||legacy.includes(e));
                   const box=matched.length===1?matched[0]:null;
                   if(!box)return matched.length>1?'ambiguous':'retry';
                   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
                   const value=()=>norm((box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)?box.value:box.innerText||box.textContent);
-                  if(value())return 'skipped';
+                  if(value())return 'existing-draft';
                   const write=t=>{
                     if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement){
                       Object.getOwnPropertyDescriptor(box instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype,'value').set.call(box,t);
@@ -116,9 +116,10 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         when(raw){
             "\"pending\""->status="Karşılama: gönderme deneniyor"
             "\"submitted\""->{finished=true;status="Karşılama: gönderme düğmesine basıldı"}
-            "\"retry\""->{if(++probes<20){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama atlandı • Voice bağımsız"}}
+            "\"retry\""->{if(++probes<20){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
             "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
             "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}
+            "\"existing-draft\""->{finished=true;status="Karşılama: mevcut metin korunuyor"}
             "\"write-failed\""->{finished=true;status="Karşılama: mesaj yazılamadı"}
             else->{finished=true;status="Karşılama atlandı • Voice bağımsız"}
         }
