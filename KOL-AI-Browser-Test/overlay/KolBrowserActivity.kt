@@ -17,6 +17,7 @@ import android.widget.TextView
 // No privileged interfaces, script injection, PCM, credentials, or telephony data cross this boundary.
 class KolBrowserActivity:Activity(){
     private lateinit var web:WebView
+    private var pending:PermissionRequest?=null
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -36,8 +37,26 @@ class KolBrowserActivity:Activity(){
             }
             override fun onReceivedSslError(view:WebView,handler:android.webkit.SslErrorHandler,error:android.net.http.SslError){handler.cancel()}
         }
-        web.webChromeClient=object:WebChromeClient(){override fun onPermissionRequest(request:PermissionRequest){request.deny()}}
+        web.webChromeClient=object:WebChromeClient(){
+            override fun onPermissionRequest(request:PermissionRequest){
+                if(request.origin.scheme!="https"||request.origin.host!="chatgpt.com"||request.resources.toSet()!=setOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)){request.deny();return}
+                android.app.AlertDialog.Builder(this@KolBrowserActivity)
+                    .setTitle("ChatGPT mikrofon testi")
+                    .setMessage("Yalnızca kendi sesinizi kullanın. Telefon görüşmesine bağlı değildir.")
+                    .setNegativeButton("Reddet"){_,_->request.deny()}
+                    .setOnCancelListener{request.deny()}
+                    .setPositiveButton("İzin ver"){_,_->
+                        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                        else{pending?.deny();pending=request;requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),79)}
+                    }.show()
+            }
+            override fun onPermissionRequestCanceled(request:PermissionRequest){if(pending===request)pending=null}
+        }
         web.loadUrl("https://chatgpt.com/")
     }
-    override fun onDestroy(){if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==79){val r=pending;pending=null;if(grantResults.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED)r?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r?.deny()}
+    }
+    override fun onDestroy(){pending?.deny();pending=null;if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}
 }
