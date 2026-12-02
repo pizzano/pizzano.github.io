@@ -29,7 +29,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         val u=Uri.parse(url?:return false)
         u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
     }.getOrDefault(false)
-    private fun valid(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
+    private fun valid(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&session.transferAllowed
 
     private fun installOnLoadedPage(){
         if(closed||busy||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!session.transferAllowed)return
@@ -68,7 +68,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val frames=JSONArray()
                     repeat(4){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()){a.begin();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()&&a.status().prepared){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript
@@ -80,10 +80,12 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         val inCount=state?.optInt("packets")?:0
                         val outCount=state?.optInt("remoteFrames")?:0
                         session.micReady=micPrepared&&inputReady
+                        val wasReady=session.voiceReady
                         session.voiceReady=session.micReady&&returnReady
+                        if(session.voiceReady&&!wasReady)session.lastGood=System.nanoTime()
                         report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
-                            !inputReady->"Mikrofon etkin • Mavi Voice düğmesine sen bas"
+                            !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM"
                         })
