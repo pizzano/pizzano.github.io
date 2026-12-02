@@ -30,12 +30,19 @@ class KolBrowserActivity:Activity(){
         button("Kapat"){finish()};layout.addView(controls)
         web=WebView(this);layout.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false)}
+        android.webkit.CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
         web.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
+                if(!request.isForMainFrame)return false
                 val u=request.url
-                return u.scheme!="https"||u.host !in setOf("chatgpt.com","auth.openai.com","auth0.openai.com")
+                val allowed=u.scheme=="https"&&(u.port==-1||u.port==443)&&u.host in setOf("chatgpt.com","www.chatgpt.com","auth.openai.com","auth0.openai.com","login.openai.com","openai.com","www.openai.com")
+                if(!allowed)notice.text="Giriş yönlendirmesi: "+(u.host?:"bilinmeyen site")+" • Harici tarayıcıda açıp giriş yapın."
+                return !allowed
             }
-            override fun onReceivedSslError(view:WebView,handler:android.webkit.SslErrorHandler,error:android.net.http.SslError){handler.cancel()}
+            override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){notice.text="KØL Browser • "+(url?.let{Uri.parse(it).host}?:"")}
+            override fun onReceivedError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceError){if(request.isForMainFrame)notice.text="Sayfa açılamadı ("+error.errorCode+"). Tarayıcıda aç seçeneğini deneyin."}
+            override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceResponse){if(request.isForMainFrame)notice.text="HTTP "+error.statusCode+" • Tarayıcıda aç seçeneğini deneyin."}
+            override fun onReceivedSslError(view:WebView,handler:android.webkit.SslErrorHandler,error:android.net.http.SslError){handler.cancel();notice.text="Güvenli HTTPS bağlantısı doğrulanamadı."}
         }
         web.webChromeClient=object:WebChromeClient(){
             override fun onPermissionRequest(request:PermissionRequest){
