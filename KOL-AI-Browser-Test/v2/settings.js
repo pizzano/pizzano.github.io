@@ -1,5 +1,5 @@
 window.KolSettings = {
-  "apiVersion": 7,
+  "apiVersion": 6,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
   "openingPrompt": "Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Oppsummer bestillingen én gang, og be kunden bekrefte. Først etter kundens bekreftelse, avslutt alltid med nøyaktig «Takk for bestillingen. Ha det bra!» Si begge setningene sammen, uten lang pause eller ekstra ord etterpå. Ikke si at ordren er registrert uten systembekreftelse.",
@@ -16,7 +16,7 @@ window.KolSettings = {
   "micLeadMs": 180,
   "outputBufferFrames": 18,
   "pollMs": 15,
-  "revision": 9,
+  "revision": 10,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -112,14 +112,5 @@ window.KolSettings = {
   ],
   "initialRingFrames": 50,
   "directPrintEnabled": true,
-  "receiptFontSize": 30,
-  "readerSelectors": [
-    "p > span"
-  ],
-  "assistantSelector": "",
-  "domProbeMs": 600,
-  "paragraphProbeMs": 1500,
-  "muteScanMs": 200,
-  "initialSilenceFrames": 0,
-  "localOutputMute": false
+  "receiptFontSize": 30
 };
