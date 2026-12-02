@@ -1,7 +1,7 @@
-name: KOL AI Browser speed v0.9 APK
+name: KOL AI Browser v0.9.1 prompt APK
 on:
   push:
-    branches: [kol-ai-browser-speed-v09]
+    branches: [kol-ai-browser-prompt-v091]
     paths: ['KOL-AI-Browser-Test/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -66,14 +66,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v09.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v091.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v09.apk > SHA256SUMS.txt)
-          echo 'Speed APK: 1s answer, trailing silence reduction on local disclosure, 100ms post-disclosure gap, short waiting tone, connection time display. Existing Voice retry and PCM processing retained. Device performance unverified.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v091.apk > SHA256SUMS.txt)
+          echo 'v0.9.1 APK: v0.9 speed, local ringback until duplex ready, one-time fresh-chat prompt and saved menu, existing voice bridge retained. Device prompt and audio behavior unverified.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v09-APK
+          name: KOL-AI-v091-APK
           path: output/
           if-no-files-found: error
