@@ -38,7 +38,7 @@ class KolCallBrowserActivity:Activity(){
             if(!autoStarted){
                 harness?.whenPageVisible{
                     if(!autoStarted&&!isFinishing&&!isDestroyed&&KolBrowserBus.session===s){
-                        if(usedWarm)harness?.preparePage()
+                        harness?.preparePage()
                         if(s.disclosurePlayed){
                             autoStarted=true
                             if(!s.transferAllowed)activateMic(s)
