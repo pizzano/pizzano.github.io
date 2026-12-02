@@ -87,9 +87,10 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private val ended=AtomicBoolean(false)
         private var disclosureFrame=0
         private var waitingFrame=0
-        private val waitTone=ShortArray(4800){i->
-            val envelope=minOf(1.0,i/480.0,(4799-i)/480.0)
-            (sin(2*PI*440*i/24000.0)*520*envelope).toInt().toShort()
+        private var ringbackFinished=false
+        private val waitTone=ShortArray(24000){i->
+            val envelope=minOf(1.0,i/240.0,(23999-i)/240.0)
+            (sin(2*PI*425*i/24000.0)*2400*envelope).toInt().toShort()
         }
         private val port=object:MediaPort{
             override val format=pcm
@@ -109,13 +110,16 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     return pcm.silence()
                 }
                 if(session.transferAllowed&&session.voiceReady){
+                    ringbackFinished=true
                     return session.output.poll()?.let{KolPcm.decode(it,pcm.frameSamples)}?:pcm.silence()
                 }
-                // Soft 200 ms local tone every 2 seconds, only until Voice is ready.
+                // Local 425 Hz ringback: one second on, two seconds off.
+                // Permanently stop it for this call on the first ready duplex frame.
+                if(ringbackFinished)return pcm.silence()
                 val f=waitingFrame
-                waitingFrame=(waitingFrame+1)%100
-                if(f in 40..49){
-                    val offset=(f-40)*480
+                waitingFrame=(waitingFrame+1)%150
+                if(f<50){
+                    val offset=f*480
                     return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
                 }
                 return pcm.silence()
