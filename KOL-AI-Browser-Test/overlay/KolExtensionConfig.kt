@@ -11,16 +11,30 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v2.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-browser-ux-v097/KOL-AI-Browser-Test/extensions/settings-v3.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
-    private const val DEFAULT_PROMPT="Du svarer på telefonen nå. Begynn direkte med: «Hei, KØL Grill og Pizza, vær så god!» Ikke si «klart», «selvfølgelig» eller noe før hei. Vent så på kunden."
+    private const val DEFAULT_PROMPT="Du svarer på telefonen hos KØL Grill og Pizza. Start direkte med «Hei, KØL Grill og Pizza, vær så god!» uten klart eller selvfølgelig. Vent på kunden. Bekreft bare nye opplysninger kort. Ikke gjenta hele bestillingen underveis. Oppsummer én gang når kunden er ferdig, be om bekreftelse, og avslutt etter bekreftelse med «Takk for bestillingen. Ha det bra!» Ikke si at ordren er registrert uten systembekreftelse."
     private val DEFAULT_END=listOf("Takk for bestillingen. Ha en fin dag!","Takk for bestillingen. Ha det bra!","Takk for bestillingen. Ha det!","Takk for bestillingen. Ha en god dag!")
     data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT,val openingPrompt:String=DEFAULT_PROMPT,
         val greetingDelayMs:Int=600,val autoEnd:Boolean=true,val endPhrases:List<String> = DEFAULT_END,
-        val endQuietMs:Int=2200,val endStableMs:Int=3500,val micLeadMs:Int=120,val outputBufferFrames:Int=7,val pollMs:Int=20){
+        val endQuietMs:Int=2200,val endStableMs:Int=3500,val micLeadMs:Int=120,val outputBufferFrames:Int=9,val pollMs:Int=20,
+        val revision:Int=0,val autoUnmute:Boolean=true,
+        val startLabels:List<String> = listOf("Start Voice","Start voice mode","Start voice chat","Start talemodus","Start talesamtale","Start tale","Sesli sohbeti başlat"),
+        val unmuteLabels:List<String> = listOf("Turn on microphone","Unmute microphone","Unmute","Slå på mikrofonen","Aktiver mikrofon"),
+        val endLabels:List<String> = listOf("End Voice","End voice chat","Avslutt talesamtale","Avslutt talemodus"),
+        val composerLabels:List<String> = listOf("Type","Skriv","Ask ChatGPT","Skriv en melding","Message","Melding","Yaz"),
+        val sendLabels:List<String> = listOf("Send","Send text","Send message","Send tekst","Send melding","Send inn","Mesaj gönder"),
+        val roleAttributes:List<String> = listOf("data-message-author-role","data-message-role"),
+        val voiceStartTestIds:List<String> = listOf("voice-mode-button","composer-voice-button"),
+        val sendTestIds:List<String> = listOf("send-button","voice-send-button"),
+        val remoteSpeechThreshold:Int=18,val callerSpeechThreshold:Int=45){
         fun browserJson()=JSONObject().put("autoEnd",autoEnd).put("endPhrases",JSONArray(endPhrases))
-            .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs).toString()
+            .put("endQuietMs",endQuietMs).put("endStableMs",endStableMs).put("micLeadMs",micLeadMs)
+            .put("autoUnmute",autoUnmute).put("startLabels",JSONArray(startLabels)).put("unmuteLabels",JSONArray(unmuteLabels))
+            .put("endLabels",JSONArray(endLabels)).put("roleAttributes",JSONArray(roleAttributes))
+            .put("voiceStartTestIds",JSONArray(voiceStartTestIds)).put("remoteSpeechThreshold",remoteSpeechThreshold)
+            .put("callerSpeechThreshold",callerSpeechThreshold).toString()
     }
     @Volatile private var current=Config()
     @Volatile private var initialized=false
@@ -32,21 +46,33 @@ internal object KolExtensionConfig {
         require(s.startsWith(PREFIX)&&s.endsWith(";"))
         val o=JSONObject(s.removePrefix(PREFIX).dropLast(1))
         val version=o.optInt("apiVersion")
-        require(version==1||version==2)
+        require(version in 1..3)
         require(o.get("enabled") is Boolean&&o.get("greeting") is String)
         fun boundedText(v:String,max:Int)=v.trim().also{require(it.length in 1..max&&it.none{c->c.isISOControl()})}
         val greeting=boundedText(o.getString("greeting"),160)
         if(version==1)return Config(enabled=o.getBoolean("enabled"),greeting=greeting,openingPrompt="Begynn direkte med: «"+greeting+"» Vent på kunden.")
-        require(o.keys().asSequence().all{it in setOf("apiVersion","enabled","greeting","openingPrompt","greetingDelayMs","autoEnd","endPhrases","endQuietMs","endStableMs","micLeadMs","outputBufferFrames","pollMs")})
+        val common=setOf("apiVersion","enabled","greeting","openingPrompt","greetingDelayMs","autoEnd","endPhrases","endQuietMs","endStableMs","micLeadMs","outputBufferFrames","pollMs")
+        val extra=setOf("revision","autoUnmute","startLabels","unmuteLabels","endLabels","composerLabels","sendLabels","roleAttributes","voiceStartTestIds","sendTestIds","remoteSpeechThreshold","callerSpeechThreshold")
+        require(o.keys().asSequence().all{it in common||(version==3&&it in extra)})
         fun number(key:String,range:IntRange):Int{val n=o.get(key);require(n is Int&&n in range);return n}
         require(o.get("autoEnd") is Boolean)
         val arr=o.getJSONArray("endPhrases")
         require(arr.length() in 1..8)
         val phrases=(0 until arr.length()).map{boundedText(arr.getString(it),160).also{t->require(t.lowercase(java.util.Locale.ROOT).contains("takk for bestillingen"))}}
-        return Config(o.getBoolean("enabled"),greeting,boundedText(o.getString("openingPrompt"),800),
+        val basic=Config(o.getBoolean("enabled"),greeting,boundedText(o.getString("openingPrompt"),800),
             number("greetingDelayMs",0..2000),o.getBoolean("autoEnd"),phrases,
             number("endQuietMs",1800..6000),number("endStableMs",2500..8000),
             number("micLeadMs",60..240),number("outputBufferFrames",4..12),number("pollMs",15..40))
+        if(version==2)return basic
+        fun strings(key:String):List<String>{val ar=o.getJSONArray(key);require(ar.length() in 1..20);return (0 until ar.length()).map{boundedText(ar.getString(it),80)}.distinct()}
+        fun ids(key:String)=strings(key).also{require(it.all{v->v.matches(Regex("[a-zA-Z0-9_-]{1,80}"))})}
+        val roles=strings("roleAttributes");require(roles.all{it in setOf("data-message-author-role","data-message-role")})
+        require(o.get("autoUnmute") is Boolean)
+        return basic.copy(revision=number("revision",0..1000000),autoUnmute=o.getBoolean("autoUnmute"),
+            startLabels=strings("startLabels"),unmuteLabels=strings("unmuteLabels"),endLabels=strings("endLabels"),
+            composerLabels=strings("composerLabels"),sendLabels=strings("sendLabels"),roleAttributes=roles,
+            voiceStartTestIds=ids("voiceStartTestIds"),sendTestIds=ids("sendTestIds"),
+            remoteSpeechThreshold=number("remoteSpeechThreshold",8..80),callerSpeechThreshold=number("callerSpeechThreshold",15..120))
     }
     fun get(ctx:Context):Config{
         synchronized(this){
@@ -81,7 +107,7 @@ internal object KolExtensionConfig {
                     val next=parse(data)
                     app.getSharedPreferences("kol_extension_config",Context.MODE_PRIVATE).edit().putString("last_good",data).apply()
                     current=next
-                    "Eklenti ayarları güncel"
+                    "Eklenti ayarları güncel • r"+next.revision
                 }finally{con.disconnect()}
             }.getOrElse{"Eklenti erişilemedi • son geçerli ayarlar"}
             status=result;updating=false

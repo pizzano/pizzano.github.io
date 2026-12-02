@@ -32,6 +32,9 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready)return 'skipped';
                   if(window.__kolVoiceGreetingResult)return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
+                  const composerLabels=${org.json.JSONArray(config.composerLabels).toString()}.map(x=>x.toLowerCase());
+                  const sendLabels=${org.json.JSONArray(config.sendLabels).toString()}.map(x=>x.toLowerCase());
+                  const sendIds=${org.json.JSONArray(config.sendTestIds).toString()};
                   const shown=e=>{
                     if(!e||!e.getClientRects().length||getComputedStyle(e).visibility!=='visible')return false;
                     const r=e.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
@@ -42,7 +45,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   const textEntry=e=>e instanceof HTMLTextAreaElement||(e instanceof HTMLInputElement&&e.type==='text')||e.isContentEditable;
                   const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
                   const candidates=[...new Set([...legacy,...document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]')])].filter(e=>shown(e)&&textEntry(e)&&!e.disabled&&!e.readOnly);
-                  const matched=candidates.filter(e=>named(e)||legacy.includes(e));
+                  const matched=candidates.filter(e=>named(e)||legacy.includes(e)||['placeholder','data-placeholder','aria-label'].some(k=>composerLabels.includes((e.getAttribute(k)||'').trim().toLowerCase())));
                   const box=matched.length===1?matched[0]:null;
                   if(!box)return matched.length>1?'ambiguous':'retry';
                   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
@@ -61,7 +64,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     }
                   };
                   const send=()=>{
-                    const buttons=[...document.querySelectorAll('button[data-testid="send-button"],button[data-testid="voice-send-button"],button[aria-label="Send tekst"],button[aria-label="Send inn"],button[aria-label="Send text"],button[aria-label="Send melding"],button[aria-label="Send message"],button[aria-label="Send"],button[aria-label="Mesaj gönder"]')].filter(e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');
+                    const buttons=[...document.querySelectorAll('button')].filter(e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&(sendLabels.includes((e.getAttribute('aria-label')||'').toLowerCase())||sendIds.includes(e.getAttribute('data-testid'))));
                     const form=box.closest('form');
                     if(form){const local=buttons.filter(b=>form.contains(b));if(local.length===1)return local[0];if(local.length>1)return null;}
                     let parent=box.parentElement;

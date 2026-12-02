@@ -38,6 +38,7 @@ class KolBrowserActivity:Activity(){
         fun button(label:String,click:()->Unit){controls.addView(Button(this).apply{text=label;setOnClickListener{click()}})}
         button("Ana sayfa"){web.loadUrl("https://chatgpt.com/")}
         button("Tarayıcıda aç"){runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/")))}}
+        button("HTML teşhisini kopyala"){KolDomDiagnostic.copy(this,web)}
         button("Kapat"){finish()};layout.addView(controls)
         web=WebView(this);layout.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false)}

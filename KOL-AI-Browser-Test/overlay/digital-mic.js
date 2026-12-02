@@ -7,11 +7,15 @@
  const cfg=typeof kolConfig==='object'?kolConfig:{autoEnd:true,endPhrases:['Takk for bestillingen. Ha en fin dag!'],endQuietMs:2200,endStableMs:3500,micLeadMs:120};
  const normalize=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const endings=cfg.endPhrases.map(normalize);
+ const roleAttrs=cfg.roleAttributes||['data-message-author-role'];
+ const labelsOf=a=>new Set((a||[]).map(x=>x.trim().toLowerCase()));
+ const shown=b=>!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&b.getClientRects().length>0;
+ const control=(ls,ids=[])=>{const labels=labelsOf(ls);const matches=[...document.querySelectorAll('button')].filter(b=>shown(b)&&(labels.has((b.getAttribute('aria-label')||'').trim().toLowerCase())||ids.includes(b.getAttribute('data-testid'))));return matches.length===1?matches[0]:null;};
  let endStatus='Kapanış bekleniyor';
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
- let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0;
+ let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  // Only a visible assistant-role transcript can request hangup. Never inspect caller text for a command.
  function checkEnd(){
@@ -19,9 +23,10 @@
    if(!cfg.autoEnd){endStatus='Otomatik kapatma kapalı';return false;}
    if(!active||!remoteFrames||now-lastEndProbe<400)return endCall;
    lastEndProbe=now;
-   const messages=[...document.querySelectorAll('[data-message-author-role="assistant"],[data-message-author-role="user"]')];
+   const messages=[...document.querySelectorAll(roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(','))].filter(n=>n.getClientRects().length>0);
+   const role=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(x=>x==='assistant'||x==='user');
    const last=messages[messages.length-1];
-   const t=last?.getAttribute('data-message-author-role')==='assistant'?(last.innerText||'').trim().toLowerCase().replace(/\s+/g,' '):'';
+   const t=role(last)==='assistant'?(last.innerText||'').trim().toLowerCase().replace(/\s+/g,' '):'';
    const normalized=normalize(t);
    const closing=endings.some(v=>normalized===v||normalized.endsWith(' '+v));
    endStatus=!messages.length?'Kapanış: canlı metin yok':closing?'Kapanış: veda algılandı':'Kapanış bekleniyor';
@@ -81,7 +86,7 @@
              const bytes=new Uint8Array(960),view=new DataView(bytes.buffer);
              remotePeak=0;
              for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
-             if(remotePeak>0.018)lastRemoteSpeech=performance.now();
+             if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000)lastRemoteSpeech=performance.now();
              if(queue.length>=24)queue.shift();
              queue.push(btoa(String.fromCharCode(...bytes)));
              remoteFrames++;pos=0;
@@ -145,7 +150,7 @@
      const bytes=new Uint8Array(960);for(let i=0;i<960;i++)bytes[i]=raw.charCodeAt(i);
      const view=new DataView(bytes.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
      peak=0;for(let i=0;i<480;i++){out[i]=view.getInt16(i*2,true)/32768;peak=Math.max(peak,Math.abs(out[i]));}
-     if(peak>0.045)lastCallerSpeech=performance.now();
+     if(peak>(cfg.callerSpeechThreshold||45)/1000)lastCallerSpeech=performance.now();
      const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
    }
    return true;
@@ -153,24 +158,26 @@
  function begin(){
    if(active)return true;
    if(!prepareMic())return false;
-   active=true;clicks=0;lastClick=0;packets=0;requested=0;queue=[];
+   active=true;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;
    captureRemote();
    return true;
  }
- const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','start en talesamtale','start talebasert samtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
- const selectors=['button[data-testid="voice-mode-button"]','button[data-testid="composer-voice-button"]'];
  function tryVoice(){
-   if(!prepared||!prepareMic()||!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
-   const buttons=[...document.querySelectorAll('button')];
-   const b=buttons.find(x=>{
-     const a=(x.getAttribute('aria-label')||'').trim().toLowerCase();
-     const t=(x.innerText||'').trim().toLowerCase();
-     return !x.disabled&&x.getAttribute('aria-disabled')!=='true'&&x.getClientRects().length>0&&
-       (labels.has(a)||labels.has(t)||selectors.some(s=>x.matches(s)));
-   });
-   if(!b)return false;
+   if(!prepared||!prepareMic()||!active)return false;
+   if(live()){
+     if(cfg.autoUnmute&&unmuteAttempts<3&&Date.now()-lastUnmute>2500){
+       const b=control(cfg.unmuteLabels);if(b&&control(cfg.endLabels)){lastUnmute=Date.now();unmuteAttempts++;b.click();}
+     }
+     return false;
+   }
+   if(clicks>=3||Date.now()-lastClick<2500)return false;
+   const b=control(cfg.startLabels,cfg.voiceStartTestIds||[]);if(!b)return false;
    lastClick=Date.now();clicks++;b.click();return true;
+ }
+ function endVoice(){
+   if(!active||!endCall)return false;
+   const b=control(cfg.endLabels);if(!b)return false;b.click();return true;
  }
  function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
  function stop(){
@@ -179,7 +186,7 @@
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop,endVoice}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();

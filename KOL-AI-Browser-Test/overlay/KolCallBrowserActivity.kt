@@ -19,6 +19,7 @@ class KolCallBrowserActivity:Activity(){
     private var greeting:KolVoiceGreeting?=null
     private var greetingInitialized=false
     private var greetingTick=0L
+    private var ending=false
     private var duplexReadyAt=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
@@ -71,10 +72,11 @@ class KolCallBrowserActivity:Activity(){
                 runCatching{greeting?.tick()}
             }
             greeting?.let{s.greetingDetail=it.status;status.text=status.text.toString()+" • "+it.status}
-            if(s.autoEndRequested&&s.voiceReady){
-                // The bridge has seen the assistant's exact closing phrase and waited for silence.
-                KolBrowserBus.finish(s)
-                finish()
+            if(s.autoEndRequested&&s.voiceReady&&!ending){
+                ending=true
+                val finishCall={if(KolBrowserBus.session===s)KolBrowserBus.finish(s);finish()}
+                handler.postDelayed({finishCall()},800L)
+                harness?.endVoice{finishCall()}?:finishCall()
                 return
             }
             mic.visibility=if(s.micReady||s.voiceReady)android.view.View.GONE else android.view.View.VISIBLE
@@ -114,6 +116,7 @@ class KolCallBrowserActivity:Activity(){
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Yenile";setOnClickListener{autoStarted=false;harness?.web?.reload()}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{KolBrowserBus.finish(s);finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        layout.addView(Button(this).apply{text="HTML teşhisini kopyala";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copy(this@KolCallBrowserActivity,it)}}})
         layout.addView(bar)
         setContentView(layout)
         browserContainer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}

@@ -132,9 +132,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                                 runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{KolPcm.offer(session.output,it)}
                             }
                         }
-                        if(session.voiceReady&&state?.optBoolean("endCall")==true){
-                            session.autoEndRequested=true
-                        }
+                        session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true
                         if(session.voiceReady&&state?.optBoolean("ok")==true&&(frames.length()>0||(output?.length()?:0)>0))session.lastGood=System.nanoTime()
                     }
                 }
@@ -200,6 +198,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         web.settings.mediaPlaybackRequiresUserGesture=false
         if(!installed){nextInstall=0;installAttempts=0;return}
         if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.prepareMic()",null)
+    }
+    fun endVoice(done:()->Unit){
+        if(closed||!trusted(web.url)){done();return}
+        web.evaluateJavascript("Boolean(window.__kolDigitalMic?.endVoice())"){done()}
     }
     override fun close(){
         if(rendererGone){session.transferAllowed=false;session.input.clear();session.output.clear();return}
