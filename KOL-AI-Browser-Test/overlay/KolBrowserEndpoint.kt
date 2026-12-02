@@ -24,6 +24,14 @@ internal object KolBrowserBus {
         val id=UUID.randomUUID().toString()
         val startedAt=System.nanoTime()
         @Volatile var connectedInMs=0L
+        @Volatile var answeredInMs=0L
+        @Volatile var pageInMs=0L
+        @Volatile var disclosureInMs=0L
+        @Volatile var voiceClickInMs=0L
+        @Volatile var micInMs=0L
+        @Volatile var warm=false
+        fun elapsed()=(System.nanoTime()-startedAt)/1_000_000L
+        fun timings()="Cevap: ${answeredInMs}ms • Sayfa: ${pageInMs}ms • Bilgi: ${disclosureInMs}ms • Voice: ${voiceClickInMs}ms • Mic: ${micInMs}ms • Çift yön: ${connectedInMs}ms"
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
@@ -113,6 +121,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     val offset=disclosureFrame*KolPcm.BYTES
                     disclosureFrame++
                     if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,offset+KolPcm.BYTES),pcm.frameSamples)
+                    session.disclosureInMs=session.elapsed()
                     session.disclosurePlayed=true
                 }
                 if(session.transferAllowed&&session.voiceReady){
@@ -143,6 +152,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     if(now-started>=TimeUnit.SECONDS.toNanos(1)){
                         s.lastGood=now
                         if(transition(LegState.CONNECTED)){
+                            s.answeredInMs=s.elapsed()
                             s.answered=true
                             s.browserDetail="Arama cevaplandı • ChatGPT açılıyor"
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
