@@ -15,11 +15,25 @@ internal object KolConsentAudio {
         val f=file(ctx)
         if(f.length() in 48000L..576000L && f.length()%960L==0L) trimTrailingSilence(f.readBytes()) else ByteArray(0)
     }.getOrDefault(ByteArray(0))
-    // Keep the full spoken disclosure, including at least 400 ms after the last audible frame.
+    // Keep the full spoken disclosure, including up to 100 ms after the last audible frame.
     // Never shorten a recording by a fixed cutoff.
     private fun trimTrailingSilence(bytes:ByteArray):ByteArray {
         val frames=bytes.size/KolPcm.BYTES
         var end=frames
+        var start=0
+        // Trim only near-zero leading PCM, retaining 100 ms before the first audible frame.
+        while(start<frames){
+            val offset=start*KolPcm.BYTES
+            var peak=0
+            for(i in offset until offset+KolPcm.BYTES step 2){
+                val sample=((bytes[i].toInt() and 255) or (bytes[i+1].toInt() shl 8)).toShort().toInt()
+                peak=maxOf(peak,abs(sample))
+            }
+            if(peak>48)break
+            start++
+        }
+        if(start==frames)return bytes
+        start=maxOf(0,start-5)
         // Only remove consecutive, effectively silent frames at the very end.
         while(end>0){
             val offset=(end-1)*KolPcm.BYTES
@@ -32,8 +46,8 @@ internal object KolConsentAudio {
             end--
         }
         if(end==0)return bytes
-        val keep=minOf(frames,maxOf(50,end+20))
-        return if(keep==frames)bytes else bytes.copyOf(keep*KolPcm.BYTES)
+        val keep=minOf(frames,maxOf(start+50,end+5))
+        return if(start==0&&keep==frames)bytes else bytes.copyOfRange(start*KolPcm.BYTES,keep*KolPcm.BYTES)
     }
     fun available(ctx:Context)=load(ctx).isNotEmpty()
     // A recording made by the operator, never an active telephone conversation.
