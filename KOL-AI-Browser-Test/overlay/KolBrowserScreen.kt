@@ -67,9 +67,9 @@ private const val DEFAULT_PROMPT="Du er KI-assistent for en fiktiv test. Si at d
         }
         if(digital&&remote!=null){
             Text(remember(tick){remote.detail})
-            Text("Önce ChatGPT'de oturum aç, promptu yapıştır ve Voice'u başlat. Sonra kendi test numaranı eşleştir.")
+            Text("ChatGPT'de oturum aç, promptu gönder ve sayfaya bir kez dokun. Test numaranı eşleştir. Arama geldiğinde Voice düğmesi otomatik aranacak.")
             AndroidView(factory={remote.web},modifier=Modifier.fillMaxWidth().height(540.dp).onGloballyPositioned{browserY=(it.positionInRoot().y+scroll.value).toInt()})
-            Text("Arayanın sesi ChatGPT'nin sanal mikrofonuna gönderilir. ChatGPT yanıt sesi henüz arayana gönderilmez.")
+            Text("Giriş ve dönüş kanalı hazır olmadan test araması cevaplanmaz. Otomatik Voice ve ses dönüşü deneysel.")
         }else{
             AndroidView(factory={harness.web},modifier=Modifier.fillMaxWidth().height(110.dp))
             Button(enabled=editable,onClick={harness.selfTest{ok->notice=if(ok)"PCM testi başarılı" else "PCM testi başarısız";tick++}}){Text("Dijital ses testi")}
