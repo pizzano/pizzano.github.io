@@ -118,7 +118,12 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 // Play the complete disclosure before transferring caller audio to ChatGPT.
                 if(initialToneFrame<10){
                     val offset=initialToneFrame++*480
-                    return KolPcm.resample(waitTone.copyOfRange(offset,offset+480),pcm.frameSamples)
+                    val first=waitTone.copyOfRange(offset,offset+480)
+                    for(i in first.indices){
+                        val left=4800-offset-i
+                        first[i]=(first[i]*minOf(1.0,left/240.0)).toInt().toShort()
+                    }
+                    return KolPcm.resample(first,pcm.frameSamples)
                 }
                 if(!session.disclosurePlayed){
                     val offset=disclosureFrame*KolPcm.BYTES
