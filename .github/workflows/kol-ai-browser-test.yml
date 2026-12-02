@@ -1,4 +1,4 @@
-name: KOL AI Browser v1.3.4 Reader Audio Buffer APK
+name: KOL AI Browser v1.3.5 Return Home APK
 # Build v0.9.7.
 on:
   push:
@@ -70,14 +70,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v134.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v135.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v134.apk > SHA256SUMS.txt)
-          echo 'v1.3.4: unknown-role paragraph diagnostics; bounded DOM scanning, adaptive output jitter buffer and underrun/drop counters. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v135.apk > SHA256SUMS.txt)
+          echo 'v1.3.5: return existing main activity to front on hangup, retain summary WebView for bounded work, expose summary progress and failure, release reservation after browser disposal. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v134-APK
+          name: KOL-AI-v135-APK
           path: output/
           if-no-files-found: error

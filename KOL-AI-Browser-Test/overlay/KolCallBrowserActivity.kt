@@ -22,6 +22,9 @@ class KolCallBrowserActivity:Activity(){
     private var ending=false
     private var postCall:KolPostCallSummary?=null
     private var mediaEndWaitAt=0L
+    private var homeRequested=false
+    private var summaryFinalized=false
+    private var visibleActivity=false
     private var duplexReadyAt=0L
     private lateinit var browserContainer:LinearLayout
     private var usedWarm=false
@@ -33,11 +36,12 @@ class KolCallBrowserActivity:Activity(){
             val s=ownSession
             if(s==null){finish();return}
             if(KolBrowserBus.session!==s){
+                showHomeAfterHangup()
                 if(KolBrowserBus.summarySessionId==s.id&&!isFinishing){
-                    if(postCall==null){
+                    if(postCall==null&&!summaryFinalized){
                         if(mediaEndWaitAt==0L)mediaEndWaitAt=android.os.SystemClock.elapsedRealtime()
                         if(s.mediaEnded)startSummary(s)
-                        else if(android.os.SystemClock.elapsedRealtime()-mediaEndWaitAt>3000L){KolBrowserBus.summaryStatus="Arama kapanışı doğrulanamadı • özet alınmadı";KolBrowserBus.releaseSummary(s.id);finish()}
+                        else if(android.os.SystemClock.elapsedRealtime()-mediaEndWaitAt>3000L){finishSummary(s,null,"Arama kapanışı doğrulanamadı • özet alınmadı")}
                         else handler.postDelayed(this,100L)
                     }
                 }else finish()
@@ -96,24 +100,46 @@ class KolCallBrowserActivity:Activity(){
             handler.postDelayed(this,100)
         }
     }
+    override fun onResume(){super.onResume();visibleActivity=true;ownSession?.let{if(KolBrowserBus.session!==it){handler.removeCallbacks(watch);handler.post(watch)}}}
+    override fun onPause(){visibleActivity=false;super.onPause()}
+    // Bring the existing main activity forward without CLEAR_TOP (which would destroy
+    // this WebView before the post-call summary is collected).
+    private fun showHomeAfterHangup(){
+        if(homeRequested||isFinishing||isDestroyed||!visibleActivity)return
+        if(getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==true)return
+        homeRequested=true
+        KolBrowserBus.homeReturnSerial++
+        runCatching{startActivity(android.content.Intent(this,MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+            .onFailure{homeRequested=false}
+    }
+    private fun finishSummary(s:KolBrowserBus.Session,result:String?,failure:String="Son aramanın özeti alınamadı"){
+        if(summaryFinalized||isDestroyed||isFinishing)return
+        summaryFinalized=true
+        postCall?.close();postCall=null
+        if(result!=null){
+            val order=KolOrderMetadata.decorate(s,result)
+            KolBrowserBus.pendingDraft=order
+            KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
+            if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
+        }else KolBrowserBus.summaryStatus=failure+" • önceki taslak yeni sipariş değildir"
+        showHomeAfterHangup()
+        // Dispose the old browser before releasing the reservation for the next call.
+        runCatching{harness?.close()};harness=null
+        KolBrowserBus.releaseSummary(s.id)
+        finish()
+    }
     private fun startSummary(s:KolBrowserBus.Session){
         val bridge=harness
-        if(bridge==null||bridge.rendererGone){KolBrowserBus.summaryStatus="Özet alınamadı • tarayıcı yok";KolBrowserBus.releaseSummary(s.id);finish();return}
+        if(bridge==null||bridge.rendererGone){finishSummary(s,null,"Özet alınamadı • tarayıcı yok");return}
         mic.visibility=android.view.View.GONE
         status.text="Telefon ses bağlantısı kapandı • yazılı sipariş özeti bekleniyor"
-        postCall=KolPostCallSummary(this,s,bridge.web,{status.text=it}){result->
-            if(isDestroyed||isFinishing)return@KolPostCallSummary
-            if(result!=null){
-                val order=KolOrderMetadata.decorate(s,result)
-                KolBrowserBus.pendingDraft=order
-                KolBrowserBus.summaryStatus="Sipariş taslağı hazır • kontrol gerekli"
-                if(s.remoteConfig.localHistory)Thread{runCatching{KolLocalOrders.save(applicationContext,order)}}.start()
-            }else KolBrowserBus.summaryStatus="Son aramanın özeti alınamadı • varsa gösterilen taslak önceki aramaya ait"
-            KolBrowserBus.releaseSummary(s.id)
-            // No automatic printing or SMS; operator checks the extracted order first.
-            finish()
-        }
-        postCall?.start()
+        // Independent deadline also covers exceptions when constructing the helper.
+        handler.postDelayed({finishSummary(s,null,"Özet zaman aşımı")},s.remoteConfig.summaryTimeoutMs.toLong()+2000L)
+        runCatching{
+            postCall=KolPostCallSummary(this,s,bridge.web,{message->status.text=message;if(KolBrowserBus.summarySessionId==s.id)KolBrowserBus.summaryStatus=message}){result->finishSummary(s,result)}
+            postCall?.start()
+        }.onFailure{finishSummary(s,null,"Özet başlatılamadı")}
     }
     private fun activateMic(s:KolBrowserBus.Session){
         if(KolBrowserBus.session!==s||!s.answered||!s.disclosurePlayed||isFinishing)return

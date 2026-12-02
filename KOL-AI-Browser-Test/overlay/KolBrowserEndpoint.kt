@@ -61,6 +61,7 @@ internal object KolBrowserBus {
     @Volatile var lastConnectionMs=0L
         private set
     @Volatile var pendingDraft=""
+    @Volatile var homeReturnSerial=0L
     @Volatile var summarySessionId:String?=null
         private set
     @Volatile var summaryStatus="Sipariş özeti bekleniyor"

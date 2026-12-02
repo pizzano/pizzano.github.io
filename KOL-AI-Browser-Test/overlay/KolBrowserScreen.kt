@@ -104,6 +104,8 @@ import kotlinx.coroutines.delay
         }
     }
     var showSettings by remember{mutableStateOf(false)}
+    val homeReturn=remember(tick){KolBrowserBus.homeReturnSerial}
+    LaunchedEffect(homeReturn){if(homeReturn>0)showSettings=false}
     var previewing by remember{mutableStateOf(false)}
     val gatewayReady=cur.takeover&&h.cellularReady&&oneSim&&armed
     val ready=connected&&h.holdsDialer&&oneSim&&announcementReady&&gatewayReady
@@ -125,7 +127,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v1.3.4",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v1.3.5",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={showSettings=!showSettings}){Text(if(showSettings)"Ana ekran" else "Ayarlar")}
                 }
@@ -162,9 +164,9 @@ import kotlinx.coroutines.delay
                         }
                     }
                     if(!ready&&!stopped)Button(onClick={showSettings=true},modifier=Modifier.fillMaxWidth()){Text("Eksik kurulumu kontrol et")}
-                    if(KolBrowserBus.summarySessionId!=null||KolBrowserBus.pendingDraft.isNotBlank()){
+                    if(KolBrowserBus.summarySessionId!=null||KolBrowserBus.pendingDraft.isNotBlank()||KolBrowserBus.summaryStatus!="Sipariş özeti bekleniyor"){
                         Text(KolBrowserBus.summaryStatus,color=muted)
-                        OutlinedButton(enabled=KolBrowserBus.summarySessionId==null,onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))},modifier=Modifier.fillMaxWidth()){Text("Sipariş özetini aç / yazdır")}
+                        OutlinedButton(enabled=KolBrowserBus.summarySessionId==null&&KolBrowserBus.pendingDraft.isNotBlank(),onClick={ctx.startActivity(android.content.Intent(ctx,KolOrderReviewActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))},modifier=Modifier.fillMaxWidth()){Text("Sipariş özetini aç / yazdır")}
                     }
                     if(activeSession!=null){
                         Text(activeSession.browserDetail,color=muted)
