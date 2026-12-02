@@ -5,6 +5,7 @@
  if(!navigator.mediaDevices||!window.AudioContext||!window.RTCPeerConnection)return;
  const md=navigator.mediaDevices, NativePC=window.RTCPeerConnection;
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
+ let prepared=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0;
  const muted=new Map();
@@ -81,8 +82,15 @@
    }});
    window.RTCPeerConnection=Wrapped;
  }catch(e){return;}
+ function prepareMic(){
+   try{
+     init();
+     prepared=context.state==='running'&&destination.stream.getAudioTracks().some(t=>t.readyState==='live');
+   }catch(e){prepared=false;}
+   return prepared;
+ }
  async function getVirtualMedia(constraints){
-   if(!active||!constraints||!constraints.audio||constraints.video)throw new DOMException('Digital audio must be armed first','NotAllowedError');
+   if(!prepared||!active||!constraints||!constraints.audio||constraints.video)throw new DOMException('Digital audio must be armed first','NotAllowedError');
    init();requested++;
    if(context.state!=='running')await context.resume();
    if(context.state!=='running')throw new DOMException('Tap the page to activate audio','NotAllowedError');
@@ -95,7 +103,7 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,clicks};
  }
  function push(encoded){
    if(!status().micReady||!Array.isArray(encoded)||encoded.length>6)return false;
@@ -111,14 +119,16 @@
    return true;
  }
  function begin(){
-   if(active)return;
+   if(active)return true;
+   if(!prepareMic())return false;
    active=true;clicks=0;lastClick=0;packets=0;requested=0;queue=[];
    captureRemote();
+   return true;
  }
  const labels=new Set(['start voice mode','start voice chat','start voice','start tale','start talemodus','start talesamtale','trykk for å snakke','sesli sohbeti başlat','sesli modu başlat']);
  const selectors=['button[data-testid="voice-mode-button"]','button[data-testid="composer-voice-button"]'];
  function tryVoice(){
-   if(!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
+   if(!prepared||!prepareMic()||!active||live()||clicks>=3||Date.now()-lastClick<2500)return false;
    const buttons=[...document.querySelectorAll('button')];
    const b=buttons.find(x=>{
      const a=(x.getAttribute('aria-label')||'').trim().toLowerCase();
@@ -131,12 +141,12 @@
  }
  function take(){muteRemoteElements();return active?queue.splice(0,6):[];}
  function stop(){
-   active=false;tracks.forEach(t=>t.stop());tracks=[];
+   prepared=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,begin,tryVoice,push,take,stop}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
- document.addEventListener('pointerdown',()=>{try{init();if(context.state==='suspended')context.resume().catch(()=>{});}catch(e){}},{capture:true,passive:true});
+ document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();
