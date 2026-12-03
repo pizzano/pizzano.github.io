@@ -168,11 +168,9 @@ class KolCallBrowserActivity:Activity(){
         layout.addView(mic)
         val bar=LinearLayout(this)
         bar.addView(Button(this).apply{text="Ayarlara dön";setOnClickListener{finish()}},LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(Button(this).apply{text="Web göster/gizle";setOnClickListener{harness?.web?.let{it.alpha=if(it.alpha<0.5f)1f else 0.01f}}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Yenile";setOnClickListener{if(KolBrowserBus.session===s){autoStarted=false;harness?.web?.reload()}}},LinearLayout.LayoutParams(0,-2,1f))
         bar.addView(Button(this).apply{text="Aramayı kapat";setOnClickListener{if(KolBrowserBus.session===s){KolBrowserBus.finish(s);handler.removeCallbacks(watch);handler.post(watch)}}},LinearLayout.LayoutParams(0,-2,1f))
-        layout.addView(Button(this).apply{text="HTML teşhisini kopyala";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copy(this@KolCallBrowserActivity,it)}}})
-        layout.addView(Button(this).apply{text="METİN TESTİNİ KOPYALA";setOnClickListener{harness?.web?.let{KolDomDiagnostic.copyTextTest(this@KolCallBrowserActivity,it)}}})
-        layout.addView(Button(this).apply{text="WEB GELİŞTİRİCİ / HTML AĞACI";setOnClickListener{harness?.web?.let{KolDomDiagnostic.inspectTree(this@KolCallBrowserActivity,it)}}})
         layout.addView(bar)
         setContentView(layout)
         browserContainer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -197,6 +195,7 @@ class KolCallBrowserActivity:Activity(){
         harness=bridge
         s.summaryUiReady=true
         browserContainer.addView(bridge.web,LinearLayout.LayoutParams(-1,-1))
+        bridge.web.alpha=0.01f
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)

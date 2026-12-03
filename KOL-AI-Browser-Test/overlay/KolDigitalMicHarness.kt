@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.JavaScriptReplyProxy
 import android.webkit.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +32,15 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 if(session.pageInMs==0L)session.pageInMs=session.elapsed()
                 ready()
             }
+        }
+    }
+    private var pcmReply:JavaScriptReplyProxy?=null
+    private val sendPending=java.util.concurrent.atomic.AtomicBoolean(false)
+    private val sendInput=Runnable{
+        sendPending.set(false)
+        if(!closed&&session.transferAllowed&&session.micReady&&trusted(web.url)&&KolBrowserBus.session===session){
+            val reply=pcmReply
+            if(reply!=null)repeat(6){session.input.poll()?.let{runCatching{reply.postMessage(it)}}}
         }
     }
     private var busy=false
@@ -98,10 +110,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     }
                 }else if(session.transferAllowed){
                     val g=generation
-                    val frames=JSONArray()
-                    repeat(6){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
+
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(!a.fastReady()){if(a.prepareMic()&&a.begin()){a.tryVoice();}}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()){a.tryVoice();}return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript
@@ -130,22 +141,33 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         })}
                         val draft=state?.optString("orderDraft").orEmpty().trim()
                         if(draft.isNotBlank()&&draft.length<=1000)session.liveDraft=draft
-                        val output=state?.optJSONArray("output")
-                        if(session.voiceReady&&output!=null){
-                            session.browserDrops=state?.optLong("remoteQueueDrops",0L)?:0L
-                            repeat(minOf(output.length(),12)){i->
-                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{if(!session.output.offer(it)){session.output.poll();session.outputDrops++;session.output.offer(it)};session.diagnostic?.receive(it,session.output.size,outCount,session.browserDrops,session.outputDrops)}
-                            }
-                        }
                         session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true
-                        if(session.voiceReady&&state?.optBoolean("ok")==true&&(frames.length()>0||(output?.length()?:0)>0))session.lastGood=System.nanoTime()
+                        val error=state?.optString("bridgeError").orEmpty()
+                        if(error.isNotBlank())report(error)
+                        session.diagnostic?.browser(outCount)
+                        if(session.micReady&&pcmReply!=null&&sendPending.compareAndSet(false,true))handler.post(sendInput)
                     }
                 }
             }
-            handler.postDelayed(this,session.remoteConfig.pollMs.toLong())
+            handler.postDelayed(this,100L)
         }
     }
     init{
+        require(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)){"Android WebView binary desteği gerekli"}
+        WebViewCompat.addWebMessageListener(web,"KolPcmV4",setOf("https://chatgpt.com")){_,msg,source,main,reply->
+            if(!closed&&main&&source.scheme=="https"&&source.host=="chatgpt.com"&&(source.port==-1||source.port==443)&&trusted(web.url)&&KolBrowserBus.session===session){
+                if(msg.type==WebMessageCompat.TYPE_STRING&&msg.data=="ready"){pcmReply=reply}
+                if(msg.type==WebMessageCompat.TYPE_ARRAY_BUFFER){
+                    val data=msg.arrayBuffer
+                    if(data.size==960&&session.disclosurePlayed&&session.transferAllowed){
+                        if(!session.nativeAudio.offer(data))session.outputDrops++
+                        session.lastGood=System.nanoTime()
+                        session.diagnostic?.receive(data,session.nativeAudio.size(),0,0L,session.outputDrops)
+                    }
+                }
+            }
+        }
+        session.inputSignal={if(sendPending.compareAndSet(false,true))handler.post(sendInput)}
         web.settings.apply{
             javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -163,7 +185,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 return !allowed
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){
-                generation++;loaded=false;rendered=false;busy=false;installed=false;preMicPrepared=false;installAttempts=0;nextInstall=0
+                pcmReply=null;session.nativeAudio.clear();generation++;loaded=false;rendered=false;busy=false;installed=false;preMicPrepared=false;installAttempts=0;nextInstall=0
                 session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
@@ -209,6 +231,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         web.evaluateJavascript("Boolean(window.__kolDigitalMic?.endVoice())"){done()}
     }
     override fun close(){
+        session.inputSignal=null;pcmReply=null
+        runCatching{WebViewCompat.removeWebMessageListener(web,"KolPcmV4")}
         if(rendererGone){session.transferAllowed=false;session.input.clear();session.output.clear();return}
         closed=true;handler.removeCallbacksAndMessages(null);session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
         runCatching{if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)}

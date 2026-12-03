@@ -129,7 +129,7 @@ import kotlinx.coroutines.delay
             .put("detail",active?.browserDetail?:KolBrowserBus.status).put("sim",selectedSim?.let{"SIM "+(it.slot+1)+" · "+(it.carrier?:"")}?: "SIM seçimi gerekli")
             .put("active",active!=null).put("ready",ready).put("lastMs",KolBrowserBus.lastConnectionMs).put("summary",KolBrowserBus.summaryStatus)
             .put("underruns",active?.outputUnderruns?:KolBrowserBus.lastUnderruns).put("drops",active?.let{it.outputDrops+it.browserDrops}?:KolBrowserBus.lastDrops)
-            .put("buffer",active?.let{it.output.size.toString()+"/"+it.targetBufferFrames}?:audio.frames.toString()).put("audioMode",audio.mode)
+            .put("buffer",active?.let{it.nativeAudio.size().toString()+"/"+it.targetBufferFrames}?:audio.frames.toString()).put("audioMode",audio.mode)
     })
     val currentControl=rememberUpdatedState<(String)->Unit>({cmd->when(cmd){
         "setup"->{nativeRecovery=true;showSettings=true};"start"->{if(announcementReady&&!recording&&!previewing)stopped=false else {nativeRecovery=true;showSettings=true}};"stop"->stopSystem();"hangup"->{KolBrowserBus.session?.let{KolBrowserBus.finish(it)};Unit};"browser"->if(!previewing&&KolBrowserBus.summarySessionId==null)openBrowser();else->Unit
@@ -149,7 +149,7 @@ import kotlinx.coroutines.delay
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Column{
                         Text("KØL AI",color=gold,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("Telefon asistanı · v3.0.0",color=muted,style=MaterialTheme.typography.bodySmall)
+                        Text("Telefon asistanı · v4.0.0",color=muted,style=MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick={nativeRecovery=false;showSettings=false}){Text("Web ana ekran")}
                 }

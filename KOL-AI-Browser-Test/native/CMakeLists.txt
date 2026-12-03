@@ -10,3 +10,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(whisper)
 add_library(kolstt SHARED kolstt.cpp)
 target_link_libraries(kolstt PRIVATE whisper android log)
+
+add_library(kolpcm SHARED kolpcm.cpp)
+target_compile_features(kolpcm PRIVATE cxx_std_17)

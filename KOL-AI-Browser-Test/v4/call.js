@@ -1,0 +1,1 @@
+window.KOLCall={render(s){for(const k of ["state","detail","sim"])$(k).textContent=s[k];document.querySelector('[data-command="hangup"]').disabled=!s.active;}};

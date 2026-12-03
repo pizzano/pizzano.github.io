@@ -73,6 +73,7 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
             "settingsRollback"->confirm("Ayarlar","Önceki ayarlar uygulansın mı?"){notify(reply,runCatching{KolExtensionConfig.rollback(ctx)}.getOrDefault("Geri dönüş başarısız"))}
             "diagnosticArm"->{val n=a.getString("number");confirm("Yalnız kendi test araman","Belirtilen numaradan 2 dakika içinde gelecek tek aramada yalnız yapay zekâ çıkışı kaydedilir. En fazla 30 saniye, RAM içinde, yükleme yok."){notify(reply,runCatching{KolAudioDiagnostic.arm(n);"Test hazır"}.getOrElse{it.message?:"Test reddedildi"})}}
             "diagnosticPlay"->{val which=a.getString("which");notify(reply,runCatching{KolAudioDiagnostic.play(which);"Test sesi çalıyor"}.getOrElse{it.message?:"Kayıt yok"})}
+            "diagnosticCopy"->{val t=KolAudioDiagnostic.reportText();(ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("PCM V4",t));notify(reply,"PCM raporu kopyalandı")}
             "diagnosticClear"->{KolAudioDiagnostic.clear();notify(reply,"Test silindi")}
             "audioSet"->{val m=a.getString("mode");val f=a.getInt("frames");val g=a.getInt("gain");confirm("Ses testi","Sonraki arama: "+m+" / "+f+" kare / %"+g){notify(reply,if(runCatching{KolAudioPolicy.set(ctx,m,f,g)}.isSuccess)"Sonraki aramada uygulanacak" else "Ayar reddedildi")}}
             "draft"->confirm("Yerel sipariş","Son taslağı göster?"){send(reply,JSONObject().put("type","draft").put("text",KolBrowserBus.pendingDraft))}

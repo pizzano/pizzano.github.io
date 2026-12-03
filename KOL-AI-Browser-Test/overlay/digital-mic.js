@@ -17,7 +17,7 @@
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
- let remoteQueueDrops=0;
+ let remoteQueueDrops=0,workletLoading=false,bridgeError='';
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
@@ -231,38 +231,22 @@
    queue=[];pos=0;phase=0;remoteFrames=0;remotePeak=0;
  }
  function captureRemote(){
-   if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor)return;
-   try{
-     init();
-     remoteSource=context.createMediaStreamSource(new MediaStream([remoteTrack]));
-     processor=context.createScriptProcessor(2048,1,1);
-     silent=context.createGain();silent.gain.value=0;
-     processor.onaudioprocess=e=>{
-       if(!active)return;
-       const input=e.inputBuffer.getChannelData(0);
-       const hz=e.inputBuffer.sampleRate||context.sampleRate;
-       for(let i=0;i<input.length;i++){
-         phase+=24000;
-         while(phase>=hz){
-           phase-=hz;
-           const v=Math.max(-1,Math.min(1,input[i]));
-           frame[pos++]=Math.round(v*(v<0?32768:32767));
-           if(pos===480){
-             const bytes=new Uint8Array(960),view=new DataView(bytes.buffer);
-             remotePeak=0;
-             for(let j=0;j<480;j++){view.setInt16(j*2,frame[j],true);remotePeak=Math.max(remotePeak,Math.abs(frame[j])/32768);}
-             if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
-             if(queue.length>=48){queue.shift();remoteQueueDrops++;}
-             queue.push(btoa(String.fromCharCode(...bytes)));
-             remoteFrames++;lastRemoteFrame=performance.now();pos=0;
-           }
-         }
-       }
-       e.outputBuffer.getChannelData(0).fill(0);
+   if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor||workletLoading)return;
+   init();workletLoading=true;const c=context,t=remoteTrack;
+   const url=URL.createObjectURL(new Blob(["class KolCapture extends AudioWorkletProcessor{\n constructor(){super();this.phase=0;this.pos=0;this.frame=new Int16Array(480);}\n process(inputs,outputs){const a=inputs[0]?.[0];if(a){for(let i=0;i<a.length;i++){this.phase+=24000;while(this.phase>=sampleRate){this.phase-=sampleRate;const v=Math.max(-1,Math.min(1,a[i]));this.frame[this.pos++]=Math.round(v*(v<0?32768:32767));if(this.pos===480){const b=this.frame.buffer;this.port.postMessage(b,[b]);this.frame=new Int16Array(480);this.pos=0;}}}}for(const o of outputs[0]||[])o.fill(0);return true;}\n}\nregisterProcessor(\"kol-capture-v4\",KolCapture);"],{type:'application/javascript'}));
+   c.audioWorklet.addModule(url).then(()=>{
+     if(!active||context!==c||remoteTrack!==t)return;
+     remoteSource=c.createMediaStreamSource(new MediaStream([t]));
+     processor=new AudioWorkletNode(c,'kol-capture-v4');
+     processor.port.onmessage=e=>{if(!active||!(e.data instanceof ArrayBuffer)||e.data.byteLength!==960)return;
+       const samples=new Int16Array(e.data);remotePeak=0;
+       for(const v of samples)remotePeak=Math.max(remotePeak,Math.abs(v)/32768);
+       if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
+       remoteFrames++;lastRemoteFrame=performance.now();
+       window.KolPcmV4.postMessage(e.data);
      };
-     remoteSource.connect(processor);processor.connect(silent);silent.connect(context.destination);
-     muteRemoteElements();
-   }catch(e){disconnectRemote();}
+     silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);muteRemoteElements();
+   }).catch(e=>{bridgeError='AudioWorklet: '+String(e.name||e);}).finally(()=>{URL.revokeObjectURL(url);workletLoading=false;});
  }
  try{
    const Wrapped=new Proxy(NativePC,{construct(target,args,newTarget){
@@ -304,8 +288,18 @@
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
+ function pushBinary(raw){
+   if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||raw.byteLength!==960)return;
+   const now=context.currentTime;if(next<now+0.015)next=now+cfg.micLeadMs/1000;if(next>now+0.60)return;
+   const data=new Int16Array(raw),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
+   peak=0;for(let i=0;i<480;i++){out[i]=data[i]/32768;peak=Math.max(peak,Math.abs(out[i]));}
+   lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
+   const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
+ }
+ window.KolPcmV4.onmessage=e=>pushBinary(e.data);
+ window.KolPcmV4.postMessage('ready');
  function push(encoded){
    if(!active||!context||context.state!=='running'||!live()||!Array.isArray(encoded)||encoded.length>6)return false;
    const now=context.currentTime;

@@ -1,0 +1,1 @@
+window.KOLOrders={render(s){$("summary").textContent=s.summary},bind(send){$("save").onclick=()=>send("save",{text:$("draft").value})}};

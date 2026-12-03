@@ -7,7 +7,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
 internal object KolWebBundle {
-    private const val SOURCE="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v3-web-engine/KOL-AI-Browser-Test/v3/manifest.json"
+    private const val SOURCE="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v4-native-engine/KOL-AI-Browser-Test/v4/manifest.json"
     private val names=setOf("index.html","style.css","settings.js","audio.js","call.js","orders.js","printer.js","sms.js","app.js")
     data class Bundle(val revision:Int,val files:Map<String,String>)
     private val busy=AtomicBoolean(false)
@@ -20,7 +20,7 @@ internal object KolWebBundle {
         val f=o.getJSONObject("files");require(f.keys().asSequence().toSet()==names)
         return Bundle(rev,names.associateWith{f.getString(it).also{v->require(v.length in 1..100000)}})
     }
-    private fun prefs(ctx:Context)=ctx.getSharedPreferences("kol_web_v3",Context.MODE_PRIVATE)
+    private fun prefs(ctx:Context)=ctx.getSharedPreferences("kol_web_v4",Context.MODE_PRIVATE)
     private fun bundled(ctx:Context)=ctx.assets.open("kol-web-bundle.json").bufferedReader().use{it.readText()}
     fun get(ctx:Context):Bundle=runCatching{parse(prefs(ctx).getString("active",null)?:bundled(ctx))}.getOrElse{parse(bundled(ctx))}
     @Synchronized fun rollback(ctx:Context):Boolean{

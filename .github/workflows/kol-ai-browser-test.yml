@@ -1,8 +1,8 @@
-name: KOL AI Browser v3.0.3 Audio Diagnostic APK
+name: KOL AI Browser v4.0.0 Native Experimental APK
 # Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-v3-web-engine]
+    branches: [kol-ai-v4-native-engine]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -74,14 +74,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v303.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v400.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v303.apk > SHA256SUMS.txt)
+          (cd output && sha256sum KOL-AI-v400.apk > SHA256SUMS.txt)
           echo 'v2.0.3: required Ha det bra farewell, split closure, playback-ready greeting, initial jitter recovery, local draft. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v303-APK
+          name: KOL-AI-v400-APK
           path: output/
           if-no-files-found: error

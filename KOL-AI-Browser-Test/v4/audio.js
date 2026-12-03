@@ -1,0 +1,1 @@
+window.KOLAudio={render(s){$("stats").textContent="Mod: "+s.audioMode+" · Tampon: "+s.buffer+" · Kesinti: "+s.underruns+" · Kayıp: "+s.drops+" · Bağlantı: "+s.lastMs+" ms";},bind(send){$("audioSave").onclick=()=>send("audioSet",{mode:$("mode").value,frames:Number($("frames").value),gain:Number($("gain").value)})}};

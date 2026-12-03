@@ -28,8 +28,8 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
 edit(root/'app/build.gradle.kts',[
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev3"'),('versionCode = 8','versionCode = 43'),('versionName = "0.4.3"','versionName = "3.0.3-audio-diagnostic"')])
-edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI v3<')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4"'),('versionCode = 8','versionCode = 44'),('versionName = "0.4.3"','versionName = "4.0.0-native-experimental"')])
+edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI v4<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
@@ -61,7 +61,7 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
 }
 \n'''+data[end:];p.write_text(data,encoding='utf-8')
 for p in (HERE/'overlay').glob('*.kt'):shutil.copy2(p,app/p.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js');shutil.copy2(HERE/'overlay/summary.js',assets/'kol-summary.js');shutil.copy2(HERE/'v2/web-inspector.js',assets/'kol-web-inspector.js');shutil.copy2(HERE/'v3/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v3/manifest.json',assets/'kol-web-bundle.json')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js');shutil.copy2(HERE/'overlay/summary.js',assets/'kol-summary.js');shutil.copy2(HERE/'v2/web-inspector.js',assets/'kol-web-inspector.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v4/manifest.json',assets/'kol-web-bundle.json')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):
     if f.is_file():shutil.copy2(f,native/f.name)

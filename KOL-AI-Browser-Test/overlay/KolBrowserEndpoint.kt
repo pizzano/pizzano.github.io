@@ -45,6 +45,8 @@ internal object KolBrowserBus {
         @Volatile var voiceReady=false
         val input=ArrayBlockingQueue<ByteArray>(24)
         val output=ArrayBlockingQueue<ByteArray>(48)
+        val nativeAudio=KolNativeRing()
+        @Volatile var inputSignal:(()->Unit)?=null
         @Volatile var outputUnderruns=0L
         @Volatile var outputDrops=0L
         @Volatile var browserDrops=0L
@@ -99,6 +101,7 @@ internal object KolBrowserBus {
     @Synchronized fun finish(s:Session){
         if(session===s){
             s.diagnostic?.let{KolAudioDiagnostic.publish(it)}
+            s.nativeAudio.close()
             lastFinishedId=s.id
             lastUnderruns=s.outputUnderruns;lastDrops=s.outputDrops+s.browserDrops
             lastConnectionMs=s.connectedInMs
@@ -115,7 +118,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun disarm(){
         enabled=false;summarySessionId=null
-        session?.let{it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
+        session?.let{it.nativeAudio.close();it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
         session=null;status="Otomatik cevaplama kapalı"
     }
 }
@@ -136,7 +139,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         val s=if(closed||!disclosureReady||active?.state?.let{it!=LegState.ENDED}==true)null else KolBrowserBus.begin(caller.number.orEmpty())
         val leg=Leg(UUID.randomUUID().toString(),target,s)
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
-        s.remoteConfig=KolExtensionConfig.get(app)
+        s.remoteConfig=KolExtensionConfig.get(app).copy(localStt=false,localHistory=false,summaryEnabled=false,printEnabled=false,smsEnabled=false)
         s.audioOptions=KolAudioPolicy.resolve(app,s.remoteConfig)
         s.diagnostic=KolAudioDiagnostic.claim(s.callerNumber)
         s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
@@ -165,11 +168,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame));it.localSpeech?.tap(frame,false)}
+                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame));it.inputSignal?.invoke()}
             }
             override fun readFrame():ShortArray{
                 val frame=readFrameInternal()
-                s?.let{it.diagnostic?.output(frame,it.output.size,it.outputUnderruns)}
+                s?.let{it.diagnostic?.output(frame,it.nativeAudio.size(),it.outputUnderruns)}
                 return frame
             }
             private fun readFrameInternal():ShortArray{
@@ -199,15 +202,15 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     // Keep initial ringback until the browser output has a playable buffer.
                     // A single short gap should not discard already queued audio.
                     if(!outputPrimed){
-                        targetFrames=when(session.audioOptions.mode){"direct"->4;"standard"->session.audioOptions.frames;else->maxOf(targetFrames,session.audioOptions.frames)}.coerceIn(4,24)
+                        targetFrames=session.audioOptions.frames.coerceIn(6,24)
                         session.targetBufferFrames=targetFrames
-                        if(session.output.size<targetFrames){
+                        if(session.nativeAudio.size()<targetFrames){
                             if(!ringbackFinished){val f=waitingFrame;waitingFrame=(waitingFrame+1)%250;if(f<50)return KolPcm.resample(waitTone.copyOfRange(f*480,f*480+480),pcm.frameSamples)}
                             return pcm.silence()
                         }
                         outputPrimed=true
                     }
-                    val packet=if(session.audioOptions.mode=="adaptive")jitter.read(session.output,targetFrames) else session.output.poll()?.let{KolPcm.decode(it,480)}
+                    val packet=session.nativeAudio.read(targetFrames)
                     if(packet==null){
                         session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
                         if(consecutiveUnderruns>=2){outputPrimed=false;if(session.audioOptions.mode=="adaptive"){targetFrames=minOf(24,targetFrames+2);jitter.reset()};session.targetBufferFrames=targetFrames}
