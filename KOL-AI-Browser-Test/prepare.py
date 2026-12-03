@@ -65,8 +65,4 @@ assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):
     if f.is_file():shutil.copy2(f,native/f.name)
-subprocess.run(['git','init',str(native/'whisper')],check=True)
-subprocess.run(['git','-C',str(native/'whisper'),'fetch','--depth=1','https://github.com/ggml-org/whisper.cpp.git','a8d002cfd879315632a579e73f0148d06959de36'],check=True)
-subprocess.run(['git','-C',str(native/'whisper'),'checkout','--detach','FETCH_HEAD'],check=True)
-assert subprocess.check_output(['git','-C',str(native/'whisper'),'rev-parse','HEAD'],text=True).strip()=='a8d002cfd879315632a579e73f0148d06959de36'
 print(f'Prepared: {root}\nNo existing KOL AI installation or GitHub branch was modified.')

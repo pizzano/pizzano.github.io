@@ -3,7 +3,7 @@ name: KOL AI Browser v4.0.0 Native Experimental APK
 on:
   push:
     branches: [kol-ai-v4-native-engine]
-    paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', '.github/workflows/kol-ai-browser-test.yml']
+    paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', 'KOL-AI-Browser-Test/native/**', 'KOL-AI-Browser-Test/v4/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
   group: kol-ai-browser-test-${{ github.ref }}
@@ -21,6 +21,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Validate browser JavaScript syntax
         run: |
           node --check KOL-AI-Browser-Test/overlay/digital-mic.js
@@ -33,6 +35,12 @@ jobs:
           node KOL-AI-Browser-Test/v4/test.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
+      - name: Restore pinned ARM64 PJSIP binaries
+        id: pjsip_cache
+        uses: actions/cache@v4
+        with:
+          path: upstream-voice-agent/sip-pjsua2/src/generated
+          key: pjsip-v4-${{ runner.os }}-ndk28.2.13676358-arm64-api30-${{ hashFiles('upstream-voice-agent/sip-pjsua2/native/**') }}
       - name: Install SDK and native build dependencies
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -40,19 +48,26 @@ jobs:
           "$SDKMANAGER" --version
           (yes || true) | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
-          sudo apt-get update
-          sudo apt-get install -y swig autoconf automake libtool make patch perl
+          if [ '${{ steps.pjsip_cache.outputs.cache-hit }}' != 'true' ]; then
+            sudo apt-get update
+            sudo apt-get install -y swig autoconf automake libtool make patch perl
+          fi
       - name: Build native dependencies
         working-directory: upstream-voice-agent
-        run: bash sip-pjsua2/native/build-pjsua2.sh
+        run: |
+          if [ ! -s sip-pjsua2/src/generated/jniLibs/arm64-v8a/libpjsua2.so ] || [ ! -s sip-pjsua2/src/generated/jniLibs/arm64-v8a/libc++_shared.so ] || [ ! -d sip-pjsua2/src/generated/java/org/pjsip/pjsua2 ]; then
+            ABIS=arm64-v8a APP_PLATFORM=android-30 bash sip-pjsua2/native/build-pjsua2.sh
+          else
+            echo 'Verified cached native output present; skipping PJSIP rebuild'
+          fi
       - name: Build browser test APK
         working-directory: upstream-voice-agent
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --console=plain
+          ./gradlew :app:assembleDebug --build-cache --parallel --console=plain
       - name: Test cellular media bridge
         working-directory: upstream-voice-agent
-        run: ./gradlew :gateway:test --console=plain
+        run: ./gradlew :gateway:test --build-cache --console=plain
       - name: Diagnose legacy SIP tests (not used by the browser diagnostic)
         id: legacy_sip
         if: always()
