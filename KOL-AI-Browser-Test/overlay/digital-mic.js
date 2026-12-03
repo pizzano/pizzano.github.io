@@ -37,8 +37,8 @@
  const captionSelector=captionIds.map(id=>'[data-testid="'+id+'"]').join(',');
  const roleSelector=roleAttrs.flatMap(k=>['['+k+'="assistant"]','['+k+'="user"]']).join(',');
  const elementRole=n=>roleAttrs.map(k=>n?.getAttribute(k)).find(v=>v==='assistant'||v==='user')||'';
- const visibleText=n=>n?(n.innerText||n.textContent||'').trim().slice(0,4000):'';
- let textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
+ const visibleText=n=>n?(n.textContent||n.innerText||'').trim().slice(0,4000):'';
+ let captionTimer=null,textObserver=null,observedKey='',observedNode=null,lastRead=null,readerEvents=[],readerHistory=[],callerRead='',readerChanges=0,readerStartedAt=0;
  // Unknown speaker paragraphs are observed locally, never eligible for hangup.
  let paragraphHistory=[],paragraphKeys=new WeakMap(),paragraphScope='Yok',paragraphProbeAt=-1000;
  let orderDraft='',draftAt=0,voiceBaseline=new WeakMap(),voiceBaselineText=new Set();
@@ -136,10 +136,10 @@
    paragraphHistory=[];paragraphKeys=new WeakMap();paragraphProbeAt=-1000;paragraphScope='Yok';orderDraft='';draftAt=0;splitThanksAt=0;splitThanksSource='';splitThanksCallerAt=0;
    voiceBaseline=new WeakMap();voiceBaselineText=new Set();
    for(const sel of (cfg.readerSelectors||[])){try{for(const n of [...document.querySelectorAll(sel)].slice(-80)){const t=visibleText(n);if(t){voiceBaseline.set(n,t);voiceBaselineText.add(t);const wrap=n.closest(cfg.transcriptWrapper||'div.rZKhxa00');if(wrap)voiceBaselineText.add(visibleText(wrap));}}}catch(e){}}
-   sampleCaption(true);sampleParagraphs(true);
+   sampleCaption(true);if(cfg.readerDiagnostics===true)sampleParagraphs(true);
    if(document.body&&typeof MutationObserver!=='undefined'){
      textObserver=new MutationObserver(records=>{
-       for(const m of records){const n=m.target.nodeType===1?m.target:m.target.parentElement;if(n?.closest(captionSelector+','+roleSelector)){sampleCaption();break;}}
+       for(const m of records){const n=m.target.nodeType===1?m.target:m.target.parentElement;if(n?.closest(captionSelector+','+roleSelector)){if(captionTimer===null)captionTimer=setTimeout(()=>{captionTimer=null;if(active)sampleCaption();},120);break;}}
      });
      textObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
    }
@@ -402,6 +402,7 @@
  function take(){const now=performance.now();if(now-lastMuteScan>=(cfg.muteScanMs||200)){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
  function stop(){
    if(longObserver){longObserver.disconnect();longObserver=null;}
+   if(captionTimer!==null){clearTimeout(captionTimer);captionTimer=null;}
    if(textObserver){textObserver.disconnect();textObserver=null;}
    readerHistory=[];readerEvents=[];lastRead=null;callerRead='';paragraphHistory=[];paragraphKeys=new WeakMap();
    prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];

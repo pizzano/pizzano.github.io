@@ -17,6 +17,10 @@ import kotlin.math.sin
 // Calls are answered locally first. No caller PCM goes to a web page before the local disclosure is played.
 internal object KolBrowserBus {
     val localOnly = true
+    private val observers=java.util.concurrent.CopyOnWriteArrayList<()->Unit>()
+    fun observe(listener:()->Unit){observers.add(listener)}
+    fun unobserve(listener:()->Unit){observers.remove(listener)}
+    fun changed(){observers.forEach{runCatching{it()}}}
     @Volatile var digital=true
         private set
     @Synchronized fun selectDigital(value:Boolean){disarm();pageVerified=false;digital=value}
@@ -63,7 +67,6 @@ internal object KolBrowserBus {
         @Volatile var remoteConfig=KolExtensionConfig.Config()
         @Volatile var audioOptions=KolAudioPolicy.Options()
         @Volatile var diagnostic:KolAudioDiagnostic.Capture?=null
-        @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
     }
     @Volatile var pageVerified=false
@@ -93,13 +96,13 @@ internal object KolBrowserBus {
     @Synchronized fun verified(ok:Boolean){pageVerified=ok}
     @Synchronized fun arm():Boolean{
         if(!digital||session!=null)return false
-        enabled=true;status="Gelen aramalar bekleniyor";return true
+        if(enabled)return true;enabled=true;status="Gelen aramalar bekleniyor";changed();return true
     }
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
         if(!enabled||session!=null||!digital)return null
         if(summarySessionId!=null){summarySessionId=null;summaryStatus="Önceki özet yeni arama nedeniyle durduruldu • mevcut taslak kontrol edilmeli"}
-        return Session(number).also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak"}
+        return Session(number).also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak";changed()}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
@@ -111,18 +114,13 @@ internal object KolBrowserBus {
             lastGreeting=s.greetingDetail
             lastTimings=(if(s.warm)"Ön yükleme • " else "Normal yükleme • ")+s.timings()
             s.transferAllowed=false;s.micReady=false;s.voiceReady=false;s.input.clear();s.output.clear()
-            if(s.connectedInMs>0){
-                pendingDraft=if(s.liveDraft.isNotBlank())KolOrderMetadata.decorate(s,"IKKE BEKREFTET • KONTROLLER\n\n"+s.liveDraft) else ""
-                summaryStatus=if(pendingDraft.isBlank())"Son aramadan taslak yok" else "Konuşmadan alınan taslak • kontrol gerekli"
-            }
-            if(enabled&&s.summaryUiReady&&s.remoteConfig.summaryEnabled&&s.connectedInMs>0){summarySessionId=s.id;summaryStatus="Sipariş özeti hazırlanıyor"}
-            session=null;status=if(summarySessionId!=null)"Sipariş özeti hazırlanıyor" else if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı"
+            session=null;status=if(enabled)"Yeni arama bekleniyor" else "Otomatik cevaplama kapalı";changed()
         }
     }
     @Synchronized fun disarm(){
         enabled=false;summarySessionId=null
         session?.let{it.diagnostic?.let{d->KolAudioDiagnostic.publish(d)};it.nativeAudio.close();it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
-        session=null;status="Otomatik cevaplama kapalı"
+        session=null;status="Otomatik cevaplama kapalı";changed()
     }
 }
 
@@ -145,7 +143,6 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         s.remoteConfig=KolExtensionConfig.get(app).copy(localStt=false,localHistory=false,summaryEnabled=false,printEnabled=false,smsEnabled=false)
         s.audioOptions=KolAudioPolicy.resolve(app,s.remoteConfig)
         s.diagnostic=KolAudioDiagnostic.claim(s.callerNumber)?:KolAudioDiagnostic.Capture(false)
-        s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
         active=leg;leg.start();return leg
     }
     @Synchronized override fun close(){closed=true;active?.hangup(HangupCause.NORMAL);timer.shutdownNow()}
@@ -238,7 +235,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     previousTail=out.lastOrNull()?.toInt()?:0
                     lastGoodPacket=out.copyOf()
                     if(out.any{kotlin.math.abs(it.toInt())>session.remoteConfig.remoteSpeechThreshold*32})session.lastPlayedSpeechMs=android.os.SystemClock.elapsedRealtime()
-                    session.localSpeech?.tap(out,true);return out
+                    return out
                 }
                 // Local 425 Hz ringback: one second on, four seconds off (Norwegian ringback).
                 // Permanently stop it for this call on the first ready duplex frame.
@@ -265,7 +262,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                         s.lastGood=now
                         if(transition(LegState.CONNECTED)){
                             s.answeredInMs=s.elapsed()
-                            s.answered=true
+                            s.answered=true;KolBrowserBus.changed()
                             s.browserDetail="Arama cevaplandı • ChatGPT açılıyor"
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
                             publishMedia(port)
@@ -299,14 +296,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         override fun sendDtmf(digit:Char,durationMs:Int){}
         override fun hangup(cause:HangupCause){
             if(!ended.compareAndSet(false,true))return
-            watchdog?.cancel(false);s?.let{val draft=it.localSpeech?.draft().orEmpty();if(draft.isNotBlank()&&!it.remoteConfig.summaryEnabled)KolBrowserBus.pendingDraft=KolOrderMetadata.decorate(it,draft);KolBrowserBus.finish(it);it.localSpeech?.close();it.input.clear();it.output.clear()}
+            watchdog?.cancel(false);s?.let{KolBrowserBus.finish(it);it.input.clear();it.output.clear()}
             transition(LegState.ENDED,cause)
             s?.let{call->
                 call.mediaEnded=true
-                if(call.remoteConfig.localHistory&&call.liveDraft.isNotBlank()){
-                    val draft=KolOrderMetadata.decorate(call,"IKKE BEKREFTET • KONTROLLER\n\n"+call.liveDraft)
-                    Thread{runCatching{KolLocalOrders.saveForCall(app,call.id,draft,false)}}.start()
-                }
+
             }
         }
     }

@@ -28,20 +28,17 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
 edit(root/'app/build.gradle.kts',[
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4"'),('versionCode = 8','versionCode = 53'),('versionName = "0.4.3"','versionName = "4.0.9-warm-farewell"')])
-edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI v4<')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4lite"'),('versionCode = 8','versionCode = 54'),('versionName = "0.4.3"','versionName = "4.1.0-lite"')])
+edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI LITE<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
-    ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolOrderReviewActivity" android:exported="false" />\n        <activity android:name=".KolBrowserActivity" android:exported="false" />\n        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
+    ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
 network=root/'app/src/main/res/xml'
 network.mkdir(parents=True,exist_ok=True)
 (network/'kol_network_security.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <base-config cleartextTrafficPermitted="false"/>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">192.168.1.25</domain>
-    </domain-config>
 </network-security-config>
 ''',encoding='utf-8')
 edit(app/'GatewayRuntime.kt',[
@@ -60,8 +57,23 @@ private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modif
     KolBrowserScreen(rt, modifier, requestDialer, chooseDialer, setTakeover)
 }
 \n'''+data[end:];p.write_text(data,encoding='utf-8')
-for p in (HERE/'overlay').glob('*.kt'):shutil.copy2(p,app/p.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/pcm-test.html',assets/'kol-pcm-test.html');shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'overlay/kol-extension.js',assets/'kol-extension.js');shutil.copy2(HERE/'overlay/summary.js',assets/'kol-summary.js');shutil.copy2(HERE/'v2/web-inspector.js',assets/'kol-web-inspector.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v4/manifest.json',assets/'kol-web-bundle.json')
+# Compile only the live phone/browser stack, not the historical SMS/print/summary/STT screens.
+lite = {'KolAudioPolicy','KolNativeAudio','KolExtensionConfig','KolVoiceGreeting','KolBrowserEndpoint','KolBrowserScreen','KolInlineCall','KolDigitalMicHarness','KolWarmBrowser','KolWarmRelay','KolWorkletAsset','KolPcm','KolAudioDiagnostic','KolCallBrowserActivity'}
+for source in (HERE/'overlay').glob('*.kt'):
+    code=source.read_text(encoding='utf-8')
+    if source.stem in lite:
+        shutil.copy2(source,app/source.name)
+    elif 'object KolConsentAudio' in code:
+        # Preserve the existing disclosure recorder even when it shares a legacy source file.
+        import re
+        match=re.search(r'(?m)^(?:internal\s+|public\s+)?object KolConsentAudio\b',code)
+        if not match: raise RuntimeError('Disclosure recorder declaration missing')
+        following=re.search(r'(?m)^(?:internal\s+|public\s+|private\s+)?(?:object|class|data class|enum class|interface)\s+\w+',code[match.end():])
+        end=match.end()+following.start() if following else len(code)
+        imports='\n'.join(line for line in code[:match.start()].splitlines() if line.startswith('package ') or line.startswith('import '))
+        (app/'KolConsentAudio.kt').write_text(imports+'\n\n'+code[match.start():end],encoding='utf-8')
+if not (app/'KolConsentAudio.kt').exists(): raise RuntimeError('Required consent recorder missing')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v4/manifest.json',assets/'kol-web-bundle.json')
 shutil.copy2(HERE/'overlay/kol-capture-worklet.js',assets/'kol-capture-worklet.js')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):

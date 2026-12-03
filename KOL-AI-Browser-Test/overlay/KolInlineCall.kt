@@ -20,8 +20,8 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
  private var attachedAt=0L
  private var wake:android.os.PowerManager.WakeLock?=null
  private var closed=false
- init{KolSingleScreenHost.attached=true;handler.post(tickTask())}
- private fun tickTask()=object:Runnable{
+ private val listener:()->Unit={handler.removeCallbacks(task);handler.post(task)}
+ private val task:Runnable=object:Runnable{
   override fun run(){
    if(closed)return
    val s=KolBrowserBus.session
@@ -54,9 +54,10 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
      }
     }
    }
-   handler.postDelayed(this,100)
+   handler.postDelayed(this,if(s==null)1000L else if(s.voiceReady)500L else 100L)
   }
  }
+ init{KolSingleScreenHost.attached=true;KolBrowserBus.observe(listener);handler.post(task)}
  private fun show(w:WebView){
   if(w.parent===host)return
   (w.parent as? ViewGroup)?.removeView(w)
@@ -78,5 +79,5 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
   bridge?.close();bridge=null;greeting=null;lastGreeting=0L
   wake?.let{if(it.isHeld)it.release()};wake=null
  }
- override fun close(){closed=true;KolSingleScreenHost.attached=false;handler.removeCallbacksAndMessages(null);release();KolWarmBrowser.clear();host.removeAllViews()}
+ override fun close(){closed=true;KolBrowserBus.unobserve(listener);KolSingleScreenHost.attached=false;handler.removeCallbacksAndMessages(null);release();KolWarmBrowser.clear();host.removeAllViews()}
 }

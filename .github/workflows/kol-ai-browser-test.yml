@@ -1,8 +1,8 @@
-name: KOL AI Browser v4.0.0 Native Experimental APK
+name: KOL AI V4.1.0 LITE APK
 # Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-v4-native-engine]
+    branches: [kol-ai-v4-lite]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', 'KOL-AI-Browser-Test/native/**', 'KOL-AI-Browser-Test/v4/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -28,13 +28,7 @@ jobs:
           node --check KOL-AI-Browser-Test/overlay/digital-mic.js
           node --check KOL-AI-Browser-Test/overlay/kol-capture-worklet.js
           node KOL-AI-Browser-Test/v4/test-worklet.mjs
-          node --check KOL-AI-Browser-Test/overlay/kol-extension.js
-          node --check KOL-AI-Browser-Test/overlay/summary.js
-          node --check KOL-AI-Browser-Test/v2/web-inspector.js
-          node KOL-AI-Browser-Test/v2/test.mjs
           node KOL-AI-Browser-Test/v2/test-farewell.mjs
-          node KOL-AI-Browser-Test/v3/test.mjs
-          node KOL-AI-Browser-Test/v4/test.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Restore pinned ARM64 PJSIP binaries
@@ -70,16 +64,6 @@ jobs:
       - name: Test cellular media bridge
         working-directory: upstream-voice-agent
         run: ./gradlew :gateway:test --build-cache --console=plain
-      - name: Diagnose legacy SIP tests (not used by the browser diagnostic)
-        id: legacy_sip
-        if: always()
-        continue-on-error: true
-        working-directory: upstream-voice-agent
-        run: ./gradlew :sip:test --console=plain
-      - name: Record legacy SIP test status
-        if: always()
-        run: |
-          echo "Legacy SIP tests: ${{ steps.legacy_sip.outcome }} (diagnostic only, not a release gate for browser diagnostic)" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,14 +76,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v400.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v410-LITE.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v400.apk > SHA256SUMS.txt)
-          echo 'v2.0.3: required Ha det bra farewell, split closure, playback-ready greeting, initial jitter recovery, local draft. Device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v410-LITE.apk > SHA256SUMS.txt)
+          echo 'V4.1.0 LITE: independent app ID, reduced polling, core audio and call stack; device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v400-APK
+          name: KOL-AI-v410-LITE-APK
           path: output/
           if-no-files-found: error

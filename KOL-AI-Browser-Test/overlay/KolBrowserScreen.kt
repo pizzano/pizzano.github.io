@@ -29,7 +29,9 @@ import kotlinx.coroutines.delay
     remember{KolBrowserBus.selectDigital(true);true}
     DisposableEffect(Unit){onDispose{KolWarmBrowser.clear();KolBrowserBus.disarm();rt.setTakeover(false)}}
     var tick by remember{mutableIntStateOf(0)}
-    LaunchedEffect(Unit){while(true){delay(200);tick++}}
+    fun snapshot():List<Any?>{val a=KolBrowserBus.session;return listOf(a?.id,a?.answered,a?.voiceReady,a?.browserDetail,a?.connectedInMs,a?.outputDrops,a?.browserDrops,a?.outputUnderruns,KolBrowserBus.ready(),KolBrowserBus.status,KolBrowserBus.lastConnectionMs,KolBrowserBus.lastDrops,KolBrowserBus.lastUnderruns,KolWarmBrowser.status,KolWarmBrowser.isReady(),ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO))}
+    LaunchedEffect(Unit){var previous=snapshot();while(true){delay(if(KolBrowserBus.session==null)1000L else 750L);val next=snapshot();if(previous!=next){previous=next;tick++}}}
+    DisposableEffect(Unit){val main=Handler(Looper.getMainLooper());val listener:()->Unit={main.post{tick++};Unit};KolBrowserBus.observe(listener);onDispose{KolBrowserBus.unobserve(listener)}}
     val activeSession=remember(tick){KolBrowserBus.session}
     val answered=remember(tick){activeSession?.answered==true}
     val armed=remember(tick){KolBrowserBus.ready()}
@@ -67,7 +69,7 @@ import kotlinx.coroutines.delay
     LaunchedEffect(mayEnable,announcementReady,recording,stopped){
         if(mayEnable&&announcementReady&&!recording&&!stopped){
             while(true){
-                if(KolBrowserBus.arm()){
+                if(!KolBrowserBus.ready()&&KolBrowserBus.arm()){
                     rt.setKeepDefaultDialer(true)
                     rt.setMuteEarpiece(KolExtensionConfig.get(ctx).localOutputMute)
                     setTakeover(true)
@@ -87,7 +89,7 @@ import kotlinx.coroutines.delay
         }
     }
     LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
-    LaunchedEffect(Unit){while(true){if(KolExtensionConfig.idle())KolExtensionConfig.refresh(ctx);delay(60000)}}
+    LaunchedEffect(Unit){while(true){if(KolExtensionConfig.idle())KolExtensionConfig.refresh(ctx);delay(300000)}}
     val gatewayReady=cur.takeover&&h.cellularReady&&oneSim&&armed
     val ready=connected&&h.holdsDialer&&oneSim&&announcementReady&&gatewayReady&&KolWarmBrowser.isReady()
     val gold=Color(0xFFF3D477)
@@ -113,7 +115,7 @@ import kotlinx.coroutines.delay
         Column(Modifier.fillMaxSize()){
           Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-              Text("KØL AI V4",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+              Text("KØL AI V4.1 LITE",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
               TextButton(onClick={popup=true}){Text("⚙ Ayarlar")}
             }
             Text(when{activeSession!=null->"● Görüşme aktif";stopped->"○ Sistem durdu";ready->"● Aramaya hazır";else->"○ Hazırlanıyor"},color=if(ready||activeSession!=null)mint else gold,style=MaterialTheme.typography.titleMedium)

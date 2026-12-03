@@ -22,8 +22,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         private set
     private var loaded=warmed!=null
     private var checkingPage=false
+    private var nextPageProbe=0L
     fun whenPageVisible(ready:()->Unit){
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
+        val now=android.os.SystemClock.elapsedRealtime();if(now<nextPageProbe)return;nextPageProbe=now+300L
         checkingPage=true
         val g=generation
         web.evaluateJavascript("Boolean(document.readyState!=='loading' && location.pathname==='/' && document.body && !document.querySelector('[data-message-author-role=\"assistant\"],[data-message-author-role=\"user\"]') && typeof window.KolPcmV4?.postMessage==='function' && document.querySelector('button[data-testid=\"voice-mode-button\"],button[data-testid=\"composer-voice-button\"],#prompt-textarea,[contenteditable=\"true\"][role=\"textbox\"],textarea[placeholder*=\"ChatGPT\"]'))"){result->
@@ -81,7 +83,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         val g=generation
         busy=true
         // Do not replace browser media functions before ChatGPT has rendered its own page.
-        web.evaluateJavascript("Boolean(document.body && document.body.innerText.trim().length>0 && document.querySelector('button'))"){visible->
+        web.evaluateJavascript("Boolean(document.body && typeof window.KolPcmV4?.postMessage==='function' && document.querySelector('button'))"){visible->
             if(!validPage(g)){busy=false;return@evaluateJavascript}
             if(visible!="true"){
                 busy=false;report("ChatGPT sayfasının görünmesi bekleniyor")
@@ -150,8 +152,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })}
-                        val draft=state?.optString("orderDraft").orEmpty().trim()
-                        if(draft.isNotBlank()&&draft.length<=1000)session.liveDraft=draft
+                        // Lite does not retain order drafts.
                         session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true
                         session.autoEndCheckedAt=android.os.SystemClock.elapsedRealtime()
                         val error=state?.optString("bridgeError").orEmpty()
@@ -163,11 +164,11 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.diagnostic?.closing(state?.optString("endStatus").orEmpty(),state?.optBoolean("endCall")==true)
                         session.diagnostic?.worklet(state?.optString("workletLoadError").orEmpty(),state?.optLong("workletLoadMs")?:0L,state?.optDouble("renderClockGap")?:0.0,state?.optLong("renderSeq")?:0L,state?.optDouble("deliveryGap")?:0.0,state?.optDouble("renderDelayMax")?:0.0)
                         session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
-                        if(session.micReady&&pcmReply!=null&&sendPending.compareAndSet(false,true))handler.post(sendInput)
+                        if(session.micReady&&pcmReply!=null&&session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.post(sendInput)
                     }
                 }
             }
-            handler.postDelayed(this,100L)
+            handler.postDelayed(this,if(session.voiceReady)350L else 100L)
         }
     }
     init{
