@@ -37,7 +37,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
     }
     val b=bridge
     if(b!=null){
-     if(b.rendererGone||s.disclosurePlayed&&s.voiceClickInMs==0L&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>8000L){
+     if(b.rendererGone||s.disclosurePlayed&&!s.voiceReady&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>15000L){
       if(!coldRetried){coldRetried=true;b.close();bridge=null;greeting=null;s.transferAllowed=false;attach(s,null)}else KolBrowserBus.finish(s)
      }else{
       if(!s.transferAllowed)b.whenPageVisible{
@@ -50,7 +50,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
        greeting?.tick()
        greeting?.let{s.greetingDetail=it.status}
       }
-      if(s.autoEndRequested&&s.voiceReady&&s.lastPlayedSpeechMs>0&&now-s.lastPlayedSpeechMs>=s.remoteConfig.endQuietMs)KolBrowserBus.finish(s)
+      // Physical call leg owns the final hangup after both audio directions are quiet.
      }
     }
    }

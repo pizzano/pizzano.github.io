@@ -26,7 +26,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
         checkingPage=true
         val g=generation
-        web.evaluateJavascript("Boolean(document.readyState==='complete' && document.body && document.body.innerText.trim().length>0 && document.querySelector('button'))"){result->
+        web.evaluateJavascript("Boolean(document.readyState!=='loading' && location.pathname==='/' && document.body && !document.querySelector('[data-message-author-role=\"assistant\"],[data-message-author-role=\"user\"]') && typeof window.KolPcmV4?.postMessage==='function' && document.querySelector('button[data-testid=\"voice-mode-button\"],button[data-testid=\"composer-voice-button\"],#prompt-textarea,[contenteditable=\"true\"][role=\"textbox\"],textarea[placeholder*=\"ChatGPT\"]'))"){result->
             checkingPage=false
             if(!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&result=="true"){
                 if(session.pageInMs==0L)session.pageInMs=session.elapsed()
@@ -153,10 +153,11 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         val draft=state?.optString("orderDraft").orEmpty().trim()
                         if(draft.isNotBlank()&&draft.length<=1000)session.liveDraft=draft
                         session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true
+                        session.autoEndCheckedAt=android.os.SystemClock.elapsedRealtime()
                         val error=state?.optString("bridgeError").orEmpty()
                         val capture=state?.optString("captureMode").orEmpty()
                         session.browserDrops=state?.optLong("remoteQueueDrops")?:0L
-                        if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops))
+                        if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)+" • "+state?.optString("endStatus").orEmpty())
                         session.diagnostic?.browser(outCount)
                         session.diagnostic?.transport(state?.optLong("workletSkipped")?:0L,state?.optLong("staleFrames")?:0L,state?.optLong("longTasks")?:0L,state?.optDouble("longTaskMax")?:0.0,state?.optDouble("longTaskTotal")?:0.0,state?.optLong("bridgeBatches")?:0L)
                         session.diagnostic?.closing(state?.optString("endStatus").orEmpty(),state?.optBoolean("endCall")==true)
@@ -171,8 +172,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }
     init{
         require(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)){"Android WebView binary desteği gerekli"}
-        WebViewCompat.addWebMessageListener(web,"KolPcmV4",setOf("https://chatgpt.com")){_,msg,source,main,reply->
-            if(!closed&&main&&source.scheme=="https"&&source.host=="chatgpt.com"&&(source.port==-1||source.port==443)&&trusted(web.url)&&KolBrowserBus.session===session){
+        KolWarmRelay.install(web).receive={msg,reply->
+            if(!closed&&trusted(web.url)&&KolBrowserBus.session===session){
                 if(msg.type==WebMessageCompat.TYPE_STRING&&msg.data=="ready"){pcmReply=reply}
                 if(msg.type==WebMessageCompat.TYPE_ARRAY_BUFFER){
                     val data=msg.arrayBuffer
@@ -249,7 +250,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }
     override fun close(){
         session.inputSignal=null;pcmReply=null
-        runCatching{WebViewCompat.removeWebMessageListener(web,"KolPcmV4")}
+        runCatching{KolWarmRelay.remove(web)}
         if(rendererGone){session.transferAllowed=false;session.input.clear();session.output.clear();return}
         closed=true;handler.removeCallbacksAndMessages(null);session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.input.clear();session.output.clear()
         runCatching{if(trusted(web.url))web.evaluateJavascript("window.__kolDigitalMic?.stop()",null)}

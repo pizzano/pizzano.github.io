@@ -37,7 +37,7 @@ internal object KolWarmBrowser {
     fun ensure(ctx:Context){
         if(KolBrowserBus.session!=null)return
         val now=SystemClock.elapsedRealtime()
-        if(slot!=null)return
+        if(slot!=null){if(!ready&&!checking)slot?.let{probe(it,generation)};return}
         if(now<nextAllowed)return
         clear()
         val wrapper=MutableContextWrapper(ctx.applicationContext)
@@ -49,6 +49,7 @@ internal object KolWarmBrowser {
             clear();nextAllowed=SystemClock.elapsedRealtime()+15000;status=message
         }
         configure(w)
+        if(runCatching{KolWarmRelay.install(w)}.isFailure){fail("Dijital köprü hazırlanamadı");return}
         w.webChromeClient=object:WebChromeClient(){
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
         }
@@ -79,7 +80,7 @@ internal object KolWarmBrowser {
     private fun probe(w:WebView,g:Int){
         if(slot!==w||generation!=g||checking||ready||!trusted(w.url))return
         checking=true
-        w.evaluateJavascript("""Boolean(location.pathname==='/'&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
+        w.evaluateJavascript("""Boolean(location.pathname==='/'&&document.readyState!=='loading'&&document.body&&!document.querySelector('[data-message-author-role="assistant"],[data-message-author-role="user"]')&&typeof window.KolPcmV4?.postMessage==='function'&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea,[contenteditable="true"][role="textbox"],textarea[placeholder*="ChatGPT"]'))"""){result->
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
             if(result=="true"){
@@ -94,20 +95,20 @@ internal object KolWarmBrowser {
     fun isReady()=ready
     fun take(activity:Context):WebView?{
         val w=slot?:return null
-        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"){
+        if(!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"){
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)
         slot=null;ready=false;checking=false
         context?.baseContext=activity;context=null
-        status="Önceden hazırlanan sayfa kullanılıyor"
+        status="Önceden açılan sayfa kullanılıyor"
         return w
     }
     fun clear(){
         generation++;handler.removeCallbacksAndMessages(null)
         val w=slot;slot=null;context=null;ready=false;checking=false
         if(w!=null){
-            runCatching{(w.parent as? ViewGroup)?.removeView(w);w.stopLoading();w.destroy()}
+            runCatching{KolWarmRelay.remove(w);(w.parent as? ViewGroup)?.removeView(w);w.stopLoading();w.destroy()}
         }
         status="Ön yükleme bekliyor"
     }

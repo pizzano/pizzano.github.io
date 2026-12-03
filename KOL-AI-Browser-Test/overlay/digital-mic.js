@@ -167,34 +167,16 @@
    const caption={source:document.querySelector(captionSelector)?'Voice':'Yok'};
    for(const event of readerEvents.splice(0)){
      const t=event.t;
-     if(event.callerAt!==lastCallerSpeech||now-event.at>5000)continue;
-     if(t===lastCaption)continue;
-     // Captions can arrive slightly before audio. Keep a recent sample pending until speech begins.
-     if(lastRemoteSpeech<=0||lastRemoteSpeech<event.at-5000||lastRemoteSpeech<lastCallerSpeech){
-       if(now-event.at<1800)readerEvents.push(event);
-       continue;
-     }
-     lastCaption=t;
-     const freshSpeech=now-lastRemoteSpeech<5000;
-     if(freshSpeech&&/stemmer det[?!.\s]*$/i.test(event.raw)&&event.raw.length>18&&event.raw.length<=1000){orderDraft=event.raw.replace(/stemmer det[?!.\s]*$/i,'').trim();draftAt=now;}
-     const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
-     const full=endings.some(v=>suffix(t,v));
-     const short=terminalFarewell(t);
-     // A live Voice sentence may be split into 'Takk' and 'for bestillingen. Ha det bra!'.
-     // Accept only the explicit completion fragment immediately followed by a configured farewell.
-     const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
-     // Strictly match the remainder of a configured full closing phrase.
-     // A terminal assistant farewell is sufficient; no order completion is required.
-     const joinedSplit=splitThanksAt>0&&event.at>=splitThanksAt&&event.at-splitThanksAt<=6000&&event.source===splitThanksSource&&
-       lastCallerSpeech>=splitThanksCallerAt&&
-       endings.some(v=>v.startsWith('takk ')&&t===v.slice(5)&&(v==='takk for samtalen ha det bra'||!!orderDraft));
-     const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
-     if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||joinedSplit||short||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&split))&&lastRemoteSpeech>=lastCallerSpeech){
-       endCandidate=t;endSeen=now;endCall=false;
-     }else{
+     if(now-event.at>12000||event.at<lastCallerSpeech-350)continue;
+     const farewell=terminalFarewell(t)||endings.some(v=>suffix(t,v));
+     if(/stemmer det[?!.\s]*$/i.test(event.raw)&&event.raw.length>18&&event.raw.length<=1000){orderDraft=event.raw.replace(/stemmer det[?!.\s]*$/i,'').trim();draftAt=now;}
+     if(farewell){
+       // Transcript may precede or follow audio by seconds. Latch immediately; audio quiet is checked below.
+       endCandidate=t;endSeen=event.at;endCall=false;
+     }else if(endCandidate&&event.at>=endSeen){
        resetEnd();
      }
+     lastCaption=t;
    }
    if(!endCandidate){
      endStatus=lastRead?('Metin: '+lastRead.source+' • '+readerChanges+' değişim • '+lastRead.text.length+' karakter • veda bekleniyor'):(paragraphHistory.length?'Paragraf metni bulundu • konuşmacı doğrulanmadı':caption.source==='Voice'?'Metin alanı var • henüz içerik yakalanmadı':'Kapanış: metin yakalanmadı');
@@ -203,9 +185,9 @@
    // A blank/removed caption is normal after the assistant stops speaking; keep the candidate.
    // Never close if media frames are no longer arriving: silence is not a broken stream.
    if(now-lastRemoteFrame>1000||now-lastCallerFrame>1000){endCall=false;endStatus='Kapanış: ses akışı bekleniyor';return false;}
-   if(now-endSeen>15000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
+   if(now-endSeen>30000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
    const quiet=Math.max(0,now-Math.max(lastRemoteSpeech,lastCallerSpeech));
-   endCall=now-endSeen>=cfg.endStableMs&&quiet>=cfg.endQuietMs;
+   endCall=lastRemoteSpeech>0&&now-endSeen>=cfg.endStableMs&&quiet>=cfg.endQuietMs;
    endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • '+Math.min(cfg.endQuietMs,Math.floor(quiet))+'/'+cfg.endQuietMs+' ms';
    return endCall;
  }

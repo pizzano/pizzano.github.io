@@ -33,4 +33,6 @@ reset();utter(1000,"Ha det bra, men vil du ha noe mer?");assert.equal(quiet(3300
 reset();utter(1000,"Ha det!");now=3300;assert.equal(api.check(),false,"stale media cannot close");
 for(const phrase of ["hadetbra","hadet","ha.det.bra","ha. det . bra","Ha, det!","ha detbra","hadet bra","Haenfindag","vi.snakkes","takkforsamtalen","Takk for hjelpen. Ha.det.bra!"]){reset();assert.equal(utter(1000,phrase),false);assert.equal(quiet(3300),true,phrase);}
 for(const phrase of ["skadethadetbra","ha.det.bra men vil du ha noe mer","Jeg sa hadetbra i går"]){reset();utter(1000,phrase);assert.equal(quiet(3300),false,phrase);}
-console.log("41 closing sequence tests passed");
+reset();now=3000;n.innerText=n.textContent="Takk for bestillingen. Ha det bra!";api.caller(2950);api.frames(now);api.sample();assert.equal(api.check(),false);api.remote(3400);assert.equal(quiet(5600),true,"caption before delayed remote speech");
+reset();utter(1000,"Ha det bra");api.remote(1900);assert.equal(quiet(3300),false,"wait until final speech ends");assert.equal(quiet(4200),true);
+console.log("43 closing sequence tests passed");
