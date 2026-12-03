@@ -1,8 +1,8 @@
-name: KOL AI V4.1.0 LITE APK
+name: KOL AI V4.1.1 ULTRA LITE APK
 # Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-v4-lite]
+    branches: [kol-ai-v4-ultra-lite]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', 'KOL-AI-Browser-Test/native/**', 'KOL-AI-Browser-Test/v4/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -31,36 +31,28 @@ jobs:
           node KOL-AI-Browser-Test/v2/test-farewell.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
-      - name: Restore pinned ARM64 PJSIP binaries
-        id: pjsip_cache
-        uses: actions/cache@v4
-        with:
-          path: upstream-voice-agent/sip-pjsua2/src/generated
-          key: pjsip-v4-${{ runner.os }}-ndk28.2.13676358-arm64-api30-${{ hashFiles('upstream-voice-agent/sip-pjsua2/native/**') }}
       - name: Install SDK and native build dependencies
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
-          "$SDKMANAGER" --version
           (yes || true) | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
-          if [ '${{ steps.pjsip_cache.outputs.cache-hit }}' != 'true' ]; then
-            sudo apt-get update
-            sudo apt-get install -y swig autoconf automake libtool make patch perl
-          fi
-      - name: Build native dependencies
-        working-directory: upstream-voice-agent
-        run: |
-          if [ ! -s sip-pjsua2/src/generated/jniLibs/arm64-v8a/libpjsua2.so ] || [ ! -s sip-pjsua2/src/generated/jniLibs/arm64-v8a/libc++_shared.so ] || [ ! -d sip-pjsua2/src/generated/java/org/pjsip/pjsua2 ]; then
-            ABIS=arm64-v8a APP_PLATFORM=android-30 bash sip-pjsua2/native/build-pjsua2.sh
-          else
-            echo 'Verified cached native output present; skipping PJSIP rebuild'
-          fi
       - name: Build browser test APK
         working-directory: upstream-voice-agent
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --build-cache --parallel --console=plain
+      - name: Audit APK size and native libraries
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          p=pathlib.Path('upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(p) as z:
+              files=z.infolist()
+              assert not any('pjsua' in f.filename.lower() for f in files), 'PJSIP still bundled'
+              print('APK bytes:',p.stat().st_size)
+              for f in sorted(files,key=lambda f:f.compress_size,reverse=True)[:15]: print(f.filename,f.compress_size)
+          PY
       - name: Test cellular media bridge
         working-directory: upstream-voice-agent
         run: ./gradlew :gateway:test --build-cache --console=plain
@@ -70,20 +62,19 @@ jobs:
         with:
           name: KOL-AI-Browser-Test-test-reports
           path: |
-            upstream-voice-agent/sip/build/reports/tests/
             upstream-voice-agent/gateway/build/reports/tests/
           if-no-files-found: warn
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v410-LITE.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v411-ULTRA-LITE.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v410-LITE.apk > SHA256SUMS.txt)
-          echo 'V4.1.0 LITE: independent app ID, reduced polling, core audio and call stack; device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v411-ULTRA-LITE.apk > SHA256SUMS.txt)
+          echo 'V4.1.1 ULTRA LITE: no SIP/PJSIP modules; virtual microphone prewarm, parallel Voice startup; device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v410-LITE-APK
+          name: KOL-AI-v411-ULTRA-LITE-APK
           path: output/
           if-no-files-found: error

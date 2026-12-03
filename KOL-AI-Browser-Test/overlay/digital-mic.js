@@ -187,8 +187,9 @@
    if(now-lastRemoteFrame>1000||now-lastCallerFrame>1000){endCall=false;endStatus='Kapanış: ses akışı bekleniyor';return false;}
    if(now-endSeen>30000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
    const quiet=Math.max(0,now-Math.max(lastRemoteSpeech,lastCallerSpeech));
-   endCall=lastRemoteSpeech>0&&now-endSeen>=cfg.endStableMs&&quiet>=cfg.endQuietMs;
-   endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • '+Math.min(cfg.endQuietMs,Math.floor(quiet))+'/'+cfg.endQuietMs+' ms';
+   const stable=Math.max(0,now-endSeen);
+   endCall=lastRemoteSpeech>0&&stable>=Math.min(cfg.endStableMs||2000,cfg.endQuietMs||2200)&&quiet>=cfg.endQuietMs;
+   endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • sessizlik '+Math.min(cfg.endQuietMs,Math.floor(quiet))+'/'+cfg.endQuietMs+' ms • metin '+Math.floor(stable)+' ms • ses '+(lastRemoteSpeech>0?'var':'yok');
    return endCall;
  }
  const muted=new Map();
@@ -322,6 +323,7 @@
  }
  try{Object.defineProperty(md,'getUserMedia',{value:getVirtualMedia,writable:false,configurable:false});}
  catch(e){return;}
+ function voiceComposerReady(){return active&&!!context&&context.state==='running'&&live()&&!!control(cfg.endLabels||[]);}
  function fastReady(){return active&&!!context&&context.state==="running"&&live()&&!!processor&&!!remoteTrack&&remoteTrack.readyState==="live"&&remoteFrames>0;}
  function status(){
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
@@ -410,7 +412,7 @@
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();

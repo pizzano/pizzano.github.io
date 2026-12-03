@@ -91,7 +91,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             }else{
                 installAttempts++
                 report("Dijital mikrofon hazırlanıyor")
-                web.evaluateJavascript(script+"\n;Boolean(window.__kolDigitalMic)"){result->
+                web.evaluateJavascript("if(!window.__kolDigitalMic){"+script+"\n;}window.__kolDigitalMic?.announceBridge();Boolean(window.__kolDigitalMic)"){result->
                     busy=false
                     if(!validPage(g))return@evaluateJavascript
                     installed=result=="true"
@@ -121,14 +121,14 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         busy=false
                         if(validPage(g))preMicPrepared=raw=="true"
                     }
-                }else if(session.transferAllowed){
+                }else if(session.answered&&rendered){
                     val g=generation
 
                     busy=true
                     val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(!a.fastReady()&&a.prepareMic()&&a.begin()){a.tryVoice();}return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
-                        if(!valid(g))return@evaluateJavascript
+                        if(!validPage(g))return@evaluateJavascript
                         val state=runCatching{JSONObject(JSONTokener(raw?:"null").nextValue() as String)}.getOrNull()
                         val micPrepared=state?.optBoolean("prepared")==true
                         val inputReady=state?.optBoolean("micReady")==true
@@ -153,7 +153,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })}
                         // Lite does not retain order drafts.
-                        session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true
+                        session.autoEndRequested=session.transferAllowed&&session.voiceReady&&state?.optBoolean("endCall")==true
                         session.autoEndCheckedAt=android.os.SystemClock.elapsedRealtime()
                         val error=state?.optString("bridgeError").orEmpty()
                         val capture=state?.optString("captureMode").orEmpty()

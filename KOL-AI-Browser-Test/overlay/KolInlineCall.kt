@@ -37,14 +37,14 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
     }
     val b=bridge
     if(b!=null){
-     if(b.rendererGone||s.disclosurePlayed&&!s.voiceReady&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>15000L){
+     if(b.rendererGone||s.disclosurePlayed&&s.voiceClickInMs==0L&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>15000L){
       if(!coldRetried){coldRetried=true;b.close();bridge=null;greeting=null;s.transferAllowed=false;attach(s,null)}else KolBrowserBus.finish(s)
      }else{
       if(!s.transferAllowed)b.whenPageVisible{
        if(!closed&&own===s&&KolBrowserBus.session===s){b.preparePage();if(s.disclosurePlayed){s.input.clear();s.nativeAudio.clear();s.transferAllowed=true;b.retryMic()}}
       }
       val now=SystemClock.elapsedRealtime()
-      if(s.voiceReady&&s.outputReadySinceMs>0&&now-s.outputReadySinceMs>=s.remoteConfig.greetingDelayMs&&now-lastGreeting>=300){
+      if(s.transferAllowed&&s.micReady&&now-lastGreeting>=300){
        lastGreeting=now
        if(greeting==null)greeting=KolVoiceGreeting(ctx,s,b.web)
        greeting?.tick()

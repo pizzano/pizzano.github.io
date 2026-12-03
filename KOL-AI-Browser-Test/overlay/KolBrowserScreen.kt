@@ -115,7 +115,7 @@ import kotlinx.coroutines.delay
         Column(Modifier.fillMaxSize()){
           Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-              Text("KØL AI V4.1 LITE",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+              Text("KØL AI ULTRA LITE",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
               TextButton(onClick={popup=true}){Text("⚙ Ayarlar")}
             }
             Text(when{activeSession!=null->"● Görüşme aktif";stopped->"○ Sistem durdu";ready->"● Aramaya hazır";else->"○ Hazırlanıyor"},color=if(ready||activeSession!=null)mint else gold,style=MaterialTheme.typography.titleMedium)

@@ -27,14 +27,14 @@ edit(root/'gradle/wrapper/gradle-wrapper.properties',[
 edit(root/'gradle/libs.versions.toml',[
     ('agp = "9.4.1"','agp = "9.0.0"'),('kotlin = "2.4.21"','kotlin = "2.3.21"'),('coroutines = "1.11.0"','coroutines = "1.10.2"'),('mockito = "5.24.0"','mockito = "5.20.0"'),
     ('coreKtx = "1.19.1"','coreKtx = "1.17.0"'),('activityCompose = "1.13.0"','activityCompose = "1.11.0"'),('composeBom = "2026.09.00"','composeBom = "2025.10.01"')])
-for module in ('app','telephony','privileged','sip-pjsua2'):
+for module in ('app','telephony','privileged'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])
 edit(root/'app/build.gradle.kts',[
     ('optimization {\n                enable = true\n            }','isMinifyEnabled = true'),
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4lite"'),('versionCode = 8','versionCode = 54'),('versionName = "0.4.3"','versionName = "4.1.0-lite"')])
-edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI LITE<')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4ultralite"'),('versionCode = 8','versionCode = 55'),('versionName = "0.4.3"','versionName = "4.1.1-ultra-lite"')])
+edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI ULTRA LITE<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
@@ -55,13 +55,56 @@ edit(app/'GatewayRuntime.kt',[
     ('!h.loopbackTest && !h.sip.ready -> "SIP unavailable: ${h.sip.detail}"','!KolBrowserBus.ready() -> "Local test not armed"'),
     ('val ready = c.problem == null && (h.loopbackTest || h.sip.ready)','val ready = c.problem == null && h.loopbackTest && KolBrowserBus.ready()'),
     ('private fun startSip() {','private fun startSip() {\n        if (KolBrowserBus.localOnly) return // no SIP registration in diagnostic build')])
-p=app/'MainActivity.kt'; data=p.read_text(encoding='utf-8'); start=data.index('@Composable\nprivate fun Screen('); end=data.index('@Composable\nprivate fun SettingsSection(',start)
-data=data[:start]+'''@Composable
-private fun Screen(rt: GatewayRuntime, editor: SipSettingsDraft, modifier: Modifier, requestDialer: () -> Unit, switchDialer: () -> Unit,
-    chooseDialer: () -> Unit, cancelDialer: () -> Unit, setTakeover: (Boolean) -> Unit, roleMessage: String) {
-    KolBrowserScreen(rt, modifier, requestDialer, chooseDialer, setTakeover)
+# The local-only call gateway does not link either SIP implementation.
+edit(root/'settings.gradle.kts', [('include(":sip")',''),('include(":sip-pjsua2")','')])
+edit(root/'app/build.gradle.kts', [('    implementation(project(":sip"))',''),('    implementation(project(":sip-pjsua2"))','')])
+p=app/'GatewayRuntime.kt'; data=p.read_text(encoding='utf-8')
+import re
+data=re.sub(r'(?m)^import io\.github\.sparkcyf\.voicesipagent\.(?:sip|pjsua2)\..*\n','',data)
+data=data.replace('private fun audioFormat() = if (settings.sipStack == SipStack.PJSUA2)\n        PcmFormat.WIDEBAND else PcmFormat.NARROWBAND','private fun audioFormat() = PcmFormat.WIDEBAND')
+data=data.replace('    private var pjsuaTls: TlsPolicy? = null\n','')
+a=data.index('    private val sipLog = object : SipLog'); z=data.index('    fun start() = worker.execute',a);data=data[:a]+data[z:]
+a=data.index('    private fun startSip()');z=data.index('    // ------------------------------------------------------------ bridge',a)
+data=data[:a]+'''    private fun startSip() {
+        _health.update { it.copy(sip = EndpointStatus(false, "local-only")) }
+    }
+    private fun stopSip(releaseLibrary: Boolean = false) { sip = null }
+    private fun watchNetwork() {} // ChatGPT WebView manages its own network connection.
+
+'''+data[z:]
+data=re.sub(r'(?m)^.*PjsipEndpoint\.setVerboseLogging\(.*\)\n','',data)
+data=data.replace('TlsCertificates.certificates(pem).size','0').replace('TlsCertificates.label(settings.tlsCa)','"disabled"')
+data=data.replace('        updateSipHold(c.problem)\n','')
+p.write_text(data,encoding='utf-8')
+p=app/'SettingsStore.kt';data=p.read_text(encoding='utf-8')
+data=re.sub(r'(?m)^import .*\.pjsua2\..*\n','',data).replace('TlsCertificates.label(tlsCa)','"disabled"')
+p.write_text(data,encoding='utf-8')
+# Old SIP settings form is not used by the single-screen local application.
+p=app/'SipSettingsDraft.kt';data=p.read_text(encoding='utf-8')
+a=data.index('/** Gateway preferences do not count as edits');data='package io.github.sparkcyf.voicesipagent.app\n\n'+data[a:]
+p.write_text(data,encoding='utf-8')
+p=app/'MainActivity.kt'
+p.write_text('''package io.github.sparkcyf.voicesipagent.app
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.Modifier
+class MainActivity : DialerRoleActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val runtime = GatewayRuntime.get(this)
+        GatewayService.start(this)
+        setContent {
+            Scaffold { pad -> KolBrowserScreen(runtime, Modifier.padding(pad), ::requestDialer,
+                ::chooseDialerInSettings, ::setTakeoverFromUi) }
+        }
+    }
 }
-\n'''+data[end:];p.write_text(data,encoding='utf-8')
+''',encoding='utf-8')
+# Remove abandoned SIP sources from the prepared tree (not the user's repository).
+for module in ('sip','sip-pjsua2'):
+    shutil.rmtree(root/module)
 # Compile only the live phone/browser stack, not the historical SMS/print/summary/STT screens.
 lite = {'KolAudioPolicy','KolNativeAudio','KolExtensionConfig','KolVoiceGreeting','KolBrowserEndpoint','KolBrowserScreen','KolInlineCall','KolDigitalMicHarness','KolWarmBrowser','KolWarmRelay','KolWorkletAsset','KolPcm','KolAudioDiagnostic','KolCallBrowserActivity'}
 for source in (HERE/'overlay').glob('*.kt'):
@@ -78,6 +121,9 @@ for source in (HERE/'overlay').glob('*.kt'):
         imports='\n'.join(line for line in code[:match.start()].splitlines() if line.startswith('package ') or line.startswith('import '))
         (app/'KolConsentAudio.kt').write_text(imports+'\n\n'+code[match.start():end],encoding='utf-8')
 if not (app/'KolConsentAudio.kt').exists(): raise RuntimeError('Required consent recorder missing')
+for source in app.glob('*.kt'):
+    if re.search(r'(?m)^import .*\\.(?:sip|pjsua2)\\.',source.read_text(encoding='utf-8')):
+        raise RuntimeError('Unexpected legacy SIP dependency: '+source.name)
 assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v4/manifest.json',assets/'kol-web-bundle.json')
 shutil.copy2(HERE/'overlay/kol-capture-worklet.js',assets/'kol-capture-worklet.js')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)

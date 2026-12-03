@@ -19,6 +19,7 @@ internal object KolWarmBrowser {
     private var checking=false
     private var generation=0
     private var nextAllowed=0L
+    private var preparedConfig:String?=null
     var status="Ön yükleme bekliyor"
         private set
     fun trusted(url:String?):Boolean=runCatching{
@@ -30,14 +31,14 @@ internal object KolWarmBrowser {
             javaScriptEnabled=true;domStorageEnabled=true;allowFileAccess=false;allowContentAccess=false
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false);javaScriptCanOpenWindowsAutomatically=false
-            mediaPlaybackRequiresUserGesture=true
+            mediaPlaybackRequiresUserGesture=false
         }
         CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
     }
     fun ensure(ctx:Context){
         if(KolBrowserBus.session!=null)return
         val now=SystemClock.elapsedRealtime()
-        if(slot!=null){if(!ready&&!checking)slot?.let{probe(it,generation)};return}
+        if(slot!=null){if(preparedConfig!=null&&preparedConfig!=KolExtensionConfig.get(ctx).browserJson().toString()){clear()}else{if(!ready&&!checking)slot?.let{probe(it,generation)};return}}
         if(now<nextAllowed)return
         clear()
         val wrapper=MutableContextWrapper(ctx.applicationContext)
@@ -84,9 +85,17 @@ internal object KolWarmBrowser {
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
             if(result=="true"){
-                val prompt=KolExtensionConfig.get(w.context).openingPrompt
-                val js="""(()=>{if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;const b=document.querySelector('#prompt-textarea');if(!b)return false;const p=${org.json.JSONObject.quote(prompt)};const value=()=>String(b.value??b.innerText??b.textContent??'').trim();if(value())return false;window.__kolPreparedPrompt=p;fetch('https://chatgpt.com/__kol_local_pcm_v405__/capture.js',{cache:'no-store',credentials:'omit'}).catch(()=>{});return true;})()"""
-                w.evaluateJavascript(js){staged->if(slot===w&&generation==g){ready=true;status=if(staged=="true")"ChatGPT ve prompt hazır" else "ChatGPT önceden hazır"}}
+                val config=KolExtensionConfig.get(w.context).browserJson().toString()
+                val body=w.context.assets.open("kol-digital-mic.js").bufferedReader().use{it.readText()}
+                val js="(function(){if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;if(!window.__kolDigitalMic){const kolConfig="+config+";\n"+body+"\n}return Boolean(window.__kolDigitalMic?.prepareMic());})()"
+                checking=true
+                w.evaluateJavascript(js){staged->
+                    if(slot!==w||generation!=g)return@evaluateJavascript
+                    checking=false;preparedConfig=config
+                    ready=staged=="true"
+                    status=if(ready)"ChatGPT ve dijital mikrofon hazır" else "ChatGPT hazır • dijital mikrofon hazırlanıyor"
+                    if(!ready)handler.postDelayed({probe(w,g)},500)
+                }
             }
             else handler.postDelayed({probe(w,g)},250)
         }
@@ -99,14 +108,14 @@ internal object KolWarmBrowser {
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)
-        slot=null;ready=false;checking=false
+        slot=null;ready=false;checking=false;preparedConfig=null
         context?.baseContext=activity;context=null
         status="Önceden açılan sayfa kullanılıyor"
         return w
     }
     fun clear(){
         generation++;handler.removeCallbacksAndMessages(null)
-        val w=slot;slot=null;context=null;ready=false;checking=false
+        val w=slot;slot=null;context=null;ready=false;checking=false;preparedConfig=null
         if(w!=null){
             runCatching{KolWarmRelay.remove(w);(w.parent as? ViewGroup)?.removeView(w);w.stopLoading();w.destroy()}
         }

@@ -200,7 +200,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     disclosureFrame++
                     if(offset<disclosure.size)return KolPcm.decode(disclosure.copyOfRange(offset,minOf(offset+KolPcm.BYTES,disclosure.size)).copyOf(KolPcm.BYTES),pcm.frameSamples)
                     session.disclosureInMs=session.elapsed()
-                    session.disclosurePlayed=true
+                    session.disclosurePlayed=true;KolBrowserBus.changed()
                 }
                 if(session.transferAllowed&&session.voiceReady){
                     // Keep initial ringback until the browser output has a playable buffer.
