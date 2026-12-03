@@ -54,7 +54,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
      }
     }
    }
-   handler.postDelayed(this,if(s==null)1000L else if(s.voiceReady)500L else 100L)
+   handler.postDelayed(this,if(s==null)1000L else if(s.voiceReady&&s.greetingSubmitted)500L else 100L)
   }
  }
  init{KolSingleScreenHost.attached=true;KolBrowserBus.observe(listener);handler.post(task)}

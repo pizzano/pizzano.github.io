@@ -1,8 +1,8 @@
-name: KOL AI V4.4.0 ULTRA LITE APK
+name: KOL AI V5.0.0 ULTRA LITE APK
 # Build v0.9.7.
 on:
   push:
-    branches: [kol-ai-v42-ultra-lite]
+    branches: [kol-ai-v5-minimal]
     paths: ['KOL-AI-Browser-Test/overlay/**', 'KOL-AI-Browser-Test/prepare.py', 'KOL-AI-Browser-Test/native/**', 'KOL-AI-Browser-Test/v4/**', '.github/workflows/kol-ai-browser-test.yml']
   workflow_dispatch:
 concurrency:
@@ -67,14 +67,16 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v440-ULTRA-LITE.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v500-MINIMAL.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
-          cp -r KOL-AI-Browser-Test output/overlay-source
+          mkdir -p output/overlay-source
+          cp KOL-AI-Browser-Test/prepare.py output/overlay-source/
+          cp -r KOL-AI-Browser-Test/overlay KOL-AI-Browser-Test/native KOL-AI-Browser-Test/v4 output/overlay-source/
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v440-ULTRA-LITE.apk > SHA256SUMS.txt)
-          echo 'V4.4.0 ULTRA LITE: no SIP/PJSIP modules; experimental browser shared rings with binary fallback; device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v500-MINIMAL.apk > SHA256SUMS.txt)
+          echo 'V5.0.0 ULTRA LITE: no SIP/PJSIP modules; minimal independent call engine; device verification required; device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v440-ULTRA-LITE-APK
+          name: KOL-AI-v500-MINIMAL-APK
           path: output/
           if-no-files-found: error

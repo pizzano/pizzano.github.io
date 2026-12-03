@@ -1,0 +1,2 @@
+# KØL AI V5 minimal prototype
+Independent application ID and branch. Reuses the proven upstream telephony/Shizuku integration and native PCM from V4.4, not a complete clean-room rewrite. Manual Voice standby, disclosure before caller audio, greeting independent of PCM. Shared memory is browser-local and optional. No physical microphone fallback for caller routing. Verify default dialer, Shizuku, SIM, disclosure, greeting delivery, bidirectional audio and hangup on device. No claim of production readiness.

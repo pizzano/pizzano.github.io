@@ -40,7 +40,7 @@ internal object KolWarmBrowser {
         if(KolBrowserBus.session!=null)return
         if(!KolBrowserBus.ready()){if(slot!=null)clear();return}
         val now=SystemClock.elapsedRealtime()
-        if(slot!=null){if(preparedConfig!=null&&preparedConfig!=KolExtensionConfig.get(ctx).browserJson().toString()){clear()}else{if(!checking&&(!ready||now>=nextHealth))slot?.let{probe(it,generation)};return}}
+        if(slot!=null){if(preparedConfig!=null&&preparedConfig!=KolExtensionConfig.get(ctx).browserJson().toString()&&!ready){clear()}else{if(!checking&&(!ready||now>=nextHealth))slot?.let{probe(it,generation)};return}}
         if(now<nextAllowed)return
         clear()
         val wrapper=MutableContextWrapper(ctx.applicationContext)

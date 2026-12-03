@@ -13,7 +13,7 @@ window.KolSettings = {
   "micLeadMs": 120,
   "outputBufferFrames": 10,
   "pollMs": 15,
-  "revision": 23,
+  "revision": 24,
   "autoUnmute": false,
   "startLabels": [
     "Start Voice",
@@ -119,7 +119,7 @@ window.KolSettings = {
     "div.rZKhxa00 p"
   ],
   "assistantSelector": "",
-  "domProbeMs": 600,
+  "domProbeMs": 1000,
   "paragraphProbeMs": 1800,
   "muteScanMs": 1000,
   "initialSilenceFrames": 0,

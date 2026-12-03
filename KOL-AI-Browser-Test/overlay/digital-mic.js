@@ -395,22 +395,6 @@
  }
  window.KolPcmV4.onmessage=e=>{try{pushBinary(e.data);}catch(err){inputDrops++;bridgeError='Binary RX: '+String(err.name||err);}};
  window.KolPcmV4.postMessage('ready');
- function push(encoded){
-   if(!active||!context||context.state!=='running'||!live()||!Array.isArray(encoded)||encoded.length>6)return false;
-   const now=context.currentTime;
-   if(next<now+0.015)next=now+cfg.micLeadMs/1000;
-   if(next>now+0.60)return false;
-   for(const packet of encoded){
-     const raw=atob(packet);if(raw.length!==960)return false;
-     const bytes=new Uint8Array(960);for(let i=0;i<960;i++)bytes[i]=raw.charCodeAt(i);
-     const view=new DataView(bytes.buffer),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
-     peak=0;for(let i=0;i<480;i++){out[i]=view.getInt16(i*2,true)/32768;peak=Math.max(peak,Math.abs(out[i]));}
-     lastCallerFrame=performance.now();
-     if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
-     const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
-   }
-   return true;
- }
  function warmVoice(){
    if(!prepareMic())return false;
    if(!active){standby=true;active=true;clicks=0;lastClick=0;}
@@ -431,13 +415,11 @@
    captureRemote();
    return true;
  }
- function tryVoice(){return false;}
- function endVoice(){
+  function endVoice(){
    if(!active||!endCall)return false;
    const b=control(cfg.endLabels);if(!b)return false;b.click();return true;
  }
- let lastMuteScan=-1000;
- function take(){const now=performance.now();if(now-lastMuteScan>=(cfg.muteScanMs||200)){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
+
  function stop(){
    if(longObserver){longObserver.disconnect();longObserver=null;}
    if(captionTimer!==null){clearTimeout(captionTimer);captionTimer=null;}
@@ -448,7 +430,7 @@
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    if(micNode)try{micNode.disconnect()}catch(e){};micNode=null;micNodeLoading=false;micNodeFailed=false;micShared=null;micIndices=null;micSharedPcm=null;micSent=micAck=0;context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();

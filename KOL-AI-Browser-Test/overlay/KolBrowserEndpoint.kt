@@ -109,7 +109,7 @@ internal object KolBrowserBus {
     @Synchronized fun begin(number:String):Session?{
         if(!enabled||session!=null||!digital)return null
         if(summarySessionId!=null){summarySessionId=null;summaryStatus="Önceki özet yeni arama nedeniyle durduruldu • mevcut taslak kontrol edilmeli"}
-        return Session(number).also{session=it;status="Gelen arama • 1 saniye sonra cevaplanacak";changed()}
+        return Session(number).also{session=it;status="Gelen arama • 300 ms sonra cevaplanacak";changed()}
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
@@ -266,12 +266,12 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(KolBrowserBus.session!==s||s==null){
                     hangup(HangupCause.NORMAL)
                 }else if(state==LegState.RINGING){
-                    if(now-started>=TimeUnit.SECONDS.toNanos(1)){
+                    if(now-started>=TimeUnit.MILLISECONDS.toNanos(300)){
                         s.lastGood=now
                         if(transition(LegState.CONNECTED)){
                             s.answeredInMs=s.elapsed()
                             s.answered=true;KolBrowserBus.changed()
-                            s.browserDetail="Arama cevaplandı • ChatGPT açılıyor"
+                            s.browserDetail="Arama cevaplandı • hazır Voice kullanılıyor"
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
                             publishMedia(port)
                             main.post{

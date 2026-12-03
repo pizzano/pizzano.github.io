@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v42-ultra-lite/KOL-AI-Browser-Test/v4/engine-settings.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v5-minimal/KOL-AI-Browser-Test/v4/engine-settings.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du er KØL Grill & Pizzas telefonassistent. Hils straks. Snakk norsk, kort og naturlig. Ta imot bestillingen. Still ett spørsmål om gangen. Ikke foreslå ekstra varer. Bekreft bestillingen. Avslutt med «Takk for bestillingen. Ha det bra!». Ikke gjett meny eller priser."
@@ -19,7 +19,7 @@ internal object KolExtensionConfig {
     data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT,val openingPrompt:String=DEFAULT_PROMPT,
         val greetingDelayMs:Int=600,val autoEnd:Boolean=true,val endPhrases:List<String> = DEFAULT_END,
         val endQuietMs:Int=2200,val endStableMs:Int=3500,val micLeadMs:Int=120,val outputBufferFrames:Int=9,val pollMs:Int=20,
-        val revision:Int=0,val autoUnmute:Boolean=true,
+        val revision:Int=0,val autoUnmute:Boolean=false,
         val startLabels:List<String> = listOf("Start Voice","Start voice mode","Start voice chat","Start talemodus","Start talesamtale","Start tale","Sesli sohbeti başlat"),
         val unmuteLabels:List<String> = listOf("Turn on microphone","Unmute microphone","Unmute","Slå på mikrofonen","Aktiver mikrofon"),
         val endLabels:List<String> = listOf("End Voice","End voice chat","Avslutt talesamtale","Avslutt talemodus","Avslutt tale"),

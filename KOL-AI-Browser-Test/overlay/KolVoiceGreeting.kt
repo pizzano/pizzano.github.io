@@ -9,11 +9,10 @@ import org.json.JSONObject
 // This helper cannot change the media session, start/stop Voice, or navigate.
 internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.Session, private val web:WebView){
     private val config=session.remoteConfig
-    private val prompt=if(config.enabled)config.openingPrompt+" Intern referanse (ikke les opp): CALL_"+session.id.replace("-","") else null
+    private val prompt=if(config.enabled)config.openingPrompt else null
     private var started=false
     private var busy=false
     private var finished=false
-    private var attempts=0
     private var probes=0
     var status="Karşılama: bağlantı bekleniyor"
         private set
@@ -101,7 +100,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     if(++checks>=25){clearOwn();return result('retry');}
                     setTimeout(attempt,100);
                   };
-                  setTimeout(attempt,50);
+                  attempt();
                   return 'pending';
                 })()
             """.trimIndent()
@@ -111,7 +110,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                 read(raw)
             }}.onFailure{busy=false;finished=true;status="Karşılama atlandı • Voice bağımsız"}
         }else{
-            if(++attempts>30){finished=true;status="Karşılama sonucu doğrulanamadı";return}
+            
             busy=true
             runCatching{web.evaluateJavascript("window.__kolVoiceGreetingResult||'skipped'"){raw->
                 busy=false

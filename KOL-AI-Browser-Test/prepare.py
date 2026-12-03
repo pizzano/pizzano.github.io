@@ -33,8 +33,8 @@ edit(root/'app/build.gradle.kts',[
     ('optimization {\n                enable = true\n            }','isMinifyEnabled = true'),
     ('android {','android {\n    defaultConfig { ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") } }\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev42"'),('versionCode = 8','versionCode = 60'),('versionName = "0.4.3"','versionName = "4.4.0-ultra-lite"')])
-edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI ULTRA LITE<')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev5"'),('versionCode = 8','versionCode = 70'),('versionName = "0.4.3"','versionName = "5.0.0-minimal"')])
+edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI V5<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
@@ -134,7 +134,7 @@ if not (app/'KolConsentAudio.kt').exists(): raise RuntimeError('Required consent
 for source in app.glob('*.kt'):
     if re.search(r'(?m)^import .*\\.(?:sip|pjsua2)\\.',source.read_text(encoding='utf-8')):
         raise RuntimeError('Unexpected legacy SIP dependency: '+source.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js');shutil.copy2(HERE/'v4/manifest.json',assets/'kol-web-bundle.json')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js')
 shutil.copy2(HERE/'overlay/kol-capture-worklet.js',assets/'kol-capture-worklet.js')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):

@@ -115,7 +115,7 @@ import kotlinx.coroutines.delay
         Column(Modifier.fillMaxSize()){
           Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-              Text("KØL AI ULTRA LITE",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+              Text("KØL AI V5",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
               TextButton(onClick={popup=true}){Text("⚙ Ayarlar")}
             }
             Text(when{activeSession!=null->"● Görüşme aktif";stopped->"○ Sistem durdu";ready->"● Aramaya hazır";else->"○ Hazırlanıyor"},color=if(ready||activeSession!=null)mint else gold,style=MaterialTheme.typography.titleMedium)
@@ -136,7 +136,7 @@ import kotlinx.coroutines.delay
                Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally){Text(k,color=muted,style=MaterialTheme.typography.labelSmall);Text(v,color=gold,fontWeight=FontWeight.Bold)}}
               }
             }
-            Button(onClick={copyReport()},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(4.dp)){Text("PCM raporunu kopyala")}
+            Button(onClick={copyReport()},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(4.dp)){Text("Performans raporu")}
             Text(a?.browserDetail?:if(!announcementReady)"Telefon ayarlarında kısa bilgilendirme kaydı gerekli" else KolWarmBrowser.status,color=muted,style=MaterialTheme.typography.labelSmall,maxLines=2)
             if(notice.isNotBlank())Text(notice,color=gold,style=MaterialTheme.typography.labelSmall,maxLines=1)
           }

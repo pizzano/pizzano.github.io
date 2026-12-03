@@ -115,7 +115,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             if(closed||KolBrowserBus.session!==session)return
             val nowControl=android.os.SystemClock.elapsedRealtime()
             if(!busy&&nowControl>=controlAt&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
-                controlAt=nowControl+if(session.voiceReady)350L else 100L
+                controlAt=nowControl+if(session.voiceReady)750L else 100L
                 lastStatusPoll=nowControl
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
@@ -131,7 +131,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val g=generation
 
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.claimVoice()&&!a.fastReady()){a.tryVoice();}return a.status();})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic())a.claimVoice();return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!validPage(g))return@evaluateJavascript
