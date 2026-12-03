@@ -337,7 +337,7 @@
  }
  try{Object.defineProperty(md,'getUserMedia',{value:getVirtualMedia,writable:false,configurable:false});}
  catch(e){return;}
- function voiceComposerReady(){return !!control(cfg.endLabels||[]);}
+ function voiceComposerReady(){return !!control([...(cfg.endLabels||[]),'End voice mode','Exit voice mode','Close voice mode','Avslutt stemmemodus','Avslutt samtale','Lukk talemodus','Lukk','Sesli modu kapat'])||!!document.querySelector('[data-testid="avatar-overlay-voice-orb"]')&&[...document.querySelectorAll('textarea,[contenteditable="true"],input')].some(e=>e.getClientRects().length&&/^(skriv|type|yaz)/i.test(e.getAttribute('placeholder')||e.getAttribute('data-placeholder')||e.getAttribute('aria-label')||''));}
  function fastReady(){return active&&!!context&&context.state==="running"&&live()&&!!processor&&!!remoteTrack&&remoteTrack.readyState==="live"&&remoteFrames>0;}
  function status(){
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
@@ -398,7 +398,7 @@
  function tryVoice(){
    if(!active||!prepared)return false;
    if(voiceComposerReady()||live()){
-     const mute=control([...(cfg.unmuteLabels||[]),'Unmute microphone','Slå på mikrofonen','Mikrofonu aç']);
+     const mute=control([...(cfg.unmuteLabels||[]),'Unmute microphone','Unmute mic','Turn microphone on','Slå på mikrofon','Slå på mikrofonen','Opphev demping','Opphev demping av mikrofon','Aktiver mikrofonen','Mikrofonu aç','Sesi aç'],['voice-unmute-button','unmute-microphone-button']);
      if(mute&&unmuteAttempts<3&&Date.now()-lastUnmute>1200){lastUnmute=Date.now();unmuteAttempts++;mute.click();}
      return false;
    }

@@ -137,6 +137,7 @@ import kotlinx.coroutines.delay
               }
             }
             Button(onClick={copyReport()},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(4.dp)){Text("Performans raporu")}
+            if(a!=null)Text(a.greetingDetail,color=gold,style=MaterialTheme.typography.labelSmall,maxLines=2)
             Text(a?.browserDetail?:if(!announcementReady)"Telefon ayarlarında kısa bilgilendirme kaydı gerekli" else KolWarmBrowser.status,color=muted,style=MaterialTheme.typography.labelSmall,maxLines=2)
             if(notice.isNotBlank())Text(notice,color=gold,style=MaterialTheme.typography.labelSmall,maxLines=1)
           }

@@ -35,14 +35,14 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   
                   const composerLabels=${org.json.JSONArray(config.composerLabels).toString()}.map(x=>x.toLowerCase());
                   const sendLabels=${org.json.JSONArray(config.sendLabels).toString()}.map(x=>x.toLowerCase());
-                  const sendIds=${org.json.JSONArray(config.sendTestIds).toString()};
+                  const sendIds=[...${org.json.JSONArray(config.sendTestIds).toString()},'composer-send-button','voice-composer-send-button'];
+                  sendLabels.push('send prompt','send inn melding','send beskjed','send tekstmelding');
                   const shown=e=>{
                     if(!e||!e.getClientRects().length||getComputedStyle(e).visibility!=='visible')return false;
                     const r=e.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
-                    const top=document.elementFromPoint(x,y);
-                    return !!top&&(top===e||e.contains(top)||top.contains(e));
+                    return r.width>0&&r.height>0&&!e.closest('[hidden],[aria-hidden="true"],[inert]');
                   };
-                  const legacy=[...document.querySelectorAll('textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],textarea[placeholder="Skriv en melding"],[contenteditable="true"][data-placeholder="Skriv"],#prompt-textarea')].filter(shown);
+                  const legacy=[...document.querySelectorAll('input[placeholder="Skriv"],input[placeholder="Type"],textarea[placeholder="Skriv"],textarea[placeholder="Type"],textarea[placeholder="Yaz"],textarea[placeholder="Skriv en melding"],[contenteditable="true"][data-placeholder="Skriv"],#prompt-textarea')].filter(shown);
                   const textEntry=e=>e instanceof HTMLTextAreaElement||(e instanceof HTMLInputElement&&e.type==='text')||e.isContentEditable;
                   const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
                   const candidates=[...new Set([...legacy,...document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]')])].filter(e=>shown(e)&&textEntry(e)&&!e.disabled&&!e.readOnly);
@@ -97,11 +97,24 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.voiceComposerReady()||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
                     const b=send();
                     if(b){
-                      result('submitted');
+                      result('clicked');
                       b.click();
+                      let verify=0;
+                      const confirm=()=>{
+                        if(!box.isConnected||value()!==norm(text)){result('submitted');return;}
+                        if(++verify>=20){result('unconfirmed');return;}
+                        setTimeout(confirm,100);
+                      };setTimeout(confirm,100);
                       return;
                     }
-                    if(++checks>=25){clearOwn();return result('retry');}
+                    if(++checks>=10){
+                      if(box instanceof HTMLInputElement||box instanceof HTMLTextAreaElement||box.isContentEditable){
+                        box.focus();box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+                        result('clicked');let verify=0;
+                        const confirm=()=>{if(!box.isConnected||value()!==norm(text)){result('submitted');return;}if(++verify>=20){result('unconfirmed');return;}setTimeout(confirm,100);};setTimeout(confirm,100);return;
+                      }
+                      return result('retry');
+                    }
                     setTimeout(attempt,100);
                   };
                   attempt();
@@ -124,8 +137,9 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
     }
     private fun read(raw:String?){
         when(raw){
-            "\"pending\""->status="Karşılama: gönderme deneniyor"
+            "\"pending\"","\"clicked\""->status="Karşılama: gönderme deneniyor"
             "\"submitted\""->{session.greetingSubmitted=true;session.greetingInMs=session.elapsed();finished=true;status="Karşılama: gönderme düğmesine basıldı"}
+            "\"unconfirmed\""->{finished=true;status="Karşılama: gönderim doğrulanamadı"}
             "\"retry\""->{if(++probes<200){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
             "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
             "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}

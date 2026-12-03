@@ -1,4 +1,4 @@
-name: KOL AI V5.1.0 ULTRA LITE APK
+name: KOL AI V5.2.0 ULTRA LITE APK
 # Build v0.9.7.
 on:
   push:
@@ -67,16 +67,16 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v510-MINIMAL.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v520-MINIMAL.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           mkdir -p output/overlay-source
           cp KOL-AI-Browser-Test/prepare.py output/overlay-source/
           cp -r KOL-AI-Browser-Test/overlay KOL-AI-Browser-Test/native KOL-AI-Browser-Test/v4 output/overlay-source/
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v510-MINIMAL.apk > SHA256SUMS.txt)
-          echo 'V5.1.0 ULTRA LITE: no SIP/PJSIP modules; minimal independent call engine; device verification required; device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v520-MINIMAL.apk > SHA256SUMS.txt)
+          echo 'V5.2.0 ULTRA LITE: no SIP/PJSIP modules; minimal independent call engine; device verification required; device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v510-MINIMAL-APK
+          name: KOL-AI-v520-MINIMAL-APK
           path: output/
           if-no-files-found: error
