@@ -292,7 +292,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){
                     if(now-started>TimeUnit.SECONDS.toNanos(35)){s.browserDetail="PCM bağlantısı kurulamadı • arama kapatılıyor";hangup(HangupCause.NORMAL)}
-                }else if(s.remoteConfig.autoEnd&&s.autoEndRequested&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
+                }else if(s.remoteConfig.autoEnd&&s.autoEndRequested&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=3000L){
                     s.diagnostic?.closing("Veda doğrulandı • telefon kapatılıyor",true)
                     hangup(HangupCause.NORMAL)
                 }else if(now-s.lastGood>TimeUnit.SECONDS.toNanos(10)||now-started>TimeUnit.MINUTES.toNanos(10)){

@@ -189,8 +189,8 @@
    if(now-endSeen>30000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
    const quiet=Math.max(0,now-Math.max(lastRemoteSpeech,lastCallerSpeech));
    const stable=Math.max(0,now-endSeen);
-   endCall=lastRemoteSpeech>0&&stable>=Math.min(cfg.endStableMs||2000,cfg.endQuietMs||2200)&&quiet>=cfg.endQuietMs;
-   endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • sessizlik '+Math.min(cfg.endQuietMs,Math.floor(quiet))+'/'+cfg.endQuietMs+' ms • metin '+Math.floor(stable)+' ms • ses '+(lastRemoteSpeech>0?'var':'yok');
+   endCall=lastRemoteSpeech>0&&stable>=Math.min(cfg.endStableMs||2000,cfg.endQuietMs||2200)&&quiet>=3000;
+   endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • sessizlik '+Math.min(3000,Math.floor(quiet))+'/3000'+' ms • metin '+Math.floor(stable)+' ms • ses '+(lastRemoteSpeech>0?'var':'yok');
    return endCall;
  }
  const muted=new Map();

@@ -18,7 +18,7 @@ internal object KolExtensionConfig {
     private val DEFAULT_END=listOf("Takk for bestillingen. Ha en fin dag!","Takk for bestillingen. Ha det bra!","Takk for bestillingen. Ha det!","Takk for bestillingen. Ha en god dag!")
     data class Config(val enabled:Boolean=true,val greeting:String=DEFAULT,val openingPrompt:String=DEFAULT_PROMPT,
         val greetingDelayMs:Int=600,val autoEnd:Boolean=true,val endPhrases:List<String> = DEFAULT_END,
-        val endQuietMs:Int=2200,val endStableMs:Int=3500,val micLeadMs:Int=120,val outputBufferFrames:Int=9,val pollMs:Int=20,
+        val endQuietMs:Int=3000,val endStableMs:Int=3000,val micLeadMs:Int=120,val outputBufferFrames:Int=9,val pollMs:Int=20,
         val revision:Int=0,val autoUnmute:Boolean=false,
         val startLabels:List<String> = listOf("Start Voice","Start voice mode","Start voice chat","Start talemodus","Start talesamtale","Start tale","Sesli sohbeti başlat"),
         val unmuteLabels:List<String> = listOf("Turn on microphone","Unmute microphone","Unmute","Slå på mikrofonen","Aktiver mikrofon"),

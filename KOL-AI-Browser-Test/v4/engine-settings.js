@@ -8,12 +8,12 @@ window.KolSettings = {
   "endPhrases": [
     "Takk for bestillingen. Ha det bra!"
   ],
-  "endQuietMs": 2000,
-  "endStableMs": 2000,
+  "endQuietMs": 3000,
+  "endStableMs": 3000,
   "micLeadMs": 120,
   "outputBufferFrames": 10,
   "pollMs": 15,
-  "revision": 24,
+  "revision": 25,
   "autoUnmute": false,
   "startLabels": [
     "Start Voice",
