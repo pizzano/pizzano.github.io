@@ -267,10 +267,23 @@
      if(!ok){workletFailed=true;bridgeError='AudioWorklet: '+(workletLoadError||'load timeout')+'; binary compatibility';captureFallback(c,t);return;}
      try{
        remoteSource=c.createMediaStreamSource(new MediaStream([t]));
-       processor=new AudioWorkletNode(c,'kol-capture-v405');
+       let shared=null,indices=null,pcm=null;
+       try{
+         if(window.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function'){
+           shared=new SharedArrayBuffer(16+2*5761);indices=new Int32Array(shared,0,4);pcm=new Int16Array(shared,16);
+         }
+         processor=new AudioWorkletNode(c,'kol-capture-v405',{processorOptions:{shared}});
+       }catch(e){shared=indices=pcm=null;processor=new AudioWorkletNode(c,'kol-capture-v405');}
        renderSeq=0;renderClock=-1;renderOffset=null;
        processor.port.onmessage=e=>{
-         const d=e.data;if(!d||!(d.pcm instanceof ArrayBuffer))return;
+         const d=e.data;if(!d)return;
+         let packet=d.pcm;
+         if(d.shared===true&&indices&&pcm){
+           let r=Atomics.load(indices,0),w=Atomics.load(indices,1);
+           if((w-r+pcm.length)%pcm.length<960)return;
+           const out=new Int16Array(960);for(let i=0;i<960;i++){out[i]=pcm[r];r=(r+1)%pcm.length;}Atomics.store(indices,0,r);packet=out.buffer;
+         }
+         if(!(packet instanceof ArrayBuffer))return;
          const now=performance.now();
          processor.port.postMessage({ack:d.serial});workletSkipped=Math.max(workletSkipped,d.skipped||0);
          if(renderClock>=0&&d.seq-renderSeq===2)renderClockGap=Math.max(renderClockGap,(d.clock-renderClock)*1000/2);
@@ -278,11 +291,11 @@
          const offset=now-d.clock*1000;renderOffset=renderOffset===null?offset:Math.min(renderOffset,offset);
          renderDelayMax=Math.max(renderDelayMax,offset-renderOffset);
          lastDelivery=now;renderClock=d.clock;renderSeq=d.seq;
-         if((c.currentTime-d.clock)*1000>320){staleFrames+=d.pcm.byteLength/960;return;}
-         emitBinary(d.pcm);
+         if((c.currentTime-d.clock)*1000>320){staleFrames+=packet.byteLength/960;return;}
+         emitBinary(packet);
        };
        processor.onprocessorerror=()=>{if(!active||context!==c||remoteTrack!==t)return;workletLoadError='processorerror';disconnectRemote();workletFailed=true;captureFallback(c,t);};
-       captureMode='worklet-packaged';bridgeError='';
+       captureMode=shared?'worklet-shared-capture':'worklet-packaged';bridgeError='';
        silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);muteRemoteElements();
      }catch(e){workletLoadError=String(e.name||'Error')+': '+String(e.message||e).slice(0,200);disconnectRemote();workletFailed=true;captureFallback(c,t);}
    }).finally(()=>{workletLoading=false;});
@@ -341,7 +354,8 @@
      if(!ok){micNodeFailed=true;return;}
      try{
        if(window.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function'){micShared=new SharedArrayBuffer(16+2*5761);micIndices=new Int32Array(micShared,0,4);micSharedPcm=new Int16Array(micShared,16);}
-       const node=new AudioWorkletNode(c,'kol-mic-ring-v42',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{shared:micShared}});
+       let node;const opts={numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{shared:micShared}};
+       try{node=new AudioWorkletNode(c,'kol-mic-ring-v42',opts);}catch(e){if(!micShared)throw e;micShared=micIndices=micSharedPcm=null;node=new AudioWorkletNode(c,'kol-mic-ring-v42',{...opts,processorOptions:{shared:null}});}
        node.port.onmessage=e=>{if(micNode!==node)return;const m=e.data||{};if(Number.isInteger(m.ack))micAck=Math.max(micAck,m.ack);micRingDrops=m.drops||0;micRingUnder=m.under||0;micRate=m.rate||1;};
        node.onprocessorerror=()=>{if(micNode!==node)return;node.disconnect();micNode=null;micNodeFailed=true;micMode='buffer-source-fallback';};
        node.connect(destination);micNode=node;micMode=micShared?'worklet-shared-ring':'worklet-message-ring';

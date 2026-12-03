@@ -25,3 +25,14 @@ for(const rate of [44100,48000]){
  const s=new Mic({processorOptions:{shared}});s.process([],[[out]]);assert.equal(out[0],.25);assert.equal(Atomics.load(idx,0),2880);}
 }
 console.log('Microphone ring: bounded queue, interpolation, underrun and optional shared transport PASS');
+
+// Experimental return shared ring: sample order, wraparound, bounded backlog.
+for(const rate of [44100,48000]){
+ let Capture,frames=[];class Base{constructor(){this.port={postMessage(d){frames.push(d);}};}}
+ new Function('AudioWorkletProcessor','registerProcessor','sampleRate','currentTime',source)(Base,(n,c)=>{if(n==='kol-capture-v405')Capture=c},rate,0);
+ const shared=new SharedArrayBuffer(16+2*5761),idx=new Int32Array(shared,0,4),pcm=new Int16Array(shared,16);const n=new Capture({processorOptions:{shared}});
+ Atomics.store(idx,0,5500);Atomics.store(idx,1,5500);
+ for(let i=0;i<rate*.04;i+=128){let len=Math.min(128,Math.round(rate*.04)-i);n.process([[new Float32Array(len).fill(.25)]],[[new Float32Array(len)]]);}
+ assert.equal(frames.length,1);assert.equal(frames[0].shared,true);assert.equal(Atomics.load(idx,1),(5500+960)%5761);for(let i=0;i<960;i++)assert.equal(pcm[(5500+i)%5761],8192);
+}
+console.log('Shared return ring wraparound: PASS');
