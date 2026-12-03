@@ -40,9 +40,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         sendPending.set(false)
         if(!closed&&session.transferAllowed&&session.micReady&&trusted(web.url)&&KolBrowserBus.session===session){
             val reply=pcmReply
-            if(reply!=null)repeat(6){session.input.poll()?.let{runCatching{reply.postMessage(it)}.onFailure{report("Binary mikrofon gönderim hatası: "+it.javaClass.simpleName)}}}
+            if(reply!=null){repeat(3){session.input.poll()?.let{runCatching{reply.postMessage(it)}.onFailure{session.inputDrops++;report("Binary mikrofon gönderim hatası: "+it.javaClass.simpleName)}}};if(session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.postDelayed(sendInputAgain,5L)}
         }
     }
+    private val sendInputAgain=Runnable{sendInput.run()}
     private var busy=false
     private var reportAt=0L
     private var generation=0
@@ -147,6 +148,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.browserDrops=state?.optLong("remoteQueueDrops")?:0L
                         if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops))
                         session.diagnostic?.browser(outCount)
+                        session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
                         if(session.micReady&&pcmReply!=null&&sendPending.compareAndSet(false,true))handler.post(sendInput)
                     }
                 }

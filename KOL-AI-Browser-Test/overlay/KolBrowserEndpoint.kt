@@ -47,6 +47,7 @@ internal object KolBrowserBus {
         val output=ArrayBlockingQueue<ByteArray>(48)
         val nativeAudio=KolNativeRing()
         @Volatile var inputSignal:(()->Unit)?=null
+        @Volatile var inputDrops=0L
         @Volatile var outputUnderruns=0L
         @Volatile var outputDrops=0L
         @Volatile var browserDrops=0L
@@ -157,7 +158,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         private var outputPrimed=false
         private var consecutiveUnderruns=0
         private var targetFrames=12
-        private val jitter=KolAudioJitter()
+        private var targetInitialized=false
+        private var lastUnderAt=0L
+        private var stableFrames=0
+        private var lastGoodPacket:ShortArray?=null
+        private var fadeIn=false
         private var previousTail=0
         private val waitTone=ShortArray(24000){i->
             val envelope=minOf(1.0,i/240.0,(23999-i)/240.0)
@@ -168,7 +173,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame));it.inputSignal?.invoke()}
+                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{val packet=KolPcm.encode(frame);if(!it.input.offer(packet)){it.input.poll();it.inputDrops++;it.input.offer(packet)};it.diagnostic?.callerInput(it.input.size,it.inputDrops);it.inputSignal?.invoke()}
             }
             override fun readFrame():ShortArray{
                 val frame=readFrameInternal()
@@ -202,7 +207,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     // Keep initial ringback until the browser output has a playable buffer.
                     // A single short gap should not discard already queued audio.
                     if(!outputPrimed){
-                        targetFrames=session.audioOptions.frames.coerceIn(6,24)
+                        if(!targetInitialized){targetFrames=session.audioOptions.frames.coerceIn(10,24);targetInitialized=true}
                         session.targetBufferFrames=targetFrames
                         if(session.nativeAudio.size()<targetFrames){
                             if(!ringbackFinished){val f=waitingFrame;waitingFrame=(waitingFrame+1)%250;if(f<50)return KolPcm.resample(waitTone.copyOfRange(f*480,f*480+480),pcm.frameSamples)}
@@ -213,15 +218,23 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     val packet=session.nativeAudio.read(targetFrames)
                     if(packet==null){
                         session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
-                        if(consecutiveUnderruns>=2){outputPrimed=false;if(session.audioOptions.mode=="adaptive"){targetFrames=minOf(24,targetFrames+2);jitter.reset()};session.targetBufferFrames=targetFrames}
-                        val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}
+                        stableFrames=0
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(consecutiveUnderruns>=2){outputPrimed=false;if(now-lastUnderAt>1000L||lastUnderAt==0L){targetFrames=minOf(24,targetFrames+2);lastUnderAt=now};session.targetBufferFrames=targetFrames}
+                        fadeIn=true
+                        val old=lastGoodPacket
+                        val tail=previousTail;previousTail=0
+                        return ShortArray(pcm.frameSamples){i->val fade=1.0-i.toDouble()/pcm.frameSamples;val v=if(old!=null&&consecutiveUnderruns==1){val blend=minOf(1.0,i/32.0);tail*(1-blend)+old[i]*blend}else tail.toDouble();(v*fade).toInt().coerceIn(-32768,32767).toShort()}
                     }
                     consecutiveUnderruns=0;ringbackFinished=true
+                    if(++stableFrames>=1500){stableFrames=0;val floor=session.audioOptions.frames.coerceIn(10,24);if(targetFrames>floor){targetFrames--;session.targetBufferFrames=targetFrames}}
                     if(session.outputReadySinceMs==0L)session.outputReadySinceMs=android.os.SystemClock.elapsedRealtime()
                     val out=KolPcm.resample(packet,pcm.frameSamples)
                     val gain=session.audioOptions.gain
                     if(gain!=100)for(i in out.indices)out[i]=(out[i].toInt()*gain/100).coerceIn(-32768,32767).toShort()
+                    if(fadeIn){for(i in 0 until minOf(64,out.size))out[i]=(out[i].toInt()*i/64).toShort();fadeIn=false}
                     previousTail=out.lastOrNull()?.toInt()?:0
+                    lastGoodPacket=out.copyOf()
                     if(out.any{kotlin.math.abs(it.toInt())>session.remoteConfig.remoteSpeechThreshold*32})session.lastPlayedSpeechMs=android.os.SystemClock.elapsedRealtime()
                     session.localSpeech?.tap(out,true);return out
                 }

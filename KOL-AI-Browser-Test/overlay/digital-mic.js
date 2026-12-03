@@ -17,7 +17,7 @@
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
- let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0;
+ let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0,micResyncs=0,micRate=1;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
@@ -308,15 +308,15 @@
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
  function pushBinary(raw){
    if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||raw.byteLength!==960)return;
-   const now=context.currentTime;if(next<now+0.015)next=now+cfg.micLeadMs/1000;if(next>now+0.60){inputDrops++;return;}
+   const now=context.currentTime;const lead=Math.max(0.10,Math.min(0.24,(cfg.micLeadMs||120)/1000));if(next<now+0.008){next=now+lead;micResyncs++;}if(next>now+0.60){inputDrops++;return;}
    const data=new Int16Array(raw),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
    peak=0;for(let i=0;i<480;i++){out[i]=data[i]/32768;peak=Math.max(peak,Math.abs(out[i]));}
    lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
-   const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
+   const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();const desired=Math.max(0.992,Math.min(1.008,1+(next-now-lead)*0.025));micRate+=(desired-micRate)*0.03;node.playbackRate.value=micRate;node.start(next);next+=0.02/micRate;packets++;
  }
  window.KolPcmV4.onmessage=e=>{try{pushBinary(e.data);}catch(err){inputDrops++;bridgeError='Binary RX: '+String(err.name||err);}};
  window.KolPcmV4.postMessage('ready');

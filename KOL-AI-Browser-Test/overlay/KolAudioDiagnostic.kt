@@ -52,6 +52,9 @@ internal object KolAudioDiagnostic{
         private var rx=0L;private var tx=0L;private var gaps=0L;private var maxGap=0L;private var maxRxGap=0L
         private var qMin=48;private var qMax=0;private var browserFrames=0;private var browserDrops=0L;private var nativeDrops=0L;private var underruns=0L
         private var frameSamples=0
+        private var shortGaps=0L;private var gap10to30=0L;private var inputMax=0;private var callerDrops=0L;private var micDrops=0L;private var micResyncs=0L;private var micRate=1.0;private var captureMode=""
+        @Synchronized fun callerInput(q:Int,drops:Long){inputMax=max(inputMax,q);callerDrops=drops}
+        @Synchronized fun microphone(drops:Long,resyncs:Long,rate:Double,mode:String){micDrops=drops;micResyncs=resyncs;micRate=rate;captureMode=mode}
         @Volatile var finished=false
         private val windows=org.json.JSONArray()
         private var windowAt=0L;private var windowRx=0L;private var windowTx=0L
@@ -66,7 +69,7 @@ internal object KolAudioDiagnostic{
         @Synchronized fun output(a:ShortArray,q:Int,under:Long){
             if(finished||firstRx==0L)return
             val now=SystemClock.elapsedRealtimeNanos();if(firstTx==0L)firstTx=now
-            if(lastTx!=0L){val ms=(now-lastTx)/1000000;maxGap=max(maxGap,ms);if(ms>30)gaps++}
+            if(lastTx!=0L){val ms=(now-lastTx)/1000000;maxGap=max(maxGap,ms);if(ms>30)gaps++ else if(ms<10)shortGaps++ else gap10to30++}
             lastTx=now;tx++;
             if(windowAt==0L)windowAt=now
             if(now-windowAt>=10_000_000_000L){if(windows.length()<65)windows.put(JSONObject().put("seconds",(now-begun)/1e9).put("rx",rx-windowRx).put("tx",tx-windowTx).put("queue",q).put("drops",nativeDrops).put("underruns",under));windowAt=now;windowRx=rx;windowTx=tx}
@@ -74,7 +77,7 @@ internal object KolAudioDiagnostic{
             if(recordAudio&&sent.size()+960<=maxBytes)sent.write(KolPcm.encode(a))
         }
         private fun rate(n:Long,f:Long,l:Long)=if(n>1&&l>f)kotlin.math.round((n-1)*10000000000.0/(l-f))/10.0 else 0.0
-        @Synchronized fun report()=JSONObject().put("engine","V4 binary native").put("windows_10s",windows).put("expected_frames_sec",50).put("js_received_frames",rx).put("phone_read_frames",tx).put("js_frames_sec",rate(rx,firstRx,lastRx)).put("phone_frames_sec",rate(tx,firstTx,lastTx)).put("browser_generated",browserFrames).put("browser_drops",browserDrops).put("native_drops",nativeDrops).put("underruns",underruns).put("queue_min",if(rx==0L)0 else qMin).put("queue_max",qMax).put("max_bridge_gap_ms",maxRxGap).put("max_phone_gap_ms",maxGap).put("phone_gaps_over_30ms",gaps).put("phone_frame_samples",frameSamples).put("capture_rate_hz",24000).put("recorded_js_seconds",received.size()/48000.0).put("recorded_phone_seconds",sent.size()/48000.0)
+        @Synchronized fun report()=JSONObject().put("engine","V4 binary native").put("windows_10s",windows).put("expected_frames_sec",50).put("js_received_frames",rx).put("phone_read_frames",tx).put("js_frames_sec",rate(rx,firstRx,lastRx)).put("phone_frames_sec",rate(tx,firstTx,lastTx)).put("browser_generated",browserFrames).put("browser_drops",browserDrops).put("native_drops",nativeDrops).put("underruns",underruns).put("queue_min",if(rx==0L)0 else qMin).put("queue_max",qMax).put("max_bridge_gap_ms",maxRxGap).put("max_phone_gap_ms",maxGap).put("phone_gaps_over_30ms",gaps).put("phone_gaps_under_10ms",shortGaps).put("phone_gaps_10_to_30ms",gap10to30).put("caller_queue_max",inputMax).put("caller_native_drops",callerDrops).put("mic_js_drops",micDrops).put("mic_resyncs",micResyncs).put("mic_playback_rate",micRate).put("capture_mode",captureMode).put("phone_frame_samples",frameSamples).put("capture_rate_hz",24000).put("recorded_js_seconds",received.size()/48000.0).put("recorded_phone_seconds",sent.size()/48000.0)
         @Synchronized fun audio(which:String)=when(which){"js"->received.toByteArray();"phone"->sent.toByteArray();else->throw IllegalArgumentException()}
     }
 }
