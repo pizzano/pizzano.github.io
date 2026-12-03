@@ -151,6 +151,7 @@
    return {version:'2.0.3',source:lastRead?.source||'Yok',changes:readerChanges,lastAssistant:lastRead?.text||'',lastCaller:callerRead,ageMs:lastRead?Math.round(performance.now()-lastRead.at):null,samples:readerHistory.map(r=>({source:r.source,text:r.text.slice(0,500),ms:Math.round(r.at-readerStartedAt)})),orderDraft:orderDraft.slice(0,1000),splitPrefixAgeMs:splitThanksAt?Math.round(performance.now()-splitThanksAt):null,readerSelectors:cfg.readerSelectors||[],approvedAssistantSelector:cfg.assistantSelector||'',paragraphScope,paragraphSamples:paragraphHistory,unknownFarewell:unknown,closing:endStatus};
  }
  function resetEnd(){endCandidate='';endSeen=0;endCall=false;}
+ function farewellArmed(){return active&&cfg.autoEnd&&!!endCandidate&&lastRemoteSpeech>0&&performance.now()-endSeen<=30000&&lastCallerSpeech<endSeen;}
  function checkEnd(){
    const now=performance.now();
    if(!cfg.autoEnd){resetEnd();endStatus='Otomatik kapatma kapalı';return false;}
@@ -329,7 +330,7 @@
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,workletSkipped,staleFrames,longTasks,longTaskMax,longTaskTotal,bridgeBatches,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,workletSkipped,staleFrames,longTasks,longTaskMax,longTaskTotal,bridgeBatches,clicks,endCall:checkEnd(),farewellArmed:farewellArmed(),endStatus,orderDraft};
  }
  function scheduleMic(data){
    if(!active||!context||context.state!=='running'||!live())return;

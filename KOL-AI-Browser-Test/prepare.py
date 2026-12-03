@@ -102,6 +102,16 @@ class MainActivity : DialerRoleActivity() {
     }
 }
 ''',encoding='utf-8')
+# No SIP provisioning or ADB control channel in the local-only APK.
+for name in ('AdbControlReceiver.kt','ConfigFile.kt'):
+    (app/name).unlink()
+manifest=root/'app/src/main/AndroidManifest.xml'
+xml=manifest.read_text(encoding='utf-8')
+xml,n=re.subn(r'(?m)^    <!-- adb-only control channel:[^\n]*\n        <receiver\s+android:name="\.AdbControlReceiver"\s+android:exported="true"\s+android:permission="android.permission.DUMP"\s*/>\n', '',xml)
+if n!=1:
+    xml,n=re.subn(r'<receiver\s+android:name="\.AdbControlReceiver"\s+android:exported="true"\s+android:permission="android.permission.DUMP"\s*/>','',xml)
+if n!=1: raise RuntimeError('ADB manifest receiver not found')
+manifest.write_text(xml,encoding='utf-8')
 # Remove abandoned SIP sources from the prepared tree (not the user's repository).
 for module in ('sip','sip-pjsua2'):
     shutil.rmtree(root/module)

@@ -153,6 +153,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })}
                         // Lite does not retain order drafts.
+                        val armed=session.transferAllowed&&session.voiceReady&&state?.optBoolean("farewellArmed")==true
+                        if(armed&&!session.farewellArmed){session.farewellArmedAt=android.os.SystemClock.elapsedRealtime();session.farewellCallerBaseline=session.lastCallerSpeechMs}
+                        session.farewellArmed=armed
                         session.autoEndRequested=session.transferAllowed&&session.voiceReady&&state?.optBoolean("endCall")==true
                         session.autoEndCheckedAt=android.os.SystemClock.elapsedRealtime()
                         val error=state?.optString("bridgeError").orEmpty()

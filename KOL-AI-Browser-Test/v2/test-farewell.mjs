@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";import {readFileSync} from "node:fs";
 const j=readFileSync(new URL("../overlay/digital-mic.js",import.meta.url),"utf8");
-const inject=`window.__test={reset(){active=true;remoteFrames=1;lastRemoteSpeech=1000;lastCallerSpeech=0;lastEndProbe=0;lastRemoteFrame=1000;lastCallerFrame=1000;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;resetEnd();readerEvents=[];orderDraft='';draftAt=0;splitThanksAt=0;splitThanksSource='';splitThanksCallerAt=0;observedKey='';observedNode=null;voiceBaselineText=new Set();voiceBaseline=new WeakMap();},sample:sampleCaption,check:checkEnd,frames(at){lastRemoteFrame=at;lastCallerFrame=at;},remote(at){lastRemoteSpeech=at;},caller(at){lastCallerSpeech=at;},draft(){return orderDraft;}};\n`;
+const inject=`window.__test={reset(){active=true;remoteFrames=1;lastRemoteSpeech=1000;lastCallerSpeech=0;lastEndProbe=0;lastRemoteFrame=1000;lastCallerFrame=1000;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;resetEnd();readerEvents=[];orderDraft='';draftAt=0;splitThanksAt=0;splitThanksSource='';splitThanksCallerAt=0;observedKey='';observedNode=null;voiceBaselineText=new Set();voiceBaseline=new WeakMap();},sample:sampleCaption,check:checkEnd,armed:farewellArmed,frames(at){lastRemoteFrame=at;lastCallerFrame=at;},remote(at){lastRemoteSpeech=at;},caller(at){lastCallerSpeech=at;},draft(){return orderDraft;}};\n`;
 const script=j.replace(" Object.defineProperty(window,'__kolDigitalMic'",inject+" Object.defineProperty(window,'__kolDigitalMic'");
 const cfg={autoEnd:true,endPhrases:["Takk for bestillingen. Ha det bra!"],completionPhrases:["Takk for bestillingen","Takk for samtalen"],farewellPhrases:["Ha det bra"],endQuietMs:2000,endStableMs:2000,readerSelectors:["p.kKnbIo6Y","div.rZKhxa00 p"],transcriptWrapper:"div.rZKhxa00",endLabels:["Avslutt tale"],domProbeMs:200,paragraphProbeMs:600};
 let now=1000,mode="assistant";
@@ -35,4 +35,6 @@ for(const phrase of ["hadetbra","hadet","ha.det.bra","ha. det . bra","Ha, det!",
 for(const phrase of ["skadethadetbra","ha.det.bra men vil du ha noe mer","Jeg sa hadetbra i går"]){reset();utter(1000,phrase);assert.equal(quiet(3300),false,phrase);}
 reset();now=3000;n.innerText=n.textContent="Takk for bestillingen. Ha det bra!";api.caller(2950);api.frames(now);api.sample();assert.equal(api.check(),false);api.remote(3400);assert.equal(quiet(5600),true,"caption before delayed remote speech");
 reset();utter(1000,"Ha det bra");api.remote(1900);assert.equal(quiet(3300),false,"wait until final speech ends");assert.equal(quiet(4200),true);
-console.log("43 closing sequence tests passed");
+reset();utter(1000,"Ha det");assert.equal(api.armed(),true,"bare farewell arms native closure");now=3400;assert.equal(api.check(),false,"stale frame browser gate retained");assert.equal(api.armed(),true,"native can finish armed farewell");api.caller(3500);assert.equal(api.armed(),false,"caller speech immediately invalidates armed farewell");
+reset();mode="user";utter(1000,"Ha det");assert.equal(api.armed(),false,"customer cannot arm native closure");
+console.log("45 closing sequence tests passed");

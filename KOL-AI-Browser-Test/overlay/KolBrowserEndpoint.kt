@@ -57,6 +57,9 @@ internal object KolBrowserBus {
         @Volatile var browserDrops=0L
         @Volatile var targetBufferFrames=12
         @Volatile var autoEndRequested=false
+        @Volatile var farewellArmed=false
+        @Volatile var farewellArmedAt=0L
+        @Volatile var farewellCallerBaseline=0L
         @Volatile var autoEndCheckedAt=0L
         @Volatile var lastCallerSpeechMs=0L
         @Volatile var liveDraft=""
@@ -283,7 +286,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){
                     if(now-started>TimeUnit.SECONDS.toNanos(180))hangup(HangupCause.NORMAL)
-                }else if(s.autoEndRequested&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1200L&&s.lastPlayedSpeechMs>0L&&android.os.SystemClock.elapsedRealtime()-maxOf(s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
+                }else if(s.remoteConfig.autoEnd&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
                     s.diagnostic?.closing("Veda doğrulandı • telefon kapatılıyor",true)
                     hangup(HangupCause.NORMAL)
                 }else if(now-s.lastGood>TimeUnit.SECONDS.toNanos(10)||now-started>TimeUnit.MINUTES.toNanos(10)){
