@@ -26,10 +26,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     fun whenPageVisible(ready:()->Unit){
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
         if(rendered){if(session.pageInMs==0L)session.pageInMs=session.elapsed();ready();return}
-        val now=android.os.SystemClock.elapsedRealtime();if(now<nextPageProbe)return;nextPageProbe=now+300L
+        val now=android.os.SystemClock.elapsedRealtime();if(now<nextPageProbe)return;nextPageProbe=now+100L
         checkingPage=true
         val g=generation
-        web.evaluateJavascript("Boolean(document.readyState!=='loading' && location.pathname==='/' && document.body && !document.querySelector('[data-message-author-role=\"assistant\"],[data-message-author-role=\"user\"]') && typeof window.KolPcmV4?.postMessage==='function' && document.querySelector('button[data-testid=\"voice-mode-button\"],button[data-testid=\"composer-voice-button\"],#prompt-textarea,[contenteditable=\"true\"][role=\"textbox\"],textarea[placeholder*=\"ChatGPT\"]'))"){result->
+        web.evaluateJavascript("Boolean(document.readyState!=='loading' && document.body && typeof window.KolPcmV4?.postMessage==='function' && document.querySelector('button[data-testid=\"voice-mode-button\"],button[data-testid=\"composer-voice-button\"],#prompt-textarea,[contenteditable=\"true\"][role=\"textbox\"],textarea[placeholder*=\"ChatGPT\"]'))"){result->
             checkingPage=false
             if(!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session&&result=="true"){
                 if(session.pageInMs==0L)session.pageInMs=session.elapsed()
@@ -115,23 +115,15 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             if(closed||KolBrowserBus.session!==session)return
             val nowControl=android.os.SystemClock.elapsedRealtime()
             if(!busy&&nowControl>=controlAt&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
-                controlAt=nowControl+if(session.voiceReady)750L else 100L
+                controlAt=nowControl+if(session.voiceReady)500L else 80L
                 lastStatusPoll=nowControl
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
-                }else if(!session.transferAllowed&&!preMicPrepared){
-                    // Only prepare the local virtual AudioContext; do not click Voice or send audio yet.
-                    val g=generation
-                    busy=true
-                    web.evaluateJavascript("Boolean(window.__kolDigitalMic?.prepareMic())"){raw->
-                        busy=false
-                        if(validPage(g))preMicPrepared=raw=="true"
-                    }
                 }else if(session.answered&&rendered){
                     val g=generation
 
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic())a.claimVoice();return a.status();})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()){if("+session.transferAllowed+")a.claimVoice();else a.warmVoice();a.tryVoice();}return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!validPage(g))return@evaluateJavascript
@@ -179,7 +171,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     }
                 }
             }
-            handler.postDelayed(this,if(session.voiceReady)350L else 100L)
+            handler.postDelayed(this,if(session.voiceReady)500L else 80L)
         }
     }
     init{
@@ -203,7 +195,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false);javaScriptCanOpenWindowsAutomatically=false
             // User explicitly armed this test session. This does not grant Android mic permission or fake a gesture.
-            mediaPlaybackRequiresUserGesture=true
+            mediaPlaybackRequiresUserGesture=false
         }
         CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
         web.webViewClient=object:WebViewClient(){
@@ -248,7 +240,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             }
         }
         if(warmed==null)web.loadUrl("https://chatgpt.com/")
-        else report("Önceden yüklenen ChatGPT hazır")
+        else {report("Önceden yüklenen ChatGPT hazır");session.pageInMs=session.elapsed()}
         handler.post(pump)
     }
     fun retryMic(){

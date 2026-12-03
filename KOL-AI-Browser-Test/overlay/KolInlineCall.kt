@@ -37,7 +37,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
     }
     val b=bridge
     if(b!=null){
-     if(b.rendererGone||s.disclosurePlayed&&s.voiceClickInMs==0L&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>15000L){
+     if(b.rendererGone){
       if(!coldRetried){coldRetried=true;b.close();bridge=null;greeting=null;s.transferAllowed=false;attach(s,null)}else KolBrowserBus.finish(s)
      }else{
       if(!s.transferAllowed&&!b.openTransferAfterDisclosure())b.whenPageVisible{
@@ -54,7 +54,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
      }
     }
    }
-   handler.postDelayed(this,if(s==null)1000L else if(s.voiceReady&&s.greetingSubmitted)500L else 100L)
+   handler.postDelayed(this,if(s==null)500L else if(s.voiceReady&&s.greetingSubmitted)500L else 80L)
   }
  }
  init{KolSingleScreenHost.attached=true;KolBrowserBus.observe(listener);handler.post(task)}

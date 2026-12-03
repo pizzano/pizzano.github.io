@@ -33,7 +33,7 @@ edit(root/'app/build.gradle.kts',[
     ('optimization {\n                enable = true\n            }','isMinifyEnabled = true'),
     ('android {','android {\n    defaultConfig { ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") } }\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev5"'),('versionCode = 8','versionCode = 70'),('versionName = "0.4.3"','versionName = "5.0.0-minimal"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev5"'),('versionCode = 8','versionCode = 71'),('versionName = "0.4.3"','versionName = "5.1.0-minimal"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI V5<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),

@@ -33,6 +33,7 @@ internal object KolBrowserBus {
         @Volatile var connectedInMs=0L
         @Volatile var firstMediaInMs=0L
         @Volatile var greetingSubmitted=false
+        @Volatile var greetingInMs=0L
         @Volatile var greetingDetail="Karşılama bekleniyor"
         @Volatile var answeredInMs=0L
         @Volatile var pageInMs=0L
@@ -41,7 +42,7 @@ internal object KolBrowserBus {
         @Volatile var micInMs=0L
         @Volatile var warm=false
         fun elapsed()=(System.nanoTime()-startedAt)/1_000_000L
-        fun timings()="İlk ses: ${firstMediaInMs}ms • Cevap: ${answeredInMs}ms • Sayfa: ${pageInMs}ms • Bilgi: ${disclosureInMs}ms • Voice: ${voiceClickInMs}ms • Mic: ${micInMs}ms • Çift yön: ${connectedInMs}ms"
+        fun timings()="İlk ses: ${firstMediaInMs}ms • Cevap: ${answeredInMs}ms • Sayfa: ${pageInMs}ms • Bilgi: ${disclosureInMs}ms • Voice: ${voiceClickInMs}ms • Mic: ${micInMs}ms • Prompt: ${greetingInMs}ms • Çift yön: ${connectedInMs}ms"
         @Volatile var browserDetail="Arama algılandı"
         @Volatile var answered=false
         @Volatile var transferAllowed=false
@@ -291,7 +292,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){
                     if(now-started>TimeUnit.SECONDS.toNanos(35)){s.browserDetail="PCM bağlantısı kurulamadı • arama kapatılıyor";hangup(HangupCause.NORMAL)}
-                }else if(s.remoteConfig.autoEnd&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
+                }else if(s.remoteConfig.autoEnd&&s.autoEndRequested&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
                     s.diagnostic?.closing("Veda doğrulandı • telefon kapatılıyor",true)
                     hangup(HangupCause.NORMAL)
                 }else if(now-s.lastGood>TimeUnit.SECONDS.toNanos(10)||now-started>TimeUnit.MINUTES.toNanos(10)){

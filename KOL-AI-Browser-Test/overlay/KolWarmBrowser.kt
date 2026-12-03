@@ -95,8 +95,8 @@ internal object KolWarmBrowser {
                     if(slot!==w||generation!=g)return@evaluateJavascript
                     checking=false;preparedConfig=config
                     ready=staged=="true";nextHealth=SystemClock.elapsedRealtime()+3000
-                    status=if(ready)"Voice açık • sessiz sanal mikrofon hazır" else "Voice hazırlanıyor"
-                    if(!ready)handler.postDelayed({probe(w,g)},1000)
+                    status=if(ready)"ChatGPT sayfası ve sanal mikrofon hazır" else "ChatGPT hazırlanıyor"
+                    if(!ready)handler.postDelayed({probe(w,g)},250)
                 }
             }
             else handler.postDelayed({probe(w,g)},250)

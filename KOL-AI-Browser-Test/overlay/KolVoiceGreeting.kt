@@ -32,8 +32,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   if(window.__kolVoiceGreetingResult&&window.__kolVoiceGreetingResult!=='retry')return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
                   // The preloaded prompt remains in page memory, never sent before this active call.
-                  const staged=window.__kolPreparedPrompt;
-                  if(typeof staged==='string'&&text.startsWith(staged+' Intern referanse'))delete window.__kolPreparedPrompt;
+                  
                   const composerLabels=${org.json.JSONArray(config.composerLabels).toString()}.map(x=>x.toLowerCase());
                   const sendLabels=${org.json.JSONArray(config.sendLabels).toString()}.map(x=>x.toLowerCase());
                   const sendIds=${org.json.JSONArray(config.sendTestIds).toString()};
@@ -50,10 +49,14 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   const matched=candidates.filter(e=>named(e)||legacy.includes(e)||['placeholder','data-placeholder','aria-label'].some(k=>composerLabels.includes((e.getAttribute(k)||'').trim().toLowerCase())));
                   const focused=matched.filter(e=>e===document.activeElement||e.contains(document.activeElement));
                   const box=matched.length===1?matched[0]:focused.length===1?focused[0]:null;
-                  if(!box)return 'retry';
+                  if(!box){
+                    const toggles=[...document.querySelectorAll('button')].filter(e=>shown(e)&&/^(type|type a message|show keyboard|switch to text|skriv|skriv en melding|vis tastatur|yaz|klavyeyi göster)$/i.test((e.getAttribute('aria-label')||'').trim()));
+                    if(toggles.length===1&&Date.now()-(window.__kolTextToggleAt||0)>1200){window.__kolTextToggleAt=Date.now();toggles[0].click();}
+                    return 'retry';
+                  }
                   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
                   const value=()=>norm((box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)?box.value:box.innerText||box.textContent);
-                  if(value())return 'existing-draft';
+                  if(value()&&value()!==norm(text))return 'existing-draft';
                   const write=t=>{
                     if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement){
                       Object.getOwnPropertyDescriptor(box instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype,'value').set.call(box,t);
@@ -82,7 +85,8 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   result('pending');
                   // Only write into an empty composer on the active Voice page.
                   // Never press a generic button or the Voice control.
-                  if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)write(text);
+                  if(value()===norm(text)){}
+                  else if(box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)write(text);
                   else{
                     box.focus();
                     document.execCommand('insertText',false,text);
@@ -101,7 +105,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     setTimeout(attempt,100);
                   };
                   attempt();
-                  return 'pending';
+                  return window.__kolVoiceGreetingResult||'pending';
                 })()
             """.trimIndent()
             runCatching{web.evaluateJavascript(js){raw->
@@ -121,7 +125,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
     private fun read(raw:String?){
         when(raw){
             "\"pending\""->status="Karşılama: gönderme deneniyor"
-            "\"submitted\""->{session.greetingSubmitted=true;finished=true;status="Karşılama: gönderme düğmesine basıldı"}
+            "\"submitted\""->{session.greetingSubmitted=true;session.greetingInMs=session.elapsed();finished=true;status="Karşılama: gönderme düğmesine basıldı"}
             "\"retry\""->{if(++probes<200){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
             "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
             "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}

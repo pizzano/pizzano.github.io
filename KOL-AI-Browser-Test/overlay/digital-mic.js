@@ -395,11 +395,23 @@
  }
  window.KolPcmV4.onmessage=e=>{try{pushBinary(e.data);}catch(err){inputDrops++;bridgeError='Binary RX: '+String(err.name||err);}};
  window.KolPcmV4.postMessage('ready');
+ function tryVoice(){
+   if(!active||!prepared)return false;
+   if(voiceComposerReady()||live()){
+     const mute=control([...(cfg.unmuteLabels||[]),'Unmute microphone','Slå på mikrofonen','Mikrofonu aç']);
+     if(mute&&unmuteAttempts<3&&Date.now()-lastUnmute>1200){lastUnmute=Date.now();unmuteAttempts++;mute.click();}
+     return false;
+   }
+   if(clicks>=4||Date.now()-lastClick<1500)return false;
+   const b=control([...(cfg.startLabels||[]),'Start voice conversation','Start samtale','Start stemmesamtale','Start voice','Ses modunu başlat'],[...(cfg.voiceStartTestIds||[]),'voice-mode-button','composer-voice-button']);
+   if(!b)return false;
+   lastClick=Date.now();clicks++;b.click();return true;
+ }
  function warmVoice(){
    if(!prepareMic())return false;
    if(!active){standby=true;active=true;clicks=0;lastClick=0;}
    if(!standby)return false;
-   return voiceComposerReady();
+   return prepared;
  }
  function claimVoice(){
    if(standby){standby=false;active=false;}
@@ -408,7 +420,7 @@
  function begin(){
    if(active)return true;
    if(!prepareMic())return false;
-   active=true;micPending=null;if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}remoteQueueDrops=0;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
+   active=true;micPending=null;if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}remoteQueueDrops=0;packets=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
    startReader();
    try{if(typeof PerformanceObserver!=='undefined'){longObserver=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskTotal+=x.duration;longTaskMax=Math.max(longTaskMax,x.duration);}});longObserver.observe({entryTypes:['longtask']});}}catch(e){longObserver=null;}
@@ -430,7 +442,7 @@
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    if(micNode)try{micNode.disconnect()}catch(e){};micNode=null;micNodeLoading=false;micNodeFailed=false;micShared=null;micIndices=null;micSharedPcm=null;micSent=micAck=0;context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,tryVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();
