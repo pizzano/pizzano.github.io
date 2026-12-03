@@ -69,7 +69,8 @@ internal object KolAudioDiagnostic{
             if(lastTx!=0L){val ms=(now-lastTx)/1000000;maxGap=max(maxGap,ms);if(ms>30)gaps++}
             lastTx=now;tx++;
             if(windowAt==0L)windowAt=now
-            if(now-windowAt>=10_000_000_000L){if(windows.length()<65)windows.put(JSONObject().put("seconds",(now-begun)/1e9).put("rx",rx-windowRx).put("tx",tx-windowTx).put("queue",q).put("drops",nativeDrops).put("underruns",under));windowAt=now;windowRx=rx;windowTx=tx}frameSamples=a.size;qMin=min(qMin,q);qMax=max(qMax,q);underruns=under
+            if(now-windowAt>=10_000_000_000L){if(windows.length()<65)windows.put(JSONObject().put("seconds",(now-begun)/1e9).put("rx",rx-windowRx).put("tx",tx-windowTx).put("queue",q).put("drops",nativeDrops).put("underruns",under));windowAt=now;windowRx=rx;windowTx=tx}
+            frameSamples=a.size;qMin=min(qMin,q);qMax=max(qMax,q);underruns=under
             if(sent.size()+960<=maxBytes)sent.write(KolPcm.encode(a))
         }
         private fun rate(n:Long,f:Long,l:Long)=if(n>1&&l>f)kotlin.math.round((n-1)*10000000000.0/(l-f))/10.0 else 0.0
