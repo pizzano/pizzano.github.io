@@ -21,7 +21,11 @@ def edit(path,changes):
         if data.count(old)!=1:raise RuntimeError(f'Unexpected source {path.name}: {old[:80]}')
         data=data.replace(old,new,1)
     path.write_text(data,encoding='utf-8')
+edit(root/'gradle/wrapper/gradle-wrapper.properties',[
+    ('gradle-9.6.0-bin.zip','gradle-9.1.0-bin.zip'),
+    ('bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01','a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806')])
 edit(root/'gradle/libs.versions.toml',[
+    ('agp = "9.4.1"','agp = "9.0.0"'),('kotlin = "2.4.21"','kotlin = "2.3.21"'),('coroutines = "1.11.0"','coroutines = "1.10.2"'),('mockito = "5.24.0"','mockito = "5.20.0"'),
     ('coreKtx = "1.19.1"','coreKtx = "1.17.0"'),('activityCompose = "1.13.0"','activityCompose = "1.11.0"'),('composeBom = "2026.09.00"','composeBom = "2025.10.01"')])
 for module in ('app','telephony','privileged','sip-pjsua2'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])

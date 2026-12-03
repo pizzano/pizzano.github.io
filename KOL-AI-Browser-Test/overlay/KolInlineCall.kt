@@ -20,7 +20,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
  private var attachedAt=0L
  private var wake:android.os.PowerManager.WakeLock?=null
  private var closed=false
- private val listener:()->Unit={handler.removeCallbacks(task);handler.post(task)}
+ private val listener:()->Unit={handler.post{handler.removeCallbacks(task);handler.post(task)};Unit}
  private val task:Runnable=object:Runnable{
   override fun run(){
    if(closed)return
