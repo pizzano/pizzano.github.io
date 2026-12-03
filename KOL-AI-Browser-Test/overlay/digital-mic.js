@@ -26,6 +26,12 @@
  const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
  const goodbyes=[...new Set([...["Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Ha en god kveld","Ha en hyggelig kveld","Ha en fin helg","God helg","Vi snakkes","Vi ses","Takk for samtalen"],...(cfg.farewellPhrases||[])].map(normalize))];
  const suffix=(t,v)=>t===v||t.endsWith(' '+v);
+ const compactFarewells=new Set(goodbyes.map(v=>v.replace(/\s/g,'')));
+ function terminalFarewell(t){
+   const words=t.split(/\s+/).filter(Boolean);let tail='';
+   for(let i=words.length-1;i>=0&&i>=words.length-8;i--){tail=words[i]+tail;if(compactFarewells.has(tail))return true;if(tail.length>80)break;}
+   return false;
+ }
  // Observe actual DOM updates rather than relying on the 200 ms closing poll.
  // Only recognized assistant channels can arm a close; unknown text is diagnostic-only.
  const captionSelector=captionIds.map(id=>'[data-testid="'+id+'"]').join(',');
@@ -173,7 +179,7 @@
      if(freshSpeech&&/stemmer det[?!.\s]*$/i.test(event.raw)&&event.raw.length>18&&event.raw.length<=1000){orderDraft=event.raw.replace(/stemmer det[?!.\s]*$/i,'').trim();draftAt=now;}
      const complete=thanks.some(v=>(' '+t+' ').includes(' '+v+' '));
      const full=endings.some(v=>suffix(t,v));
-     const short=goodbyes.some(v=>suffix(t,v));
+     const short=terminalFarewell(t);
      // A live Voice sentence may be split into 'Takk' and 'for bestillingen. Ha det bra!'.
      // Accept only the explicit completion fragment immediately followed by a configured farewell.
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));

@@ -28,7 +28,7 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
 edit(root/'app/build.gradle.kts',[
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4"'),('versionCode = 8','versionCode = 50'),('versionName = "0.4.3"','versionName = "4.0.6-farewell"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4"'),('versionCode = 8','versionCode = 51'),('versionName = "0.4.3"','versionName = "4.0.7-farewell-flex"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI v4<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),

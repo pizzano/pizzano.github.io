@@ -31,4 +31,6 @@ reset();mode="user";utter(1000,"Ha det!");assert.equal(quiet(3300),false,"caller
 reset();utter(1000,"Ha det bra!");now=1800;api.caller(now);api.frames(now);api.check();assert.equal(quiet(4300),false,"caller interruption cancels standalone farewell");
 reset();utter(1000,"Ha det bra, men vil du ha noe mer?");assert.equal(quiet(3300),false,"nonterminal farewell rejected");
 reset();utter(1000,"Ha det!");now=3300;assert.equal(api.check(),false,"stale media cannot close");
-console.log("27 closing sequence tests passed");
+for(const phrase of ["hadetbra","hadet","ha.det.bra","ha. det . bra","Ha, det!","ha detbra","hadet bra","Haenfindag","vi.snakkes","takkforsamtalen","Takk for hjelpen. Ha.det.bra!"]){reset();assert.equal(utter(1000,phrase),false);assert.equal(quiet(3300),true,phrase);}
+for(const phrase of ["skadethadetbra","ha.det.bra men vil du ha noe mer","Jeg sa hadetbra i går"]){reset();utter(1000,phrase);assert.equal(quiet(3300),false,phrase);}
+console.log("41 closing sequence tests passed");
