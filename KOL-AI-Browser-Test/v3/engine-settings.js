@@ -2,8 +2,8 @@ window.KolSettings = {
   "apiVersion": 8,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
-  "openingPrompt": "Si: Hei, KØL Grill og Pizza, vær så god! Ta bestillingen, bekreft med kunden og avslutt med «Takk for bestillingen. Ha det bra!» Uten bestilling: «Takk for samtalen. Ha det bra!»",
-  "greetingDelayMs": 2000,
+  "openingPrompt": "Si: Hei, KØL Grill og Pizza, vær så god! Ta bestillingen. Spør «Når ønsker du å hente?» Bekreft bestillingen. Avslutt «Takk for bestillingen. Ha det bra!» Uten bestilling: «Takk for samtalen. Ha det bra!»",
+  "greetingDelayMs": 500,
   "autoEnd": true,
   "endPhrases": [
     "Takk for bestillingen. Ha det bra!"
@@ -13,7 +13,7 @@ window.KolSettings = {
   "micLeadMs": 120,
   "outputBufferFrames": 18,
   "pollMs": 15,
-  "revision": 18,
+  "revision": 19,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",

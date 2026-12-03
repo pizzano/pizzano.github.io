@@ -57,6 +57,7 @@ internal object KolBrowserBus {
         @Volatile var mediaEnded=false
         @Volatile var remoteConfig=KolExtensionConfig.Config()
         @Volatile var audioOptions=KolAudioPolicy.Options()
+        @Volatile var diagnostic:KolAudioDiagnostic.Capture?=null
         @Volatile var localSpeech:KolLocalSpeech?=null
         @Volatile var lastGood=System.nanoTime()
     }
@@ -97,6 +98,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun finish(s:Session){
         if(session===s){
+            s.diagnostic?.let{KolAudioDiagnostic.publish(it)}
             lastFinishedId=s.id
             lastUnderruns=s.outputUnderruns;lastDrops=s.outputDrops+s.browserDrops
             lastConnectionMs=s.connectedInMs
@@ -136,6 +138,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         s.remoteConfig=KolExtensionConfig.get(app)
         s.audioOptions=KolAudioPolicy.resolve(app,s.remoteConfig)
+        s.diagnostic=KolAudioDiagnostic.claim(s.callerNumber)
         s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
         active=leg;leg.start();return leg
     }
@@ -165,6 +168,11 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                 if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{KolPcm.offer(it.input,KolPcm.encode(frame));it.localSpeech?.tap(frame,false)}
             }
             override fun readFrame():ShortArray{
+                val frame=readFrameInternal()
+                s?.let{it.diagnostic?.output(frame,it.output.size,it.outputUnderruns)}
+                return frame
+            }
+            private fun readFrameInternal():ShortArray{
                 val session=s?:return pcm.silence()
                 if(ended.get())return pcm.silence()
                 if(session.firstMediaInMs==0L)session.firstMediaInMs=session.elapsed()

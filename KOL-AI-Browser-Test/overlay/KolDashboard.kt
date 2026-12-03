@@ -62,7 +62,7 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
     private fun handle(o:JSONObject,reply:JavaScriptReplyProxy){
         val cmd=o.getString("command");val a=o.optJSONObject("args")?:JSONObject()
         fun text()=a.getString("text").trim().also{require(it.length in 1..6000)}
-        if(cmd=="state"){send(reply,snapshot().put("type","state").put("rasterPrint",true).put("webRevision",bundle.revision).put("configRevision",KolExtensionConfig.get(ctx).revision).put("updateStatus",KolWebBundle.status));return}
+        if(cmd=="state"){send(reply,snapshot().put("type","state").put("rasterPrint",true).put("audioDiagnostic",true).put("diagnosticStatus",KolAudioDiagnostic.state()).put("webRevision",bundle.revision).put("configRevision",KolExtensionConfig.get(ctx).revision).put("updateStatus",KolWebBundle.status));return}
         val now=android.os.SystemClock.elapsedRealtime();if(now-lastCommand<250)return;lastCommand=now
         when(cmd){
             "setup","browser"->control(cmd)
@@ -71,6 +71,9 @@ internal class KolDashboard(private val ctx:Context,private val snapshot:()->JSO
             "rollback"->confirm("Web geri dönüş","Önceki web sürümü açılsın mı?"){if(KolWebBundle.rollback(ctx))load() else notify(reply,"Geri dönüş başarısız")}
             "settingsRefresh"->KolExtensionConfig.refresh(ctx){notify(reply,it)}
             "settingsRollback"->confirm("Ayarlar","Önceki ayarlar uygulansın mı?"){notify(reply,runCatching{KolExtensionConfig.rollback(ctx)}.getOrDefault("Geri dönüş başarısız"))}
+            "diagnosticArm"->{val n=a.getString("number");confirm("Yalnız kendi test araman","Belirtilen numaradan 2 dakika içinde gelecek tek aramada yalnız yapay zekâ çıkışı kaydedilir. En fazla 30 saniye, RAM içinde, yükleme yok."){notify(reply,runCatching{KolAudioDiagnostic.arm(n);"Test hazır"}.getOrElse{it.message?:"Test reddedildi"})}}
+            "diagnosticPlay"->{val which=a.getString("which");notify(reply,runCatching{KolAudioDiagnostic.play(which);"Test sesi çalıyor"}.getOrElse{it.message?:"Kayıt yok"})}
+            "diagnosticClear"->{KolAudioDiagnostic.clear();notify(reply,"Test silindi")}
             "audioSet"->{val m=a.getString("mode");val f=a.getInt("frames");val g=a.getInt("gain");confirm("Ses testi","Sonraki arama: "+m+" / "+f+" kare / %"+g){notify(reply,if(runCatching{KolAudioPolicy.set(ctx,m,f,g)}.isSuccess)"Sonraki aramada uygulanacak" else "Ayar reddedildi")}}
             "draft"->confirm("Yerel sipariş","Son taslağı göster?"){send(reply,JSONObject().put("type","draft").put("text",KolBrowserBus.pendingDraft))}
             "history"->confirm("Yerel geçmiş","Geçmişi göster?"){Thread{val t=runCatching{KolLocalOrders.history(ctx).take(15).joinToString("\n\n").take(50000)}.getOrDefault("");handler.post{send(reply,JSONObject().put("type","history").put("text",t))}}.start()}

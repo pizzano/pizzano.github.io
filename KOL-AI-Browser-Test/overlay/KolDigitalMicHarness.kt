@@ -134,7 +134,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         if(session.voiceReady&&output!=null){
                             session.browserDrops=state?.optLong("remoteQueueDrops",0L)?:0L
                             repeat(minOf(output.length(),12)){i->
-                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{if(!session.output.offer(it)){session.output.poll();session.outputDrops++;session.output.offer(it)}}
+                                runCatching{Base64.decode(output.getString(i),Base64.NO_WRAP)}.getOrNull()?.takeIf{it.size==KolPcm.BYTES}?.let{if(!session.output.offer(it)){session.output.poll();session.outputDrops++;session.output.offer(it)};session.diagnostic?.receive(it,session.output.size,outCount,session.browserDrops,session.outputDrops)}
                             }
                         }
                         session.autoEndRequested=session.voiceReady&&state?.optBoolean("endCall")==true

@@ -79,7 +79,11 @@ internal object KolWarmBrowser {
         w.evaluateJavascript("""Boolean(location.pathname==='/'&&document.readyState==='complete'&&document.body&&document.body.innerText.trim().length>0&&!document.querySelector('[data-message-author-role]')&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea'))"""){result->
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
-            if(result=="true"){ready=true;status="ChatGPT önceden hazır"}
+            if(result=="true"){
+                val prompt=KolExtensionConfig.get(w.context).openingPrompt
+                val js="""(()=>{if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;const b=document.querySelector('#prompt-textarea');if(!b)return false;const p=${org.json.JSONObject.quote(prompt)};const value=()=>String(b.value??b.innerText??b.textContent??'').trim();if(value())return false;window.__kolPreparedPrompt=p;return true;})()"""
+                w.evaluateJavascript(js){staged->if(slot===w&&generation==g){ready=true;status=if(staged=="true")"ChatGPT ve prompt hazır" else "ChatGPT önceden hazır"}}
+            }
             else handler.postDelayed({probe(w,g)},250)
         }
     }

@@ -32,6 +32,9 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.status()?.ready)return 'skipped';
                   if(window.__kolVoiceGreetingResult)return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
+                  // The preloaded prompt remains in page memory, never sent before this active call.
+                  const staged=window.__kolPreparedPrompt;
+                  if(typeof staged==='string'&&text.startsWith(staged+' Intern referanse'))delete window.__kolPreparedPrompt;
                   const composerLabels=${org.json.JSONArray(config.composerLabels).toString()}.map(x=>x.toLowerCase());
                   const sendLabels=${org.json.JSONArray(config.sendLabels).toString()}.map(x=>x.toLowerCase());
                   const sendIds=${org.json.JSONArray(config.sendTestIds).toString()};
