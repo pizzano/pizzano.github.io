@@ -174,7 +174,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.diagnostic?.transport(state?.optLong("workletSkipped")?:0L,state?.optLong("staleFrames")?:0L,state?.optLong("longTasks")?:0L,state?.optDouble("longTaskMax")?:0.0,state?.optDouble("longTaskTotal")?:0.0,state?.optLong("bridgeBatches")?:0L)
                         session.diagnostic?.closing(state?.optString("endStatus").orEmpty(),state?.optBoolean("endCall")==true)
                         session.diagnostic?.worklet(state?.optString("workletLoadError").orEmpty(),state?.optLong("workletLoadMs")?:0L,state?.optDouble("renderClockGap")?:0.0,state?.optLong("renderSeq")?:0L,state?.optDouble("deliveryGap")?:0.0,state?.optDouble("renderDelayMax")?:0.0)
-                        session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
+                        session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,(state?.optString("captureMode").orEmpty()+" / "+state?.optString("micMode").orEmpty()))
                         if(session.micReady&&pcmReply!=null&&session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.post(sendInput)
                     }
                 }

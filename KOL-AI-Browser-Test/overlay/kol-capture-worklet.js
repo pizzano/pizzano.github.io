@@ -15,3 +15,17 @@ class KolCapture extends AudioWorkletProcessor {
  }
 }
 registerProcessor('kol-capture-v405',KolCapture);
+
+class KolMicRing extends AudioWorkletProcessor {
+ constructor(options){super();this.ring=new Int16Array(5760);this.head=0;this.count=0;this.phase=0;this.started=false;this.rate=1;this.under=0;this.drops=0;this.blocks=0;this.shared=options?.processorOptions?.shared||null;this.indices=this.shared?new Int32Array(this.shared,0,4):null;this.sharedPcm=this.shared?new Int16Array(this.shared,16):null;
+ this.port.onmessage=e=>{const d=e.data;if(d?.pcm instanceof ArrayBuffer){this.enqueue(new Int16Array(d.pcm));this.port.postMessage({ack:d.serial,drops:this.drops,under:this.under,rate:this.rate});}};}
+ enqueue(data){for(let i=0;i<data.length;i++)this.put(data[i]);}
+ put(v){if(this.count===this.ring.length){this.head=(this.head+1)%this.ring.length;this.count--;this.drops++;}this.ring[(this.head+this.count)%this.ring.length]=v;this.count++;}
+ pullShared(){if(!this.indices)return;let read=Atomics.load(this.indices,0),write=Atomics.load(this.indices,1);while(read!==write){this.put(this.sharedPcm[read]);read=(read+1)%this.sharedPcm.length;}Atomics.store(this.indices,0,read);}
+ process(inputs,outputs){this.pullShared();const out=outputs[0]?.[0];if(!out)return true;
+ if(!this.started&&this.count>=2880){this.started=true;this.phase=0;}
+ const desired=Math.max(.997,Math.min(1.003,1+(this.count-2880)/960000));this.rate+=(desired-this.rate)*.02;
+ for(let i=0;i<out.length;i++){if(!this.started||!this.count){if(this.started){this.under++;this.started=false;}out[i]=0;continue;}const a=this.ring[this.head],b=this.count>1?this.ring[(this.head+1)%this.ring.length]:a;out[i]=(a+(b-a)*this.phase)/32768;this.phase+=24000/sampleRate*this.rate;while(this.phase>=1&&this.count){this.phase--;this.head=(this.head+1)%this.ring.length;this.count--;}}
+ if(++this.blocks%128===0)this.port.postMessage({drops:this.drops,under:this.under,rate:this.rate});return true;}
+}
+registerProcessor('kol-mic-ring-v42',KolMicRing);

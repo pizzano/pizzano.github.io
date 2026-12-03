@@ -308,7 +308,7 @@
        resumePending=true;
        context.resume().catch(()=>{}).finally(()=>{resumePending=false;});
      }
-     if(context.state==='running')loadWorklet(context);
+     if(context.state==='running'){loadWorklet(context);prepareMicRing();}
      prepared=context.state==='running'&&destination.stream.getAudioTracks().some(t=>t.readyState==='live');
    }catch(e){prepared=false;}
    return prepared;
@@ -330,10 +330,32 @@
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,workletSkipped,staleFrames,longTasks,longTaskMax,longTaskTotal,bridgeBatches,clicks,endCall:checkEnd(),farewellArmed:farewellArmed(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,workletSkipped,staleFrames,longTasks,longTaskMax,longTaskTotal,bridgeBatches,micMode,micRingDrops,micRingUnder,clicks,endCall:checkEnd(),farewellArmed:farewellArmed(),endStatus,orderDraft};
+ }
+ let micNode=null,micNodeLoading=false,micNodeFailed=false,micShared=null,micIndices=null,micSharedPcm=null,micSent=0,micAck=0,micRingDrops=0,micRingUnder=0,micMode='buffer-source';
+ function prepareMicRing(){
+   if(!context||!destination||micNode||micNodeLoading||micNodeFailed)return;
+   const c=context;micNodeLoading=true;
+   loadWorklet(c).then(ok=>{
+     if(context!==c)return;
+     if(!ok){micNodeFailed=true;return;}
+     try{
+       if(window.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function'){micShared=new SharedArrayBuffer(16+2*5761);micIndices=new Int32Array(micShared,0,4);micSharedPcm=new Int16Array(micShared,16);}
+       const node=new AudioWorkletNode(c,'kol-mic-ring-v42',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{shared:micShared}});
+       node.port.onmessage=e=>{if(micNode!==node)return;const m=e.data||{};if(Number.isInteger(m.ack))micAck=Math.max(micAck,m.ack);micRingDrops=m.drops||0;micRingUnder=m.under||0;micRate=m.rate||1;};
+       node.onprocessorerror=()=>{if(micNode!==node)return;node.disconnect();micNode=null;micNodeFailed=true;micMode='buffer-source-fallback';};
+       node.connect(destination);micNode=node;micMode=micShared?'worklet-shared-ring':'worklet-message-ring';
+     }catch(e){micNodeFailed=true;micMode='buffer-source-fallback';}
+   }).finally(()=>{if(context===c)micNodeLoading=false;});
  }
  function scheduleMic(data){
    if(!active||!context||context.state!=='running'||!live())return;
+   if(micNode){
+     if(micShared){let write=Atomics.load(micIndices,1),read=Atomics.load(micIndices,0);const free=(read-write-1+micSharedPcm.length)%micSharedPcm.length;if(free<data.length){inputDrops+=data.length/480;return;}for(let i=0;i<data.length;i++){micSharedPcm[write]=data[i];write=(write+1)%micSharedPcm.length;}Atomics.store(micIndices,1,write);}
+     else{if(micSent-micAck>=6){inputDrops+=data.length/480;return;}const pcm=data.slice().buffer;micNode.port.postMessage({pcm,serial:++micSent},[pcm]);}
+     packets+=data.length/480;return;
+   }
+   if(!micNodeFailed){prepareMicRing();inputDrops+=data.length/480;return;}
    const now=context.currentTime,lead=Math.max(.14,Math.min(.24,(cfg.micLeadMs||120)/1000));
    if(next<now+.008){next=now+lead;micResyncs++;}
    if(next>now+.75){inputDrops+=data.length/480;return;}
@@ -421,7 +443,7 @@
    prepared=false;resumePending=false;standby=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
-   context=null;destination=null;next=0;peak=0;
+   if(micNode)try{micNode.disconnect()}catch(e){};micNode=null;micNodeLoading=false;micNodeFailed=false;micShared=null;micIndices=null;micSharedPcm=null;micSent=micAck=0;context=null;destination=null;next=0;peak=0;
  }
  Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
