@@ -40,8 +40,8 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
      if(b.rendererGone||s.disclosurePlayed&&s.voiceClickInMs==0L&&s.warm&&SystemClock.elapsedRealtime()-attachedAt>15000L){
       if(!coldRetried){coldRetried=true;b.close();bridge=null;greeting=null;s.transferAllowed=false;attach(s,null)}else KolBrowserBus.finish(s)
      }else{
-      if(!s.transferAllowed)b.whenPageVisible{
-       if(!closed&&own===s&&KolBrowserBus.session===s){b.preparePage();if(s.disclosurePlayed){s.input.clear();s.nativeAudio.clear();s.transferAllowed=true;b.retryMic()}}
+      if(!s.transferAllowed&&!b.openTransferAfterDisclosure())b.whenPageVisible{
+       if(!closed&&own===s&&KolBrowserBus.session===s){b.preparePage();b.openTransferAfterDisclosure()}
       }
       val now=SystemClock.elapsedRealtime()
       if(s.transferAllowed&&s.micReady&&now-lastGreeting>=300){

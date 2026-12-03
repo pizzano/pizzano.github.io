@@ -62,6 +62,9 @@ internal object KolBrowserBus {
         @Volatile var farewellCallerBaseline=0L
         @Volatile var autoEndCheckedAt=0L
         @Volatile var lastCallerSpeechMs=0L
+        @Volatile var lastNativeRxMs=0L
+        @Volatile var lastNativeTxMs=0L
+        @Volatile var lastNativeCallerMs=0L
         @Volatile var liveDraft=""
         @Volatile var lastPlayedSpeechMs=0L
         @Volatile var outputReadySinceMs=0L
@@ -175,9 +178,10 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
             override val isClockSource=false
             override fun setClockListener(listener:FrameClockListener?){}
             override fun writeFrame(frame:ShortArray){
-                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{call->if(frame.any{sample->kotlin.math.abs(sample.toInt())>call.remoteConfig.callerSpeechThreshold*32})call.lastCallerSpeechMs=android.os.SystemClock.elapsedRealtime();val packet=KolPcm.encode(frame);if(!call.input.offer(packet)){call.input.poll();call.inputDrops++;call.input.offer(packet)};call.diagnostic?.callerInput(call.input.size,call.inputDrops);call.inputSignal?.invoke()}
+                if(!ended.get())s?.takeIf{it.disclosurePlayed&&it.transferAllowed&&it.micReady}?.let{call->call.lastNativeCallerMs=android.os.SystemClock.elapsedRealtime();if(frame.any{sample->kotlin.math.abs(sample.toInt())>call.remoteConfig.callerSpeechThreshold*32})call.lastCallerSpeechMs=android.os.SystemClock.elapsedRealtime();val packet=KolPcm.encode(frame);if(!call.input.offer(packet)){call.input.poll();call.inputDrops++;call.input.offer(packet)};call.diagnostic?.callerInput(call.input.size,call.inputDrops);call.inputSignal?.invoke()}
             }
             override fun readFrame():ShortArray{
+                s?.lastNativeTxMs=android.os.SystemClock.elapsedRealtime()
                 val frame=readFrameInternal()
                 s?.let{it.diagnostic?.output(frame,it.nativeAudio.size(),it.outputUnderruns)}
                 return frame
@@ -285,7 +289,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                         }
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){
-                    if(now-started>TimeUnit.SECONDS.toNanos(180))hangup(HangupCause.NORMAL)
+                    if(now-started>TimeUnit.SECONDS.toNanos(35)){s.browserDetail="PCM bağlantısı kurulamadı • arama kapatılıyor";hangup(HangupCause.NORMAL)}
                 }else if(s.remoteConfig.autoEnd&&s.farewellArmed&&s.autoEndCheckedAt>0L&&android.os.SystemClock.elapsedRealtime()-s.autoEndCheckedAt<1500L&&s.lastPlayedSpeechMs>0L&&s.lastCallerSpeechMs<=s.farewellCallerBaseline&&android.os.SystemClock.elapsedRealtime()-maxOf(s.farewellArmedAt,s.lastPlayedSpeechMs,s.lastCallerSpeechMs)>=s.remoteConfig.endQuietMs){
                     s.diagnostic?.closing("Veda doğrulandı • telefon kapatılıyor",true)
                     hangup(HangupCause.NORMAL)

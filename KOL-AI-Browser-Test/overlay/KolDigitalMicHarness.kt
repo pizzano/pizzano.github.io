@@ -25,6 +25,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private var nextPageProbe=0L
     fun whenPageVisible(ready:()->Unit){
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
+        if(rendered){ready();return}
         val now=android.os.SystemClock.elapsedRealtime();if(now<nextPageProbe)return;nextPageProbe=now+300L
         checkingPage=true
         val g=generation
@@ -70,6 +71,11 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private fun validPage(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
     private fun valid(g:Int)=validPage(g)&&session.transferAllowed
     private var rendered=false
+    fun openTransferAfterDisclosure():Boolean{
+        if(!validPage(generation)||!rendered||!session.answered||!session.disclosurePlayed)return false
+        if(!session.transferAllowed){session.input.clear();session.nativeAudio.clear();session.transferAllowed=true;retryMic()}
+        return true
+    }
     fun preparePage(){
         if(closed||!loaded||!trusted(web.url)||KolBrowserBus.session!==session||!session.answered)return
         rendered=true
@@ -140,7 +146,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.micReady=micPrepared&&inputReady
                         if(session.micReady&&session.micInMs==0L)session.micInMs=session.elapsed()
                         val wasReady=session.voiceReady
-                        session.voiceReady=session.micReady&&returnReady
+                        session.voiceReady=session.disclosurePlayed&&session.transferAllowed&&session.micReady&&returnReady&&pcmReply!=null&&session.lastNativeRxMs>0L&&session.lastNativeTxMs>0L&&session.lastNativeCallerMs>0L
                         if(session.voiceReady&&!wasReady){
                             session.lastGood=System.nanoTime()
                             if(session.connectedInMs==0L)session.connectedInMs=(session.lastGood-session.startedAt)/1_000_000L
@@ -149,7 +155,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         if(now-reportAt>=400L){reportAt=now;report(when{
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
+                            !session.transferAllowed->"Voice hazır • bilgilendirme / aktarım kapısı bekleniyor"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
+                            !session.voiceReady->"PCM doğrulanıyor • native giriş/çıkış bekleniyor"
                             else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })}
                         // Lite does not retain order drafts.
@@ -182,6 +190,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 if(msg.type==WebMessageCompat.TYPE_ARRAY_BUFFER){
                     val data=msg.arrayBuffer
                     if((data.size==960||data.size==1920)&&session.disclosurePlayed&&session.transferAllowed){
+                        session.lastNativeRxMs=android.os.SystemClock.elapsedRealtime()
                         for(i in 0 until data.size step 960){val frame=if(data.size==960)data else data.copyOfRange(i,i+960);if(!session.nativeAudio.offer(frame))session.outputDrops++;session.diagnostic?.receive(frame,session.nativeAudio.size(),0,session.browserDrops,session.outputDrops)}
                         session.lastGood=System.nanoTime()
                     }
@@ -208,7 +217,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
             }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){
                 pcmReply=null;session.nativeAudio.clear();generation++;loaded=false;rendered=false;busy=false;installed=false;preMicPrepared=false;installAttempts=0;nextInstall=0
-                session.micReady=false;session.voiceReady=false;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
+                session.micReady=false;session.voiceReady=false;session.transferAllowed=false;session.lastNativeRxMs=0L;session.lastNativeCallerMs=0L;report("Açılıyor: "+(url?.let{Uri.parse(it).host}?:""))
             }
             override fun onPageFinished(view:WebView,url:String?){
                 if(trusted(url)){loaded=true;report("ChatGPT yüklendi • mikrofon başlangıcı hazırlanıyor") }
