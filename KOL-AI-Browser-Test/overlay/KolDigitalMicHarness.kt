@@ -36,14 +36,14 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }
     private var pcmReply:JavaScriptReplyProxy?=null
     private val sendPending=java.util.concurrent.atomic.AtomicBoolean(false)
-    private val sendInput=Runnable{
+    private val sendInput:Runnable=Runnable{
         sendPending.set(false)
         if(!closed&&session.transferAllowed&&session.micReady&&trusted(web.url)&&KolBrowserBus.session===session){
             val reply=pcmReply
             if(reply!=null){repeat(3){session.input.poll()?.let{runCatching{reply.postMessage(it)}.onFailure{session.inputDrops++;report("Binary mikrofon gönderim hatası: "+it.javaClass.simpleName)}}};if(session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.postDelayed(sendInputAgain,5L)}
         }
     }
-    private val sendInputAgain=Runnable{sendInput.run()}
+    private val sendInputAgain:Runnable=Runnable{sendInput.run()}
     private var busy=false
     private var reportAt=0L
     private var generation=0
