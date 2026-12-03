@@ -1,0 +1,1 @@
+import assert from "node:assert/strict";import fs from "node:fs";import vm from "node:vm";const read=n=>fs.readFileSync(new URL(n,import.meta.url),"utf8");const b=JSON.parse(read("manifest.json"));assert.equal(b.api,1);for(const [n,s] of Object.entries(b.files)){assert.equal(read(n),s);if(n.endsWith(".js"))new vm.Script(s)}console.log("Bundle consistency and JS syntax passed");

@@ -30,6 +30,7 @@ jobs:
           node KOL-AI-Browser-Test/v2/test.mjs
           node KOL-AI-Browser-Test/v2/test-farewell.mjs
           node KOL-AI-Browser-Test/v3/test.mjs
+          node KOL-AI-Browser-Test/v4/test.mjs
       - name: Apply KOL AI changes
         run: python3 KOL-AI-Browser-Test/prepare.py upstream-voice-agent
       - name: Install SDK and native build dependencies

@@ -137,7 +137,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                             !micPrepared->"Mikrofon bekliyor • gerekirse sayfaya bir kez dokun"
                             !inputReady->"Mikrofon etkin • Voice başlatılıyor ($clicks deneme); gerekirse mavi düğmeye bas"
                             !returnReady->"Voice giriş hazır • cevap sesi bekleniyor"
-                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.output.size+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
+                            else->"Çift yönlü ses hazır • Giriş: $inCount / Dönüş: $outCount PCM • "+(state?.optString("endStatus")?:"")+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops)
                         })}
                         val draft=state?.optString("orderDraft").orEmpty().trim()
                         if(draft.isNotBlank()&&draft.length<=1000)session.liveDraft=draft

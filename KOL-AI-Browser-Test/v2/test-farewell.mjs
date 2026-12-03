@@ -8,7 +8,7 @@ const n={tagName:"P",innerText:"",textContent:"",getClientRects:()=>[{}],getBoun
 const orb={getClientRects:()=>[{}],getAttribute:()=>null,parentElement:null,contains:()=>false};
 const button={disabled:false,getAttribute:k=>k==="aria-label"?"Avslutt tale":null,getClientRects:()=>[{}],closest:()=>null};
 const doc={body:{querySelectorAll:()=>[],childNodes:[]},documentElement:{},querySelectorAll(sel){if(sel==="button")return [button];if(sel.includes("avatar-overlay-voice-orb"))return [orb];if(sel==="p.kKnbIo6Y"||sel==="div.rZKhxa00 p")return [n];return [];},querySelector:()=>null,addEventListener(){}};
-const win={innerWidth:400,AudioContext:function(){},RTCPeerConnection:function(){}};win.top=win;
+const win={KolPcmV4:{postMessage(){}},innerWidth:400,AudioContext:function(){},RTCPeerConnection:function(){}};win.top=win;
 new Function("window","location","navigator","document","performance","getComputedStyle","Node","kolConfig",script)(win,{origin:"https://chatgpt.com"},{mediaDevices:{}},doc,{now:()=>now},()=>({textAlign:"left",visibility:"visible"}),{DOCUMENT_POSITION_FOLLOWING:4},cfg);
 const api=win.__test;
 function reset(){now=1000;mode="assistant";n.innerText=n.textContent="";api.reset();}
