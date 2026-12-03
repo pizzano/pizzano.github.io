@@ -246,6 +246,7 @@
      let f=new Int16Array(480),p=0,ph=0;
      processor.onaudioprocess=e=>{
        if(!active)return;
+       const now=performance.now();if(lastDelivery)deliveryGap=Math.max(deliveryGap,now-lastDelivery);lastDelivery=now;
        const a=e.inputBuffer.getChannelData(0),hz=e.inputBuffer.sampleRate||c.sampleRate;
        for(let i=0;i<a.length;i++){ph+=24000;while(ph>=hz){ph-=hz;const v=Math.max(-1,Math.min(1,a[i]));f[p++]=Math.round(v*(v<0?32768:32767));if(p===480){emitBinary(f.buffer);f=new Int16Array(480);p=0;}}}
        e.outputBuffer.getChannelData(0).fill(0);
@@ -254,18 +255,43 @@
      captureMode='binary-compat';muteRemoteElements();
    }catch(e){disconnectRemote();bridgeError='Compatibility capture: '+String(e.name||e);}
  }
+ let workletContext=null,workletPromise=null,workletLoadError='',workletLoadMs=0,renderClockGap=0,renderSeq=0,renderClock=-1,deliveryGap=0,lastDelivery=0,renderDelayMax=0,renderOffset=null;
+ function loadWorklet(c){
+   if(workletContext===c&&workletPromise)return workletPromise;
+   workletContext=c;const started=performance.now();
+   workletPromise=(async()=>{
+     if(!c.audioWorklet||!window.AudioWorkletNode)throw new Error('AudioWorklet unavailable');
+     await c.audioWorklet.addModule('https://chatgpt.com/__kol_local_pcm_v405__/capture.js');
+     workletLoadMs=Math.round(performance.now()-started);return true;
+   })().catch(e=>{workletLoadMs=Math.round(performance.now()-started);workletLoadError=String(e.name||'Error')+': '+String(e.message||e).slice(0,200);return false;});
+   return workletPromise;
+ }
  function captureRemote(){
    if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor||workletLoading)return;
-   init();const c=context,t=remoteTrack;if(workletFailed||!c.audioWorklet||!window.AudioWorkletNode){captureFallback(c,t);return;}workletLoading=true;
-   const url=URL.createObjectURL(new Blob(["class KolCapture extends AudioWorkletProcessor{\n constructor(){super();this.phase=0;this.pos=0;this.frame=new Int16Array(480);}\n process(inputs,outputs){const a=inputs[0]?.[0];if(a){for(let i=0;i<a.length;i++){this.phase+=24000;while(this.phase>=sampleRate){this.phase-=sampleRate;const v=Math.max(-1,Math.min(1,a[i]));this.frame[this.pos++]=Math.round(v*(v<0?32768:32767));if(this.pos===480){const b=this.frame.buffer;this.port.postMessage(b,[b]);this.frame=new Int16Array(480);this.pos=0;}}}}for(const o of outputs[0]||[])o.fill(0);return true;}\n}\nregisterProcessor(\"kol-capture-v4\",KolCapture);"],{type:'application/javascript'}));
-   c.audioWorklet.addModule(url).then(()=>{
-     if(!active||context!==c||remoteTrack!==t)return;
-     remoteSource=c.createMediaStreamSource(new MediaStream([t]));
-     processor=new AudioWorkletNode(c,'kol-capture-v4');
-     processor.port.onmessage=e=>emitBinary(e.data);
-     captureMode='worklet';bridgeError='';
-     silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);muteRemoteElements();
-   }).catch(e=>{workletFailed=true;bridgeError='AudioWorklet: '+String(e.name||e)+'; binary compatibility';captureFallback(c,t);}).finally(()=>{URL.revokeObjectURL(url);workletLoading=false;});
+   init();const c=context,t=remoteTrack;if(workletFailed){captureFallback(c,t);return;}workletLoading=true;
+   // Limit startup waiting. If the packaged module is blocked or slow, preserve working compatibility mode.
+   let timeout;Promise.race([loadWorklet(c),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1500);})]).then(ok=>{
+     clearTimeout(timeout);
+     if(!active||context!==c||remoteTrack!==t||processor)return;
+     if(!ok){workletFailed=true;bridgeError='AudioWorklet: '+(workletLoadError||'load timeout')+'; binary compatibility';captureFallback(c,t);return;}
+     try{
+       remoteSource=c.createMediaStreamSource(new MediaStream([t]));
+       processor=new AudioWorkletNode(c,'kol-capture-v405');
+       renderSeq=0;renderClock=-1;renderOffset=null;
+       processor.port.onmessage=e=>{
+         const d=e.data;if(!d||!(d.pcm instanceof ArrayBuffer))return;
+         const now=performance.now();
+         if(renderClock>=0)renderClockGap=Math.max(renderClockGap,(d.clock-renderClock)*1000);
+         if(lastDelivery)deliveryGap=Math.max(deliveryGap,now-lastDelivery);
+         const offset=now-d.clock*1000;renderOffset=renderOffset===null?offset:Math.min(renderOffset,offset);
+         renderDelayMax=Math.max(renderDelayMax,offset-renderOffset);
+         lastDelivery=now;renderClock=d.clock;renderSeq=d.seq;emitBinary(d.pcm);
+       };
+       processor.onprocessorerror=()=>{if(!active||context!==c||remoteTrack!==t)return;workletLoadError='processorerror';disconnectRemote();workletFailed=true;captureFallback(c,t);};
+       captureMode='worklet-packaged';bridgeError='';
+       silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);muteRemoteElements();
+     }catch(e){workletLoadError=String(e.name||'Error')+': '+String(e.message||e).slice(0,200);disconnectRemote();workletFailed=true;captureFallback(c,t);}
+   }).finally(()=>{workletLoading=false;});
  }
  try{
    const Wrapped=new Proxy(NativePC,{construct(target,args,newTarget){
@@ -288,6 +314,7 @@
        resumePending=true;
        context.resume().catch(()=>{}).finally(()=>{resumePending=false;});
      }
+     if(context.state==='running')loadWorklet(context);
      prepared=context.state==='running'&&destination.stream.getAudioTracks().some(t=>t.readyState==='live');
    }catch(e){prepared=false;}
    return prepared;
@@ -308,7 +335,7 @@
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
  function scheduleMic(data){
    if(!active||!context||context.state!=='running'||!live())return;

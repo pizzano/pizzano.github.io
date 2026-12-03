@@ -26,6 +26,8 @@ jobs:
       - name: Validate browser JavaScript syntax
         run: |
           node --check KOL-AI-Browser-Test/overlay/digital-mic.js
+          node --check KOL-AI-Browser-Test/overlay/kol-capture-worklet.js
+          node KOL-AI-Browser-Test/v4/test-worklet.mjs
           node --check KOL-AI-Browser-Test/overlay/kol-extension.js
           node --check KOL-AI-Browser-Test/overlay/summary.js
           node --check KOL-AI-Browser-Test/v2/web-inspector.js

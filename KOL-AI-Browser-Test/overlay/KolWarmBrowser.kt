@@ -53,6 +53,7 @@ internal object KolWarmBrowser {
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
         }
         w.webViewClient=object:WebViewClient(){
+            override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse?=KolWorkletAsset.response(ctx,request)
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                 val u=request.url
                 return request.isForMainFrame&&!(u.scheme=="https"&&(u.port==-1||u.port==443)&&u.host in setOf("chatgpt.com","www.chatgpt.com","auth.openai.com","auth0.openai.com","login.openai.com","openai.com"))
@@ -83,7 +84,7 @@ internal object KolWarmBrowser {
             checking=false
             if(result=="true"){
                 val prompt=KolExtensionConfig.get(w.context).openingPrompt
-                val js="""(()=>{if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;const b=document.querySelector('#prompt-textarea');if(!b)return false;const p=${org.json.JSONObject.quote(prompt)};const value=()=>String(b.value??b.innerText??b.textContent??'').trim();if(value())return false;window.__kolPreparedPrompt=p;return true;})()"""
+                val js="""(()=>{if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;const b=document.querySelector('#prompt-textarea');if(!b)return false;const p=${org.json.JSONObject.quote(prompt)};const value=()=>String(b.value??b.innerText??b.textContent??'').trim();if(value())return false;window.__kolPreparedPrompt=p;fetch('https://chatgpt.com/__kol_local_pcm_v405__/capture.js',{cache:'no-store',credentials:'omit'}).catch(()=>{});return true;})()"""
                 w.evaluateJavascript(js){staged->if(slot===w&&generation==g){ready=true;status=if(staged=="true")"ChatGPT ve prompt hazır" else "ChatGPT önceden hazır"}}
             }
             else handler.postDelayed({probe(w,g)},250)

@@ -45,6 +45,8 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }
     private val sendInputAgain:Runnable=Runnable{sendInput.run()}
     private var busy=false
+    private var controlAt=0L
+    private var lastStatusPoll=0L
     private var reportAt=0L
     private var generation=0
     private var installed=false
@@ -98,7 +100,10 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private val pump=object:Runnable{
         override fun run(){
             if(closed||KolBrowserBus.session!==session)return
-            if(!busy&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
+            val nowControl=android.os.SystemClock.elapsedRealtime()
+            if(!busy&&nowControl>=controlAt&&loaded&&trusted(web.url)&&(rendered||session.transferAllowed)){
+                controlAt=nowControl+if(session.voiceReady)350L else 100L
+                lastStatusPoll=nowControl
                 if(!installed){
                     if(installAttempts<3&&android.os.SystemClock.elapsedRealtime()>=nextInstall)installOnLoadedPage()
                 }else if(!session.transferAllowed&&!preMicPrepared){
@@ -113,7 +118,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val g=generation
 
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()){a.tryVoice();}return a.status();})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(!a.fastReady()&&a.prepareMic()&&a.begin()){a.tryVoice();}return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript
@@ -148,6 +153,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.browserDrops=state?.optLong("remoteQueueDrops")?:0L
                         if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops))
                         session.diagnostic?.browser(outCount)
+                        session.diagnostic?.worklet(state?.optString("workletLoadError").orEmpty(),state?.optLong("workletLoadMs")?:0L,state?.optDouble("renderClockGap")?:0.0,state?.optLong("renderSeq")?:0L,state?.optDouble("deliveryGap")?:0.0,state?.optDouble("renderDelayMax")?:0.0)
                         session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
                         if(session.micReady&&pcmReply!=null&&sendPending.compareAndSet(false,true))handler.post(sendInput)
                     }
@@ -181,6 +187,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         }
         CookieManager.getInstance().apply{setAcceptCookie(true);setAcceptThirdPartyCookies(web,true)}
         web.webViewClient=object:WebViewClient(){
+            override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse?=KolWorkletAsset.response(ctx,request)
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                 if(!request.isForMainFrame)return false
                 val u=request.url
