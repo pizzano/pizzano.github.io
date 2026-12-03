@@ -30,6 +30,7 @@ edit(root/'gradle/libs.versions.toml',[
 for module in ('app','telephony','privileged','sip-pjsua2'):
     edit(root/module/'build.gradle.kts',[('version = release(37)','version = release(36)')])
 edit(root/'app/build.gradle.kts',[
+    ('optimization {\n                enable = true\n            }','isMinifyEnabled = true'),
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
     ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev4lite"'),('versionCode = 8','versionCode = 54'),('versionName = "0.4.3"','versionName = "4.1.0-lite"')])
