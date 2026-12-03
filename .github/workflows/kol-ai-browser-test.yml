@@ -1,4 +1,4 @@
-name: KOL AI V4.2.0 ULTRA LITE APK
+name: KOL AI V4.3.0 ULTRA LITE APK
 # Build v0.9.7.
 on:
   push:
@@ -67,14 +67,14 @@ jobs:
       - name: Package corresponding source
         run: |
           mkdir -p output
-          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v420-ULTRA-LITE.apk
+          cp upstream-voice-agent/app/build/outputs/apk/debug/app-debug.apk output/KOL-AI-v430-ULTRA-LITE.apk
           git -C upstream-voice-agent archive HEAD -o "$PWD/output/upstream-source.zip"
           cp -r KOL-AI-Browser-Test output/overlay-source
           cp upstream-voice-agent/LICENSE output/LICENSE
-          (cd output && sha256sum KOL-AI-v420-ULTRA-LITE.apk > SHA256SUMS.txt)
-          echo 'V4.2.0 ULTRA LITE: no SIP/PJSIP modules; virtual microphone prewarm, parallel Voice startup; device verification required.' >> "$GITHUB_STEP_SUMMARY"
+          (cd output && sha256sum KOL-AI-v430-ULTRA-LITE.apk > SHA256SUMS.txt)
+          echo 'V4.3.0 ULTRA LITE: no SIP/PJSIP modules; manual Voice standby, independent greeting dispatch; device verification required.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: KOL-AI-v420-ULTRA-LITE-APK
+          name: KOL-AI-v430-ULTRA-LITE-APK
           path: output/
           if-no-files-found: error

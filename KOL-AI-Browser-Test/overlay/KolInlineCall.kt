@@ -44,7 +44,7 @@ internal class KolInlineCall(private val ctx:Context,private val host:FrameLayou
        if(!closed&&own===s&&KolBrowserBus.session===s){b.preparePage();b.openTransferAfterDisclosure()}
       }
       val now=SystemClock.elapsedRealtime()
-      if(s.transferAllowed&&s.micReady&&now-lastGreeting>=300){
+      if(s.answered&&s.disclosurePlayed&&now-lastGreeting>=100){
        lastGreeting=now
        if(greeting==null)greeting=KolVoiceGreeting(ctx,s,b.web)
        greeting?.tick()

@@ -324,7 +324,7 @@
  }
  try{Object.defineProperty(md,'getUserMedia',{value:getVirtualMedia,writable:false,configurable:false});}
  catch(e){return;}
- function voiceComposerReady(){return active&&!!context&&context.state==='running'&&live()&&!!control(cfg.endLabels||[]);}
+ function voiceComposerReady(){return !!control(cfg.endLabels||[]);}
  function fastReady(){return active&&!!context&&context.state==="running"&&live()&&!!processor&&!!remoteTrack&&remoteTrack.readyState==="live"&&remoteFrames>0;}
  function status(){
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
@@ -401,7 +401,7 @@
    if(!prepareMic())return false;
    if(!active){standby=true;active=true;clicks=0;lastClick=0;}
    if(!standby)return false;
-   tryVoice();return live()&&!!remoteTrack&&remoteTrack.readyState==='live'&&!!control(cfg.endLabels||[]);
+   return voiceComposerReady();
  }
  function claimVoice(){
    if(standby){standby=false;active=false;}
@@ -417,18 +417,7 @@
    captureRemote();
    return true;
  }
- function tryVoice(){
-   if(!prepared||!prepareMic()||!active)return false;
-   if(live()){
-     if(cfg.autoUnmute&&unmuteAttempts<6&&Date.now()-lastUnmute>2500){
-       const b=control(cfg.unmuteLabels);if(b&&control(cfg.endLabels)){lastUnmute=Date.now();unmuteAttempts++;b.click();}
-     }
-     return false;
-   }
-   if(clicks>=3||Date.now()-lastClick<2500)return false;
-   const b=control(cfg.startLabels,cfg.voiceStartTestIds||[]);if(!b)return false;
-   lastClick=Date.now();clicks++;b.click();return true;
- }
+ function tryVoice(){return false;}
  function endVoice(){
    if(!active||!endCall)return false;
    const b=control(cfg.endLabels);if(!b)return false;b.click();return true;

@@ -32,6 +32,7 @@ internal object KolBrowserBus {
         val startedAt=System.nanoTime()
         @Volatile var connectedInMs=0L
         @Volatile var firstMediaInMs=0L
+        @Volatile var greetingSubmitted=false
         @Volatile var greetingDetail="Karşılama bekleniyor"
         @Volatile var answeredInMs=0L
         @Volatile var pageInMs=0L

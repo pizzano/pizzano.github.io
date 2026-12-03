@@ -22,7 +22,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         u.scheme=="https"&&u.host=="chatgpt.com"&&(u.port==-1||u.port==443)
     }.getOrDefault(false)
     fun tick(){
-        if(finished||busy||KolBrowserBus.session!==session||!session.transferAllowed||!session.micReady||!trusted())return
+        if(session.greetingSubmitted||finished||busy||KolBrowserBus.session!==session||!session.answered||!session.disclosurePlayed||!trusted())return
         val p=prompt
         if(p.isNullOrBlank()){finished=true;status="Karşılama kapalı";return}
         if(!started){
@@ -122,8 +122,8 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
     private fun read(raw:String?){
         when(raw){
             "\"pending\""->status="Karşılama: gönderme deneniyor"
-            "\"submitted\""->{finished=true;status="Karşılama: gönderme düğmesine basıldı"}
-            "\"retry\""->{if(++probes<40){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
+            "\"submitted\""->{session.greetingSubmitted=true;finished=true;status="Karşılama: gönderme düğmesine basıldı"}
+            "\"retry\""->{if(++probes<200){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
             "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
             "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}
             "\"existing-draft\""->{finished=true;status="Karşılama: mevcut metin korunuyor"}

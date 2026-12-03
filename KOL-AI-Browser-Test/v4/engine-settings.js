@@ -2,7 +2,7 @@ window.KolSettings = {
   "apiVersion": 8,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
-  "openingPrompt": "Si: Hei, KØL Grill og Pizza, vær så god! Ta bestillingen. Spør «Når ønsker du å hente?» Bekreft bestillingen. Avslutt «Takk for bestillingen. Ha det bra!» Uten bestilling: «Takk for samtalen. Ha det bra!»",
+  "openingPrompt": "Du er KØL Grill & Pizzas telefonassistent. Hils straks. Snakk norsk, kort og naturlig. Ta imot bestillingen. Still ett spørsmål om gangen. Ikke foreslå ekstra varer. Bekreft bestillingen. Avslutt med «Takk for bestillingen. Ha det bra!». Ikke gjett meny eller priser.",
   "greetingDelayMs": 100,
   "autoEnd": true,
   "endPhrases": [
@@ -13,8 +13,8 @@ window.KolSettings = {
   "micLeadMs": 120,
   "outputBufferFrames": 10,
   "pollMs": 15,
-  "revision": 22,
-  "autoUnmute": true,
+  "revision": 23,
+  "autoUnmute": false,
   "startLabels": [
     "Start Voice",
     "Start voice mode",
