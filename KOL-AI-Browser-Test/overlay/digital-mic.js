@@ -163,7 +163,7 @@
    }
    if(now-lastEndProbe<(cfg.domProbeMs||200))return endCall;
    lastEndProbe=now;
-   sampleCaption();sampleParagraphs();
+   sampleCaption();if(cfg.readerDiagnostics===true)sampleParagraphs();
    const caption={source:document.querySelector(captionSelector)?'Voice':'Yok'};
    for(const event of readerEvents.splice(0)){
      const t=event.t;
@@ -237,12 +237,12 @@
    queue=[];pos=0;phase=0;remoteFrames=0;remotePeak=0;
  }
  function emitBinary(b){
-   if(!active||!(b instanceof ArrayBuffer)||b.byteLength!==960)return;
+   if(!active||!(b instanceof ArrayBuffer)||![960,1920].includes(b.byteLength))return;
    const samples=new Int16Array(b);remotePeak=0;
    for(const v of samples)remotePeak=Math.max(remotePeak,Math.abs(v)/32768);
    if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
-   remoteFrames++;lastRemoteFrame=performance.now();
-   try{window.KolPcmV4.postMessage(b);}catch(e){remoteQueueDrops++;bridgeError='Binary TX: '+String(e.name||e);}
+   remoteFrames+=b.byteLength/960;lastRemoteFrame=performance.now();
+   try{window.KolPcmV4.postMessage(b);bridgeBatches++;}catch(e){remoteQueueDrops+=b.byteLength/960;bridgeError='Binary TX: '+String(e.name||e);}
  }
  function captureFallback(c,t){
    if(!active||context!==c||remoteTrack!==t||processor)return;
@@ -261,6 +261,7 @@
      captureMode='binary-compat';muteRemoteElements();
    }catch(e){disconnectRemote();bridgeError='Compatibility capture: '+String(e.name||e);}
  }
+ let workletSkipped=0,staleFrames=0,longTasks=0,longTaskMax=0,longTaskTotal=0,longObserver=null,bridgeBatches=0;
  let workletContext=null,workletPromise=null,workletLoadError='',workletLoadMs=0,renderClockGap=0,renderSeq=0,renderClock=-1,deliveryGap=0,lastDelivery=0,renderDelayMax=0,renderOffset=null;
  function loadWorklet(c){
    if(workletContext===c&&workletPromise)return workletPromise;
@@ -287,11 +288,14 @@
        processor.port.onmessage=e=>{
          const d=e.data;if(!d||!(d.pcm instanceof ArrayBuffer))return;
          const now=performance.now();
-         if(renderClock>=0)renderClockGap=Math.max(renderClockGap,(d.clock-renderClock)*1000);
+         processor.port.postMessage({ack:d.serial});workletSkipped=Math.max(workletSkipped,d.skipped||0);
+         if(renderClock>=0&&d.seq-renderSeq===2)renderClockGap=Math.max(renderClockGap,(d.clock-renderClock)*1000/2);
          if(lastDelivery)deliveryGap=Math.max(deliveryGap,now-lastDelivery);
          const offset=now-d.clock*1000;renderOffset=renderOffset===null?offset:Math.min(renderOffset,offset);
          renderDelayMax=Math.max(renderDelayMax,offset-renderOffset);
-         lastDelivery=now;renderClock=d.clock;renderSeq=d.seq;emitBinary(d.pcm);
+         lastDelivery=now;renderClock=d.clock;renderSeq=d.seq;
+         if((c.currentTime-d.clock)*1000>320){staleFrames+=d.pcm.byteLength/960;return;}
+         emitBinary(d.pcm);
        };
        processor.onprocessorerror=()=>{if(!active||context!==c||remoteTrack!==t)return;workletLoadError='processorerror';disconnectRemote();workletFailed=true;captureFallback(c,t);};
        captureMode='worklet-packaged';bridgeError='';
@@ -341,7 +345,7 @@
    if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,workletLoadError,workletLoadMs,renderClockGap,renderSeq,deliveryGap,renderDelayMax,workletSkipped,staleFrames,longTasks,longTaskMax,longTaskTotal,bridgeBatches,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
  function scheduleMic(data){
    if(!active||!context||context.state!=='running'||!live())return;
@@ -360,7 +364,8 @@
    const data=micPending;micPending=null;if(data)scheduleMic(data);
  }
  function pushBinary(raw){
-   if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||raw.byteLength!==960)return;
+   if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||![960,1920].includes(raw.byteLength))return;
+   if(raw.byteLength===1920){flushMic();const data=new Int16Array(raw);peak=0;for(const v of data)peak=Math.max(peak,Math.abs(v)/32768);lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}scheduleMic(data);return;}
    const data=new Int16Array(raw);peak=0;
    for(const v of data)peak=Math.max(peak,Math.abs(v)/32768);
    lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
@@ -391,6 +396,7 @@
    active=true;micPending=null;if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}remoteQueueDrops=0;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
    startReader();
+   try{if(typeof PerformanceObserver!=='undefined'){longObserver=new PerformanceObserver(list=>{for(const x of list.getEntries()){longTasks++;longTaskTotal+=x.duration;longTaskMax=Math.max(longTaskMax,x.duration);}});longObserver.observe({entryTypes:['longtask']});}}catch(e){longObserver=null;}
    captureRemote();
    return true;
  }
@@ -413,6 +419,7 @@
  let lastMuteScan=-1000;
  function take(){const now=performance.now();if(now-lastMuteScan>=(cfg.muteScanMs||200)){lastMuteScan=now;muteRemoteElements();}return active?queue.splice(0,12):[];}
  function stop(){
+   if(longObserver){longObserver.disconnect();longObserver=null;}
    if(textObserver){textObserver.disconnect();textObserver=null;}
    readerHistory=[];readerEvents=[];lastRead=null;callerRead='';paragraphHistory=[];paragraphKeys=new WeakMap();
    prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];

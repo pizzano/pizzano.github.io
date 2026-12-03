@@ -40,7 +40,12 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
         sendPending.set(false)
         if(!closed&&session.transferAllowed&&session.micReady&&trusted(web.url)&&KolBrowserBus.session===session){
             val reply=pcmReply
-            if(reply!=null){repeat(3){session.input.poll()?.let{runCatching{reply.postMessage(it)}.onFailure{session.inputDrops++;report("Binary mikrofon gönderim hatası: "+it.javaClass.simpleName)}}};if(session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.postDelayed(sendInputAgain,5L)}
+            if(reply!=null){
+                while(session.input.size>12){if(session.input.poll()!=null)session.inputDrops++}
+                val a=session.input.poll();val b=session.input.poll()
+                if(a!=null){val data=if(b!=null)a+b else a;runCatching{reply.postMessage(data)}.onFailure{session.inputDrops+=data.size/960;report("Binary mikrofon gönderim hatası: "+it.javaClass.simpleName)}}
+                if(session.input.isNotEmpty()&&sendPending.compareAndSet(false,true))handler.postDelayed(sendInputAgain,10L)
+            }
         }
     }
     private val sendInputAgain:Runnable=Runnable{sendInput.run()}
@@ -153,6 +158,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.browserDrops=state?.optLong("remoteQueueDrops")?:0L
                         if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops))
                         session.diagnostic?.browser(outCount)
+                        session.diagnostic?.transport(state?.optLong("workletSkipped")?:0L,state?.optLong("staleFrames")?:0L,state?.optLong("longTasks")?:0L,state?.optDouble("longTaskMax")?:0.0,state?.optDouble("longTaskTotal")?:0.0,state?.optLong("bridgeBatches")?:0L)
                         session.diagnostic?.closing(state?.optString("endStatus").orEmpty(),state?.optBoolean("endCall")==true)
                         session.diagnostic?.worklet(state?.optString("workletLoadError").orEmpty(),state?.optLong("workletLoadMs")?:0L,state?.optDouble("renderClockGap")?:0.0,state?.optLong("renderSeq")?:0L,state?.optDouble("deliveryGap")?:0.0,state?.optDouble("renderDelayMax")?:0.0)
                         session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
@@ -170,10 +176,9 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                 if(msg.type==WebMessageCompat.TYPE_STRING&&msg.data=="ready"){pcmReply=reply}
                 if(msg.type==WebMessageCompat.TYPE_ARRAY_BUFFER){
                     val data=msg.arrayBuffer
-                    if(data.size==960&&session.disclosurePlayed&&session.transferAllowed){
-                        if(!session.nativeAudio.offer(data))session.outputDrops++
+                    if((data.size==960||data.size==1920)&&session.disclosurePlayed&&session.transferAllowed){
+                        for(i in 0 until data.size step 960){val frame=if(data.size==960)data else data.copyOfRange(i,i+960);if(!session.nativeAudio.offer(frame))session.outputDrops++;session.diagnostic?.receive(frame,session.nativeAudio.size(),0,session.browserDrops,session.outputDrops)}
                         session.lastGood=System.nanoTime()
-                        session.diagnostic?.receive(data,session.nativeAudio.size(),0,session.browserDrops,session.outputDrops)
                     }
                 }
             }
