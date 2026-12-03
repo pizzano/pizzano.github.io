@@ -17,7 +17,7 @@
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
- let remoteQueueDrops=0,workletLoading=false,bridgeError='';
+ let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
@@ -230,23 +230,42 @@
    muted.clear();
    queue=[];pos=0;phase=0;remoteFrames=0;remotePeak=0;
  }
+ function emitBinary(b){
+   if(!active||!(b instanceof ArrayBuffer)||b.byteLength!==960)return;
+   const samples=new Int16Array(b);remotePeak=0;
+   for(const v of samples)remotePeak=Math.max(remotePeak,Math.abs(v)/32768);
+   if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
+   remoteFrames++;lastRemoteFrame=performance.now();
+   try{window.KolPcmV4.postMessage(b);}catch(e){remoteQueueDrops++;bridgeError='Binary TX: '+String(e.name||e);}
+ }
+ function captureFallback(c,t){
+   if(!active||context!==c||remoteTrack!==t||processor)return;
+   try{
+     remoteSource=c.createMediaStreamSource(new MediaStream([t]));
+     processor=c.createScriptProcessor(1024,1,1);
+     let f=new Int16Array(480),p=0,ph=0;
+     processor.onaudioprocess=e=>{
+       if(!active)return;
+       const a=e.inputBuffer.getChannelData(0),hz=e.inputBuffer.sampleRate||c.sampleRate;
+       for(let i=0;i<a.length;i++){ph+=24000;while(ph>=hz){ph-=hz;const v=Math.max(-1,Math.min(1,a[i]));f[p++]=Math.round(v*(v<0?32768:32767));if(p===480){emitBinary(f.buffer);f=new Int16Array(480);p=0;}}}
+       e.outputBuffer.getChannelData(0).fill(0);
+     };
+     silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);
+     captureMode='binary-compat';muteRemoteElements();
+   }catch(e){disconnectRemote();bridgeError='Compatibility capture: '+String(e.name||e);}
+ }
  function captureRemote(){
    if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor||workletLoading)return;
-   init();workletLoading=true;const c=context,t=remoteTrack;
+   init();const c=context,t=remoteTrack;if(workletFailed||!c.audioWorklet||!window.AudioWorkletNode){captureFallback(c,t);return;}workletLoading=true;
    const url=URL.createObjectURL(new Blob(["class KolCapture extends AudioWorkletProcessor{\n constructor(){super();this.phase=0;this.pos=0;this.frame=new Int16Array(480);}\n process(inputs,outputs){const a=inputs[0]?.[0];if(a){for(let i=0;i<a.length;i++){this.phase+=24000;while(this.phase>=sampleRate){this.phase-=sampleRate;const v=Math.max(-1,Math.min(1,a[i]));this.frame[this.pos++]=Math.round(v*(v<0?32768:32767));if(this.pos===480){const b=this.frame.buffer;this.port.postMessage(b,[b]);this.frame=new Int16Array(480);this.pos=0;}}}}for(const o of outputs[0]||[])o.fill(0);return true;}\n}\nregisterProcessor(\"kol-capture-v4\",KolCapture);"],{type:'application/javascript'}));
    c.audioWorklet.addModule(url).then(()=>{
      if(!active||context!==c||remoteTrack!==t)return;
      remoteSource=c.createMediaStreamSource(new MediaStream([t]));
      processor=new AudioWorkletNode(c,'kol-capture-v4');
-     processor.port.onmessage=e=>{if(!active||!(e.data instanceof ArrayBuffer)||e.data.byteLength!==960)return;
-       const samples=new Int16Array(e.data);remotePeak=0;
-       for(const v of samples)remotePeak=Math.max(remotePeak,Math.abs(v)/32768);
-       if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
-       remoteFrames++;lastRemoteFrame=performance.now();
-       window.KolPcmV4.postMessage(e.data);
-     };
+     processor.port.onmessage=e=>emitBinary(e.data);
+     captureMode='worklet';bridgeError='';
      silent=c.createGain();silent.gain.value=0;remoteSource.connect(processor);processor.connect(silent);silent.connect(c.destination);muteRemoteElements();
-   }).catch(e=>{bridgeError='AudioWorklet: '+String(e.name||e);}).finally(()=>{URL.revokeObjectURL(url);workletLoading=false;});
+   }).catch(e=>{workletFailed=true;bridgeError='AudioWorklet: '+String(e.name||e)+'; binary compatibility';captureFallback(c,t);}).finally(()=>{URL.revokeObjectURL(url);workletLoading=false;});
  }
  try{
    const Wrapped=new Proxy(NativePC,{construct(target,args,newTarget){
@@ -286,19 +305,20 @@
  catch(e){return;}
  function fastReady(){return active&&!!context&&context.state==="running"&&live()&&!!processor&&!!remoteTrack&&remoteTrack.readyState==="live"&&remoteFrames>0;}
  function status(){
+   if(active&&remoteTrack&&!processor&&!workletLoading)captureRemote();
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
-   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,clicks,endCall:checkEnd(),endStatus,orderDraft};
+   return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
  function pushBinary(raw){
    if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||raw.byteLength!==960)return;
-   const now=context.currentTime;if(next<now+0.015)next=now+cfg.micLeadMs/1000;if(next>now+0.60)return;
+   const now=context.currentTime;if(next<now+0.015)next=now+cfg.micLeadMs/1000;if(next>now+0.60){inputDrops++;return;}
    const data=new Int16Array(raw),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
    peak=0;for(let i=0;i<480;i++){out[i]=data[i]/32768;peak=Math.max(peak,Math.abs(out[i]));}
    lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
    const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
  }
- window.KolPcmV4.onmessage=e=>pushBinary(e.data);
+ window.KolPcmV4.onmessage=e=>{try{pushBinary(e.data);}catch(err){inputDrops++;bridgeError='Binary RX: '+String(err.name||err);}};
  window.KolPcmV4.postMessage('ready');
  function push(encoded){
    if(!active||!context||context.state!=='running'||!live()||!Array.isArray(encoded)||encoded.length>6)return false;
@@ -328,7 +348,7 @@
  function tryVoice(){
    if(!prepared||!prepareMic()||!active)return false;
    if(live()){
-     if(cfg.autoUnmute&&unmuteAttempts<3&&Date.now()-lastUnmute>2500){
+     if(cfg.autoUnmute&&unmuteAttempts<6&&Date.now()-lastUnmute>2500){
        const b=control(cfg.unmuteLabels);if(b&&control(cfg.endLabels)){lastUnmute=Date.now();unmuteAttempts++;b.click();}
      }
      return false;

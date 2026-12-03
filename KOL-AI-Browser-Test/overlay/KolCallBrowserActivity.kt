@@ -195,7 +195,7 @@ class KolCallBrowserActivity:Activity(){
         harness=bridge
         s.summaryUiReady=true
         browserContainer.addView(bridge.web,LinearLayout.LayoutParams(-1,-1))
-        bridge.web.alpha=0.01f
+        bridge.web.alpha=1f
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
