@@ -37,7 +37,7 @@ internal object KolWarmBrowser {
     fun ensure(ctx:Context){
         if(KolBrowserBus.session!=null)return
         val now=SystemClock.elapsedRealtime()
-        if(slot!=null&&now-created<300000L)return
+        if(slot!=null)return
         if(now<nextAllowed)return
         clear()
         val wrapper=MutableContextWrapper(ctx.applicationContext)
@@ -53,8 +53,10 @@ internal object KolWarmBrowser {
             override fun onPermissionRequest(request:PermissionRequest){request.deny()}
         }
         w.webViewClient=object:WebViewClient(){
-            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean=
-                request.isForMainFrame&&!trusted(request.url.toString())
+            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
+                val u=request.url
+                return request.isForMainFrame&&!(u.scheme=="https"&&(u.port==-1||u.port==443)&&u.host in setOf("chatgpt.com","www.chatgpt.com","auth.openai.com","auth0.openai.com","login.openai.com","openai.com"))
+            }
             override fun onPageStarted(view:WebView,url:String?,favicon:android.graphics.Bitmap?){ready=false;checking=false}
             override fun onPageFinished(view:WebView,url:String?){if(trusted(url))probe(w,g)}
             override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){
@@ -71,7 +73,7 @@ internal object KolWarmBrowser {
             }
         }
         w.loadUrl("https://chatgpt.com/")
-        handler.postDelayed({if(slot===w&&generation==g&&!ready)fail("Ön yükleme zaman aşımı • normal bağlantı")},20000)
+        handler.postDelayed({if(slot===w&&generation==g&&!ready)status="ChatGPT giriş / sayfa bekleniyor"},20000)
     }
     private fun probe(w:WebView,g:Int){
         if(slot!==w||generation!=g||checking||ready||!trusted(w.url))return
@@ -87,9 +89,11 @@ internal object KolWarmBrowser {
             else handler.postDelayed({probe(w,g)},250)
         }
     }
+    fun peek()=slot
+    fun isReady()=ready
     fun take(activity:Context):WebView?{
         val w=slot?:return null
-        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"||SystemClock.elapsedRealtime()-created>300000L){
+        if(!ready||!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"){
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)

@@ -118,7 +118,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun disarm(){
         enabled=false;summarySessionId=null
-        session?.let{it.nativeAudio.close();it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
+        session?.let{it.diagnostic?.let{d->KolAudioDiagnostic.publish(d)};it.nativeAudio.close();it.transferAllowed=false;it.micReady=false;it.voiceReady=false;it.input.clear();it.output.clear()}
         session=null;status="Otomatik cevaplama kapalı"
     }
 }
@@ -141,7 +141,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
         if(s==null){leg.hangup(HangupCause.UNAVAILABLE);return leg}
         s.remoteConfig=KolExtensionConfig.get(app).copy(localStt=false,localHistory=false,summaryEnabled=false,printEnabled=false,smsEnabled=false)
         s.audioOptions=KolAudioPolicy.resolve(app,s.remoteConfig)
-        s.diagnostic=KolAudioDiagnostic.claim(s.callerNumber)
+        s.diagnostic=KolAudioDiagnostic.claim(s.callerNumber)?:KolAudioDiagnostic.Capture(false)
         s.localSpeech=if(s.remoteConfig.localStt)runCatching{KolLocalSpeech(app,s)}.getOrNull() else null
         active=leg;leg.start();return leg
     }
@@ -261,6 +261,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                                     callSession.browserDetail="Telefon kilitli • kilidi aç ve ChatGPT düğmesine bas"
                                     return@post
                                 }
+                                if(KolSingleScreenHost.attached)return@post
                                 runCatching{app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
                                     .putExtra("session_id",callSession.id)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}

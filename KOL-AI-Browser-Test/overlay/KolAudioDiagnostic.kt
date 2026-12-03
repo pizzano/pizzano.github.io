@@ -27,7 +27,7 @@ internal object KolAudioDiagnostic{
     }
     @Synchronized fun publish(c:Capture){c.finished=true;last=c}
     @Synchronized fun clear(){armedNumber=null;last=null;runCatching{player?.stop()};runCatching{player?.release()};player=null}
-    @Synchronized fun reportText()=last?.report()?.toString(2)?:"Test kaydı yok"
+    @Synchronized fun reportText()=(KolBrowserBus.session?.diagnostic?:last)?.report()?.toString(2)?:"Henüz arama ölçülmedi"
     @Synchronized fun state():String{
         if(SystemClock.elapsedRealtime()>expires)armedNumber=null
         return if(armedNumber!=null)"Test araması bekleniyor (2 dk, yalnız seçilen numara)" else last?.report()?.toString(2)?:"Test kaydı yok"
@@ -43,7 +43,7 @@ internal object KolAudioDiagnostic{
         player=track
         check(track.write(a,0,a.size)==a.size);track.play()
     }
-    class Capture{
+    class Capture(private val recordAudio:Boolean=true){
         private val maxBytes=24000*2*30
         private val received=java.io.ByteArrayOutputStream()
         private val sent=java.io.ByteArrayOutputStream()
@@ -61,7 +61,7 @@ internal object KolAudioDiagnostic{
             val now=SystemClock.elapsedRealtimeNanos();if(firstRx==0L)firstRx=now
             if(lastRx!=0L)maxRxGap=max(maxRxGap,(now-lastRx)/1000000);lastRx=now
             rx++;qMin=min(qMin,q);qMax=max(qMax,q);if(generated>0)browserFrames=generated;browserDrops=bd;nativeDrops=nd
-            if(received.size()+b.size<=maxBytes)received.write(b)
+            if(recordAudio&&received.size()+b.size<=maxBytes)received.write(b)
         }
         @Synchronized fun output(a:ShortArray,q:Int,under:Long){
             if(finished||firstRx==0L)return
@@ -71,7 +71,7 @@ internal object KolAudioDiagnostic{
             if(windowAt==0L)windowAt=now
             if(now-windowAt>=10_000_000_000L){if(windows.length()<65)windows.put(JSONObject().put("seconds",(now-begun)/1e9).put("rx",rx-windowRx).put("tx",tx-windowTx).put("queue",q).put("drops",nativeDrops).put("underruns",under));windowAt=now;windowRx=rx;windowTx=tx}
             frameSamples=a.size;qMin=min(qMin,q);qMax=max(qMax,q);underruns=under
-            if(sent.size()+960<=maxBytes)sent.write(KolPcm.encode(a))
+            if(recordAudio&&sent.size()+960<=maxBytes)sent.write(KolPcm.encode(a))
         }
         private fun rate(n:Long,f:Long,l:Long)=if(n>1&&l>f)kotlin.math.round((n-1)*10000000000.0/(l-f))/10.0 else 0.0
         @Synchronized fun report()=JSONObject().put("engine","V4 binary native").put("windows_10s",windows).put("expected_frames_sec",50).put("js_received_frames",rx).put("phone_read_frames",tx).put("js_frames_sec",rate(rx,firstRx,lastRx)).put("phone_frames_sec",rate(tx,firstTx,lastTx)).put("browser_generated",browserFrames).put("browser_drops",browserDrops).put("native_drops",nativeDrops).put("underruns",underruns).put("queue_min",if(rx==0L)0 else qMin).put("queue_max",qMax).put("max_bridge_gap_ms",maxRxGap).put("max_phone_gap_ms",maxGap).put("phone_gaps_over_30ms",gaps).put("phone_frame_samples",frameSamples).put("capture_rate_hz",24000).put("recorded_js_seconds",received.size()/48000.0).put("recorded_phone_seconds",sent.size()/48000.0)
