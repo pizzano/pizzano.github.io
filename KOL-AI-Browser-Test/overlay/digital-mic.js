@@ -24,7 +24,7 @@
  let splitThanksAt=0,splitThanksSource='',splitThanksCallerAt=0;
  const captionIds=cfg.captionTestIds||['voice-commentary-message'];
  const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
- const goodbyes=[...new Set([...["Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Ha en god kveld","Ha en hyggelig kveld","Ha en fin helg","God helg","Vi snakkes","Vi ses","Takk for samtalen"],...(cfg.farewellPhrases||[])].map(normalize))];
+ const goodbyes=[...new Set([...["Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Ha en god kveld","Ha en hyggelig kveld","Ha en fin helg","God helg","Vi snakkes","Vi ses","Takk for samtalen","Takk for bestillingen"],...(cfg.farewellPhrases||[])].map(normalize))];
  const suffix=(t,v)=>t===v||t.endsWith(' '+v);
  const compactFarewells=new Set(goodbyes.map(v=>v.replace(/\s/g,'')));
  function terminalFarewell(t){
@@ -189,7 +189,7 @@
    if(now-endSeen>30000){resetEnd();endStatus='Kapanış: süre aşıldı';return false;}
    const quiet=Math.max(0,now-Math.max(lastRemoteSpeech,lastCallerSpeech));
    const stable=Math.max(0,now-endSeen);
-   endCall=lastRemoteSpeech>0&&stable>=Math.min(cfg.endStableMs||2000,cfg.endQuietMs||2200)&&quiet>=3000;
+   endCall=lastRemoteSpeech>0&&stable>=Math.min(cfg.endStableMs||3000,3000)&&quiet>=3000;
    endStatus=endCall?'Kapanış doğrulandı':'Veda algılandı • sessizlik '+Math.min(3000,Math.floor(quiet))+'/3000'+' ms • metin '+Math.floor(stable)+' ms • ses '+(lastRemoteSpeech>0?'var':'yok');
    return endCall;
  }
