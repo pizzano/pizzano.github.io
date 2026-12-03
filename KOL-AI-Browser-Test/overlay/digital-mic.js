@@ -300,6 +300,7 @@
  }
  try{Object.defineProperty(md,'getUserMedia',{value:getVirtualMedia,writable:false,configurable:false});}
  catch(e){return;}
+ function fastReady(){return active&&!!context&&context.state==="running"&&live()&&!!processor&&!!remoteTrack&&remoteTrack.readyState==="live"&&remoteFrames>0;}
  function status(){
    const micReady=active&&!!context&&context.state==='running'&&live();
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
@@ -356,7 +357,7 @@
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();

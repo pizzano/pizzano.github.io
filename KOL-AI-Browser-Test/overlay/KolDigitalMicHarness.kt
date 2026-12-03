@@ -101,7 +101,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val frames=JSONArray()
                     repeat(6){session.input.poll()?.let{frames.put(Base64.encodeToString(it,Base64.NO_WRAP))}}
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.begin()){a.tryVoice();}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(!a.fastReady()){if(a.prepareMic()&&a.begin()){a.tryVoice();}}const ok="+(if(frames.length()>0)"a.push($frames)" else "true")+";return {...a.status(),ok,output:a.take()};})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!valid(g))return@evaluateJavascript

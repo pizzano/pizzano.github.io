@@ -28,11 +28,22 @@ for module in ('app','telephony','privileged','sip-pjsua2'):
 edit(root/'app/build.gradle.kts',[
     ('android {','android {\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
     ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev3"'),('versionCode = 8','versionCode = 41'),('versionName = "0.4.3"','versionName = "3.0.1-web-raster"')])
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev3"'),('versionCode = 8','versionCode = 42'),('versionName = "0.4.3"','versionName = "3.0.2-local-print-audio"')])
 edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI v3<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
+    ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
     ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolOrderReviewActivity" android:exported="false" />\n        <activity android:name=".KolBrowserActivity" android:exported="false" />\n        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
+network=root/'app/src/main/res/xml'
+network.mkdir(parents=True,exist_ok=True)
+(network/'kol_network_security.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.1.25</domain>
+    </domain-config>
+</network-security-config>
+''',encoding='utf-8')
 edit(app/'GatewayRuntime.kt',[
     ('MutableStateFlow(settingsStore.load())','MutableStateFlow(settingsStore.load().copy(takeover = false, audioMethod = 2, muteEarpiece = false, callAccess = CallAccess.DIALER))'),
     ('private var echo: EchoEndpoint? = null','private var echo: AutoCloseable? = null'),

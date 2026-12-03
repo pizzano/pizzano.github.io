@@ -2,18 +2,18 @@ window.KolSettings = {
   "apiVersion": 8,
   "enabled": true,
   "greeting": "Hei, KØL Grill og Pizza, vær så god!",
-  "openingPrompt": "Du tar telefonen hos KØL Grill og Pizza. Si først «Hei, KØL Grill og Pizza, vær så god!» i rolig, naturlig tempo.
-    "greetingDelayMs": 2000,
+  "openingPrompt": "Du tar telefonen hos KØL Grill og Pizza. Si først «Hei, KØL Grill og Pizza, vær så god!» i rolig, naturlig tempo. Vent på kunden. Svar kort på norsk, ett spørsmål om gangen. Ikke gjett varer, priser eller hentetid. Når kunden er ferdig, les opp hele bestillingen med antall, størrelse, endringer og avtalt hentetid. Spør «Stemmer det?» Vent på tydelig bekreftelse. Ved bekreftet bestilling: si nøyaktig «Takk for bestillingen. Ha det bra!» Ved avslutning uten bestilling: si «Takk for samtalen. Ha det bra!» ALLTID avslutt med «Ha det bra!», aldri andre avskjedsfraser. Si hele avskjeden sammen, uten ekstra ord. Vær stille etterpå. Ikke si at ordren er registrert.",
+  "greetingDelayMs": 2000,
   "autoEnd": true,
   "endPhrases": [
     "Takk for bestillingen. Ha det bra!"
   ],
   "endQuietMs": 2000,
   "endStableMs": 2000,
-  "micLeadMs": 200,
-  "outputBufferFrames": 24,
-  "pollMs": 20,
-  "revision": 16,
+  "micLeadMs": 120,
+  "outputBufferFrames": 18,
+  "pollMs": 15,
+  "revision": 17,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -114,6 +114,6 @@ window.KolSettings = {
   "initialSilenceFrames": 0,
   "localOutputMute": false,
   "transcriptWrapper": "div.rZKhxa00",
-  "audioMode": "adaptive",
+  "audioMode": "standard",
   "outputGain": 100
 };

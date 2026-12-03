@@ -35,6 +35,7 @@ internal object KolEpsonPrinter {
     }
     fun print(title:String,receipt:String,font:Int,ip:String="192.168.1.25",protocol:String="https"):String {
         require(isLocalIp(ip)&&protocol in setOf("http","https"))
+        require(protocol!="http"||ip=="192.168.1.25"){"HTTP yalnızca 192.168.1.25 için izinli"}
         require(receipt.isNotBlank()&&receipt.length<=6000&&font in 22..36)
         val width=576
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.BLACK;textSize=font.toFloat();typeface=Typeface.MONOSPACE}
@@ -67,6 +68,7 @@ internal object KolEpsonPrinter {
     }
     fun send(raster:Raster,ip:String,protocol:String):String{
         require(isLocalIp(ip)&&protocol in setOf("http","https"))
+        require(protocol!="http"||ip=="192.168.1.25"){"HTTP yalnızca 192.168.1.25 için izinli"}
         val images=raster.chunks.joinToString(""){c->
             """<image width="576" height="${c.height}" color="color_1" mode="mono" align="center">${Base64.encodeToString(c.data,Base64.NO_WRAP)}</image>"""
         }

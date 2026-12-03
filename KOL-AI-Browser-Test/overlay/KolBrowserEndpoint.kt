@@ -202,7 +202,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     val packet=if(session.audioOptions.mode=="adaptive")jitter.read(session.output,targetFrames) else session.output.poll()?.let{KolPcm.decode(it,480)}
                     if(packet==null){
                         session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
-                        if(consecutiveUnderruns>=2){outputPrimed=false;if(session.audioOptions.mode=="adaptive")targetFrames=minOf(24,targetFrames+2);session.targetBufferFrames=targetFrames}
+                        if(consecutiveUnderruns>=2){outputPrimed=false;if(session.audioOptions.mode=="adaptive"){targetFrames=minOf(24,targetFrames+2);jitter.reset()};session.targetBufferFrames=targetFrames}
                         val tail=previousTail;previousTail=0;return ShortArray(pcm.frameSamples){i->(tail*(1.0-i.toDouble()/pcm.frameSamples)).toInt().toShort()}
                     }
                     consecutiveUnderruns=0;ringbackFinished=true

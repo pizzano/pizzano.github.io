@@ -1,1 +1,1 @@
-window.KOLDefaults={mode:"remote",frames:12,gain:100,ip:"192.168.1.25",protocol:"https",font:30};
+window.KOLDefaults={mode:"remote",frames:12,gain:100,ip:"192.168.1.25",protocol:"http",font:30};
