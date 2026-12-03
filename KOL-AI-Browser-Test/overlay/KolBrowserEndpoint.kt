@@ -207,7 +207,7 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                     // Keep initial ringback until the browser output has a playable buffer.
                     // A single short gap should not discard already queued audio.
                     if(!outputPrimed){
-                        if(!targetInitialized){targetFrames=session.audioOptions.frames.coerceIn(10,24);targetInitialized=true}
+                        if(!targetInitialized){targetFrames=session.audioOptions.frames.coerceIn(10,20);targetInitialized=true}
                         session.targetBufferFrames=targetFrames
                         if(session.nativeAudio.size()<targetFrames){
                             if(!ringbackFinished){val f=waitingFrame;waitingFrame=(waitingFrame+1)%250;if(f<50)return KolPcm.resample(waitTone.copyOfRange(f*480,f*480+480),pcm.frameSamples)}
@@ -220,14 +220,14 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                         session.outputUnderruns++;consecutiveUnderruns++;session.outputReadySinceMs=0L
                         stableFrames=0
                         val now=android.os.SystemClock.elapsedRealtime()
-                        if(consecutiveUnderruns>=2){outputPrimed=false;if(now-lastUnderAt>1000L||lastUnderAt==0L){targetFrames=minOf(24,targetFrames+2);lastUnderAt=now};session.targetBufferFrames=targetFrames}
+                        if(consecutiveUnderruns>=2){outputPrimed=false;if(now-lastUnderAt>1000L||lastUnderAt==0L){targetFrames=minOf(20,targetFrames+2);lastUnderAt=now};session.targetBufferFrames=targetFrames}
                         fadeIn=true
                         val old=lastGoodPacket
                         val tail=previousTail;previousTail=0
                         return ShortArray(pcm.frameSamples){i->val fade=1.0-i.toDouble()/pcm.frameSamples;val v=if(old!=null&&consecutiveUnderruns==1){val blend=minOf(1.0,i/32.0);tail*(1-blend)+old[i]*blend}else tail.toDouble();(v*fade).toInt().coerceIn(-32768,32767).toShort()}
                     }
                     consecutiveUnderruns=0;ringbackFinished=true
-                    if(++stableFrames>=1500){stableFrames=0;val floor=session.audioOptions.frames.coerceIn(10,24);if(targetFrames>floor){targetFrames--;session.targetBufferFrames=targetFrames}}
+                    if(++stableFrames>=1500){stableFrames=0;val floor=session.audioOptions.frames.coerceIn(10,20);if(targetFrames>floor){targetFrames--;session.targetBufferFrames=targetFrames}}
                     if(session.outputReadySinceMs==0L)session.outputReadySinceMs=android.os.SystemClock.elapsedRealtime()
                     val out=KolPcm.resample(packet,pcm.frameSamples)
                     val gain=session.audioOptions.gain

@@ -166,7 +166,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     if(data.size==960&&session.disclosurePlayed&&session.transferAllowed){
                         if(!session.nativeAudio.offer(data))session.outputDrops++
                         session.lastGood=System.nanoTime()
-                        session.diagnostic?.receive(data,session.nativeAudio.size(),0,0L,session.outputDrops)
+                        session.diagnostic?.receive(data,session.nativeAudio.size(),0,session.browserDrops,session.outputDrops)
                     }
                 }
             }

@@ -17,7 +17,7 @@
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
  let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
- let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0,micResyncs=0,micRate=1;
+ let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0,micResyncs=0,micRate=1,micPending=null,micPendingAt=0,micTimer=null;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
  let lastRemoteFrame=0,lastCallerFrame=0,lastCaption='',lastThanksAt=0,seenCallerSpeech=0;
@@ -310,13 +310,29 @@
    const returnReady=active&&!!processor&&!!remoteTrack&&remoteTrack.readyState==='live'&&remoteFrames>0;
    return {installed:true,prepared:prepared&&context?.state==='running',activated:!!context&&context.state==='running',micReady,returnReady,ready:micReady&&returnReady,requested,packets,peak,remoteFrames,remotePeak,remoteQueueDrops,bridgeError,captureMode,inputDrops,micResyncs,micRate,clicks,endCall:checkEnd(),endStatus,orderDraft};
  }
+ function scheduleMic(data){
+   if(!active||!context||context.state!=='running'||!live())return;
+   const now=context.currentTime,lead=Math.max(.14,Math.min(.24,(cfg.micLeadMs||120)/1000));
+   if(next<now+.008){next=now+lead;micResyncs++;}
+   if(next>now+.75){inputDrops+=data.length/480;return;}
+   const buf=context.createBuffer(1,data.length,24000),out=buf.getChannelData(0);
+   for(let i=0;i<data.length;i++)out[i]=data[i]/32768;
+   const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();
+   // A constant rate per 40ms block, slow clock tracking, no sharp frame-wise pitch change.
+   const desired=Math.max(.997,Math.min(1.003,1+(next-now-lead)*.015));micRate+=(desired-micRate)*.015;
+   node.playbackRate.value=micRate;node.start(next);next+=data.length/24000/micRate;packets+=data.length/480;
+ }
+ function flushMic(){
+   if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}
+   const data=micPending;micPending=null;if(data)scheduleMic(data);
+ }
  function pushBinary(raw){
    if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||raw.byteLength!==960)return;
-   const now=context.currentTime;const lead=Math.max(0.10,Math.min(0.24,(cfg.micLeadMs||120)/1000));if(next<now+0.008){next=now+lead;micResyncs++;}if(next>now+0.60){inputDrops++;return;}
-   const data=new Int16Array(raw),buf=context.createBuffer(1,480,24000),out=buf.getChannelData(0);
-   peak=0;for(let i=0;i<480;i++){out[i]=data[i]/32768;peak=Math.max(peak,Math.abs(out[i]));}
+   const data=new Int16Array(raw);peak=0;
+   for(const v of data)peak=Math.max(peak,Math.abs(v)/32768);
    lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}
-   const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();const desired=Math.max(0.992,Math.min(1.008,1+(next-now-lead)*0.025));micRate+=(desired-micRate)*0.03;node.playbackRate.value=micRate;node.start(next);next+=0.02/micRate;packets++;
+   if(micPending){const both=new Int16Array(960);both.set(micPending);both.set(data,480);micPending=null;if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}scheduleMic(both);}
+   else{micPending=data;micPendingAt=performance.now();micTimer=setTimeout(flushMic,28);}
  }
  window.KolPcmV4.onmessage=e=>{try{pushBinary(e.data);}catch(err){inputDrops++;bridgeError='Binary RX: '+String(err.name||err);}};
  window.KolPcmV4.postMessage('ready');
@@ -339,7 +355,7 @@
  function begin(){
    if(active)return true;
    if(!prepareMic())return false;
-   active=true;remoteQueueDrops=0;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
+   active=true;micPending=null;if(micTimer!==null){clearTimeout(micTimer);micTimer=null;}remoteQueueDrops=0;clicks=0;lastClick=0;lastUnmute=0;unmuteAttempts=0;packets=0;requested=0;queue=[];
    lastRemoteSpeech=0;lastCallerSpeech=0;lastEndProbe=0;endCandidate='';endSeen=0;endCall=false;lastRemoteFrame=0;lastCallerFrame=0;lastCaption='';lastThanksAt=0;seenCallerSpeech=0;
    startReader();
    captureRemote();
