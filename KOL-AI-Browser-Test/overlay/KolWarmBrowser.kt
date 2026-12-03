@@ -20,6 +20,7 @@ internal object KolWarmBrowser {
     private var generation=0
     private var nextAllowed=0L
     private var preparedConfig:String?=null
+    private var nextHealth=0L
     var status="Ön yükleme bekliyor"
         private set
     fun trusted(url:String?):Boolean=runCatching{
@@ -37,8 +38,9 @@ internal object KolWarmBrowser {
     }
     fun ensure(ctx:Context){
         if(KolBrowserBus.session!=null)return
+        if(!KolBrowserBus.ready()){if(slot!=null)clear();return}
         val now=SystemClock.elapsedRealtime()
-        if(slot!=null){if(preparedConfig!=null&&preparedConfig!=KolExtensionConfig.get(ctx).browserJson().toString()){clear()}else{if(!ready&&!checking)slot?.let{probe(it,generation)};return}}
+        if(slot!=null){if(preparedConfig!=null&&preparedConfig!=KolExtensionConfig.get(ctx).browserJson().toString()){clear()}else{if(!checking&&(!ready||now>=nextHealth))slot?.let{probe(it,generation)};return}}
         if(now<nextAllowed)return
         clear()
         val wrapper=MutableContextWrapper(ctx.applicationContext)
@@ -79,22 +81,22 @@ internal object KolWarmBrowser {
         handler.postDelayed({if(slot===w&&generation==g&&!ready)status="ChatGPT giriş / sayfa bekleniyor"},20000)
     }
     private fun probe(w:WebView,g:Int){
-        if(slot!==w||generation!=g||checking||ready||!trusted(w.url))return
+        if(slot!==w||generation!=g||checking||!trusted(w.url))return
         checking=true
-        w.evaluateJavascript("""Boolean(location.pathname==='/'&&document.readyState!=='loading'&&document.body&&!document.querySelector('[data-message-author-role="assistant"],[data-message-author-role="user"]')&&typeof window.KolPcmV4?.postMessage==='function'&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea,[contenteditable="true"][role="textbox"],textarea[placeholder*="ChatGPT"]'))"""){result->
+        w.evaluateJavascript("""Boolean((location.pathname==='/'||!!window.__kolDigitalMic)&&document.readyState!=='loading'&&document.body&&!document.querySelector('[data-message-author-role="assistant"],[data-message-author-role="user"]')&&typeof window.KolPcmV4?.postMessage==='function'&&document.querySelector('button[data-testid="voice-mode-button"],button[data-testid="composer-voice-button"],#prompt-textarea,[contenteditable="true"][role="textbox"],textarea[placeholder*="ChatGPT"]'))"""){result->
             if(slot!==w||generation!=g)return@evaluateJavascript
             checking=false
             if(result=="true"){
                 val config=KolExtensionConfig.get(w.context).browserJson().toString()
                 val body=w.context.assets.open("kol-digital-mic.js").bufferedReader().use{it.readText()}
-                val js="(function(){if(location.origin!=='https://chatgpt.com'||location.pathname!=='/')return false;if(!window.__kolDigitalMic){const kolConfig="+config+";\n"+body+"\n}return Boolean(window.__kolDigitalMic?.prepareMic());})()"
+                val js="(function(){if(location.origin!=='https://chatgpt.com')return false;if(!window.__kolDigitalMic){const kolConfig="+config+";\n"+body+"\n}return Boolean(window.__kolDigitalMic?.warmVoice());})()"
                 checking=true
                 w.evaluateJavascript(js){staged->
                     if(slot!==w||generation!=g)return@evaluateJavascript
                     checking=false;preparedConfig=config
-                    ready=staged=="true"
-                    status=if(ready)"ChatGPT ve dijital mikrofon hazır" else "ChatGPT hazır • dijital mikrofon hazırlanıyor"
-                    if(!ready)handler.postDelayed({probe(w,g)},500)
+                    ready=staged=="true";nextHealth=SystemClock.elapsedRealtime()+3000
+                    status=if(ready)"Voice açık • sessiz sanal mikrofon hazır" else "Voice hazırlanıyor"
+                    if(!ready)handler.postDelayed({probe(w,g)},1000)
                 }
             }
             else handler.postDelayed({probe(w,g)},250)
@@ -104,7 +106,7 @@ internal object KolWarmBrowser {
     fun isReady()=ready
     fun take(activity:Context):WebView?{
         val w=slot?:return null
-        if(!trusted(w.url)||Uri.parse(w.url.orEmpty()).path!="/"){
+        if(!trusted(w.url)||(!ready&&Uri.parse(w.url.orEmpty()).path!="/")){
             clear();return null
         }
         generation++;handler.removeCallbacksAndMessages(null)

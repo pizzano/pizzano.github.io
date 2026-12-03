@@ -30,7 +30,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
             val js="""
                 (() => {
                   if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.voiceComposerReady())return 'retry';
-                  if(window.__kolVoiceGreetingResult)return window.__kolVoiceGreetingResult;
+                  if(window.__kolVoiceGreetingResult&&window.__kolVoiceGreetingResult!=='retry')return window.__kolVoiceGreetingResult;
                   const text=${JSONObject.quote(p)};
                   // The preloaded prompt remains in page memory, never sent before this active call.
                   const staged=window.__kolPreparedPrompt;
@@ -49,8 +49,9 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                   const named=e=>/^(skriv|type|yaz|message|melding|mesaj)(\b|$)/i.test([e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.getAttribute('aria-label')].filter(Boolean).join(' ').trim());
                   const candidates=[...new Set([...legacy,...document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"]')])].filter(e=>shown(e)&&textEntry(e)&&!e.disabled&&!e.readOnly);
                   const matched=candidates.filter(e=>named(e)||legacy.includes(e)||['placeholder','data-placeholder','aria-label'].some(k=>composerLabels.includes((e.getAttribute(k)||'').trim().toLowerCase())));
-                  const box=matched.length===1?matched[0]:null;
-                  if(!box)return matched.length>1?'ambiguous':'retry';
+                  const focused=matched.filter(e=>e===document.activeElement||e.contains(document.activeElement));
+                  const box=matched.length===1?matched[0]:focused.length===1?focused[0]:null;
+                  if(!box)return 'retry';
                   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
                   const value=()=>norm((box instanceof HTMLTextAreaElement||box instanceof HTMLInputElement)?box.value:box.innerText||box.textContent);
                   if(value())return 'existing-draft';
@@ -87,7 +88,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                     box.focus();
                     document.execCommand('insertText',false,text);
                   }
-                  if(value()!==norm(text)){clearOwn();return result('write-failed');}
+                  if(value()!==norm(text)){if(box.isConnected&&norm(text).startsWith(value()))write('');return result('retry');}
                   let checks=0;
                   const attempt=()=>{
                     if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic?.voiceComposerReady()||!box.isConnected||value()!==norm(text)){clearOwn();return result('skipped');}
@@ -97,7 +98,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                       b.click();
                       return;
                     }
-                    if(++checks>=8){clearOwn();return result('no-send');}
+                    if(++checks>=25){clearOwn();return result('retry');}
                     setTimeout(attempt,100);
                   };
                   setTimeout(attempt,50);
@@ -110,7 +111,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
                 read(raw)
             }}.onFailure{busy=false;finished=true;status="Karşılama atlandı • Voice bağımsız"}
         }else{
-            if(++attempts>15){finished=true;status="Karşılama sonucu doğrulanamadı";return}
+            if(++attempts>30){finished=true;status="Karşılama sonucu doğrulanamadı";return}
             busy=true
             runCatching{web.evaluateJavascript("window.__kolVoiceGreetingResult||'skipped'"){raw->
                 busy=false
@@ -122,7 +123,7 @@ internal class KolVoiceGreeting(ctx:Context, private val session:KolBrowserBus.S
         when(raw){
             "\"pending\""->status="Karşılama: gönderme deneniyor"
             "\"submitted\""->{finished=true;status="Karşılama: gönderme düğmesine basıldı"}
-            "\"retry\""->{if(++probes<20){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
+            "\"retry\""->{if(++probes<40){started=false;status="Karşılama: mesaj alanı bekleniyor"}else{finished=true;status="Karşılama: mesaj alanı bulunamadı"}}
             "\"ambiguous\""->{finished=true;status="Karşılama: birden fazla mesaj alanı"}
             "\"no-send\""->{finished=true;status="Karşılama: gönder düğmesi bulunamadı"}
             "\"existing-draft\""->{finished=true;status="Karşılama: mevcut metin korunuyor"}

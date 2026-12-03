@@ -25,7 +25,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     private var nextPageProbe=0L
     fun whenPageVisible(ready:()->Unit){
         if(closed||!loaded||checkingPage||!trusted(web.url)||KolBrowserBus.session!==session)return
-        if(rendered){ready();return}
+        if(rendered){if(session.pageInMs==0L)session.pageInMs=session.elapsed();ready();return}
         val now=android.os.SystemClock.elapsedRealtime();if(now<nextPageProbe)return;nextPageProbe=now+300L
         checkingPage=true
         val g=generation
@@ -70,7 +70,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
     }.getOrDefault(false)
     private fun validPage(g:Int)=!closed&&generation==g&&loaded&&trusted(web.url)&&KolBrowserBus.session===session
     private fun valid(g:Int)=validPage(g)&&session.transferAllowed
-    private var rendered=false
+    private var rendered=warmed!=null
     fun openTransferAfterDisclosure():Boolean{
         if(!validPage(generation)||!rendered||!session.answered||!session.disclosurePlayed)return false
         if(!session.transferAllowed){session.input.clear();session.nativeAudio.clear();session.transferAllowed=true;retryMic()}
@@ -131,7 +131,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                     val g=generation
 
                     busy=true
-                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(!a.fastReady()&&a.prepareMic()&&a.begin()){a.tryVoice();}return a.status();})())"
+                    val js="JSON.stringify((()=>{if(location.origin!=='https://chatgpt.com'||!window.__kolDigitalMic)return {};const a=window.__kolDigitalMic;if(a.prepareMic()&&a.claimVoice()&&!a.fastReady()){a.tryVoice();}return a.status();})())"
                     web.evaluateJavascript(js){raw->
                         busy=false
                         if(!validPage(g))return@evaluateJavascript
@@ -142,7 +142,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         val clicks=state?.optInt("clicks")?:0
                         val inCount=state?.optInt("packets")?:0
                         val outCount=state?.optInt("remoteFrames")?:0
-                        if(clicks>0&&session.voiceClickInMs==0L)session.voiceClickInMs=session.elapsed()
+                        if((clicks>0||inputReady)&&session.voiceClickInMs==0L)session.voiceClickInMs=session.elapsed()
                         session.micReady=micPrepared&&inputReady
                         if(session.micReady&&session.micInMs==0L)session.micInMs=session.elapsed()
                         val wasReady=session.voiceReady

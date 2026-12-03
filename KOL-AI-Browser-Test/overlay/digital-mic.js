@@ -16,7 +16,7 @@
  let endStatus='Kapanış bekleniyor';
  let context=null,destination=null,tracks=[],next=0,packets=0,requested=0,peak=0;
  let prepared=false,resumePending=false;
- let active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
+ let standby=false,active=false,remoteTrack=null,remoteSource=null,processor=null,silent=null,remoteFrames=0,remotePeak=0;
  let remoteQueueDrops=0,workletLoading=false,bridgeError='',captureMode='waiting',workletFailed=false,inputDrops=0,micResyncs=0,micRate=1,micPending=null,micPendingAt=0,micTimer=null;
  let queue=[],frame=new Int16Array(480),pos=0,phase=0,lastClick=0,clicks=0,lastUnmute=0,unmuteAttempts=0;
  let lastRemoteSpeech=0,lastCallerSpeech=0,lastEndProbe=0,endCandidate='',endSeen=0,endCall=false;
@@ -221,7 +221,7 @@
    queue=[];pos=0;phase=0;remoteFrames=0;remotePeak=0;
  }
  function emitBinary(b){
-   if(!active||!(b instanceof ArrayBuffer)||![960,1920].includes(b.byteLength))return;
+   if(standby||!active||!(b instanceof ArrayBuffer)||![960,1920].includes(b.byteLength))return;
    const samples=new Int16Array(b);remotePeak=0;
    for(const v of samples)remotePeak=Math.max(remotePeak,Math.abs(v)/32768);
    if(remotePeak>(cfg.remoteSpeechThreshold||18)/1000){lastRemoteSpeech=performance.now();endCall=false;}
@@ -258,7 +258,7 @@
    return workletPromise;
  }
  function captureRemote(){
-   if(!active||!remoteTrack||remoteTrack.readyState!=='live'||processor||workletLoading)return;
+   if(standby||!active||!remoteTrack||remoteTrack.readyState!=='live'||processor||workletLoading)return;
    init();const c=context,t=remoteTrack;if(workletFailed){captureFallback(c,t);return;}workletLoading=true;
    // Limit startup waiting. If the packaged module is blocked or slow, preserve working compatibility mode.
    let timeout;Promise.race([loadWorklet(c),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1500);})]).then(ok=>{
@@ -349,7 +349,7 @@
    const data=micPending;micPending=null;if(data)scheduleMic(data);
  }
  function pushBinary(raw){
-   if(!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||![960,1920].includes(raw.byteLength))return;
+   if(standby||!active||!context||context.state!=='running'||!live()||!(raw instanceof ArrayBuffer)||![960,1920].includes(raw.byteLength))return;
    if(raw.byteLength===1920){flushMic();const data=new Int16Array(raw);peak=0;for(const v of data)peak=Math.max(peak,Math.abs(v)/32768);lastCallerFrame=performance.now();if(peak>(cfg.callerSpeechThreshold||45)/1000){lastCallerSpeech=lastCallerFrame;endCall=false;}scheduleMic(data);return;}
    const data=new Int16Array(raw);peak=0;
    for(const v of data)peak=Math.max(peak,Math.abs(v)/32768);
@@ -374,6 +374,16 @@
      const node=context.createBufferSource();node.buffer=buf;node.connect(destination);node.onended=()=>node.disconnect();node.start(next);next+=0.02;packets++;
    }
    return true;
+ }
+ function warmVoice(){
+   if(!prepareMic())return false;
+   if(!active){standby=true;active=true;clicks=0;lastClick=0;}
+   if(!standby)return false;
+   tryVoice();return live()&&!!remoteTrack&&remoteTrack.readyState==='live'&&!!control(cfg.endLabels||[]);
+ }
+ function claimVoice(){
+   if(standby){standby=false;active=false;}
+   return begin();
  }
  function begin(){
    if(active)return true;
@@ -408,12 +418,12 @@
    if(captionTimer!==null){clearTimeout(captionTimer);captionTimer=null;}
    if(textObserver){textObserver.disconnect();textObserver=null;}
    readerHistory=[];readerEvents=[];lastRead=null;callerRead='';paragraphHistory=[];paragraphKeys=new WeakMap();
-   prepared=false;resumePending=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
+   prepared=false;resumePending=false;standby=false;active=false;tracks.forEach(t=>t.stop());tracks=[];
    disconnectRemote();remoteTrack=null;
    if(context&&context.state!=='closed')context.close().catch(()=>{});
    context=null;destination=null;next=0;peak=0;
  }
- Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
+ Object.defineProperty(window,'__kolDigitalMic',{value:Object.freeze({status,prepareMic,fastReady,voiceComposerReady,warmVoice,claimVoice,announceBridge:()=>window.KolPcmV4.postMessage('ready'),begin,tryVoice,push,take,stop,endVoice,readerDiagnostic}),configurable:false,writable:false});
  // Browser activation remains a real user interaction. Never simulate system permission consent.
  document.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;try{init();if(context.state==='suspended')context.resume().then(prepareMic).catch(()=>{});else prepareMic();}catch(e){}},{capture:true,passive:true});
 })();
