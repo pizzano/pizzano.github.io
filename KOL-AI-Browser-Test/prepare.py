@@ -32,13 +32,13 @@ for module in ('app','telephony','privileged'):
 edit(root/'app/build.gradle.kts',[
     ('optimization {\n                enable = true\n            }','isMinifyEnabled = true'),
     ('android {','android {\n    defaultConfig { ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") } }\n    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }'),
-    ('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")'),
-    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.enginev5"'),('versionCode = 8','versionCode = 70'),('versionName = "0.4.3"','versionName = "5.0.0-minimal"')])
-edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL AI V5<')])
+    ('dependencies {','dependencies {\n    implementation("org.java-websocket:Java-WebSocket:1.6.0")'),
+    ('applicationId = "io.github.sparkcyf.voicesipagent"','applicationId = "no.kolgrill.ai.firefoxbridge"'),('versionCode = 8','versionCode = 1'),('versionName = "0.4.3"','versionName = "0.1.0-firefox"')])
+edit(root/'app/src/main/res/values/strings.xml',[('>Voice SIP Agent<','>KØL Firefox<')])
 edit(root/'app/src/main/AndroidManifest.xml',[
     ('        android:name=".GatewayApp"','        android:name=".GatewayApp"\n        android:networkSecurityConfig="@xml/kol_network_security"'),
     ('    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'),
-    ('        <activity\n            android:name=".MainActivity"','        <activity android:name=".KolCallBrowserActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" />\n\n        <activity\n            android:name=".MainActivity"')])
+    ('        <activity\n            android:name=".MainActivity"','        <activity\n            android:name=".MainActivity"')])
 network=root/'app/src/main/res/xml'
 network.mkdir(parents=True,exist_ok=True)
 (network/'kol_network_security.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
@@ -116,7 +116,7 @@ manifest.write_text(xml,encoding='utf-8')
 for module in ('sip','sip-pjsua2'):
     shutil.rmtree(root/module)
 # Compile only the live phone/browser stack, not the historical SMS/print/summary/STT screens.
-lite = {'KolAudioPolicy','KolNativeAudio','KolExtensionConfig','KolVoiceGreeting','KolBrowserEndpoint','KolBrowserScreen','KolInlineCall','KolDigitalMicHarness','KolWarmBrowser','KolWarmRelay','KolWorkletAsset','KolPcm','KolAudioDiagnostic','KolCallBrowserActivity'}
+lite = {'KolAudioPolicy','KolNativeAudio','KolExtensionConfig','KolBrowserEndpoint','KolBrowserScreen','KolPcm','KolAudioDiagnostic','KolFirefoxBridge'}
 for source in (HERE/'overlay').glob('*.kt'):
     code=source.read_text(encoding='utf-8')
     if source.stem in lite:
@@ -134,8 +134,7 @@ if not (app/'KolConsentAudio.kt').exists(): raise RuntimeError('Required consent
 for source in app.glob('*.kt'):
     if re.search(r'(?m)^import .*\\.(?:sip|pjsua2)\\.',source.read_text(encoding='utf-8')):
         raise RuntimeError('Unexpected legacy SIP dependency: '+source.name)
-assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'overlay/digital-mic.js',assets/'kol-digital-mic.js');shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js')
-shutil.copy2(HERE/'overlay/kol-capture-worklet.js',assets/'kol-capture-worklet.js')
+assets=root/'app/src/main/assets';assets.mkdir(exist_ok=True);shutil.copy2(HERE/'v4/engine-settings.js',assets/'kol-v2-default-settings.js')
 native=root/'app/src/main/cpp';native.mkdir(parents=True,exist_ok=True)
 for f in (HERE/'native').glob('*'):
     if f.name in ('CMakeLists.txt','kolpcm.cpp') and f.is_file():shutil.copy2(f,native/f.name)

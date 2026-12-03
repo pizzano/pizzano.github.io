@@ -27,9 +27,9 @@ import kotlinx.coroutines.delay
     val h by rt.health.collectAsState()
     val cur by rt.settingsFlow.collectAsState()
     remember{KolBrowserBus.selectDigital(true);true}
-    DisposableEffect(Unit){onDispose{KolWarmBrowser.clear();KolBrowserBus.disarm();rt.setTakeover(false)}}
+    DisposableEffect(Unit){onDispose{KolFirefoxBridge.stop();KolBrowserBus.disarm();rt.setTakeover(false)}}
     var tick by remember{mutableIntStateOf(0)}
-    fun snapshot():List<Any?>{val a=KolBrowserBus.session;return listOf(a?.id,a?.answered,a?.voiceReady,a?.browserDetail,a?.connectedInMs,a?.outputDrops,a?.browserDrops,a?.outputUnderruns,KolBrowserBus.ready(),KolBrowserBus.status,KolBrowserBus.lastConnectionMs,KolBrowserBus.lastDrops,KolBrowserBus.lastUnderruns,KolWarmBrowser.status,KolWarmBrowser.isReady(),ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO))}
+    fun snapshot():List<Any?>{val a=KolBrowserBus.session;return listOf(a?.id,a?.answered,a?.voiceReady,a?.browserDetail,a?.connectedInMs,a?.outputDrops,a?.browserDrops,a?.outputUnderruns,KolBrowserBus.ready(),KolBrowserBus.status,KolBrowserBus.lastConnectionMs,KolBrowserBus.lastDrops,KolBrowserBus.lastUnderruns,KolFirefoxBridge.status,KolFirefoxBridge.isReady(),ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO))}
     LaunchedEffect(Unit){var previous=snapshot();while(true){delay(if(KolBrowserBus.session==null)1000L else 750L);val next=snapshot();if(previous!=next){previous=next;tick++}}}
     DisposableEffect(Unit){val main=Handler(Looper.getMainLooper());val listener:()->Unit={main.post{tick++};Unit};KolBrowserBus.observe(listener);onDispose{KolBrowserBus.unobserve(listener)}}
     val activeSession=remember(tick){KolBrowserBus.session}
@@ -91,7 +91,7 @@ import kotlinx.coroutines.delay
     LaunchedEffect(Unit){runCatching{rt.shizuku.start()}}
     LaunchedEffect(Unit){while(true){if(KolExtensionConfig.idle())KolExtensionConfig.refresh(ctx);delay(300000)}}
     val gatewayReady=cur.takeover&&h.cellularReady&&oneSim&&armed
-    val ready=connected&&h.holdsDialer&&oneSim&&announcementReady&&gatewayReady&&KolWarmBrowser.isReady()
+    val ready=connected&&h.holdsDialer&&oneSim&&announcementReady&&gatewayReady&&KolFirefoxBridge.isReady()
     val gold=Color(0xFFF3D477)
     val mint=Color(0xFF9FE2B5)
     val muted=Color(0xFFA9C5BD)
@@ -99,9 +99,7 @@ import kotlinx.coroutines.delay
     val dark=Color(0xFF062D25)
     var popup by remember{mutableStateOf(false)}
     var testNumber by remember{mutableStateOf("")}
-    val host=remember{android.widget.FrameLayout(ctx)}
-    val controller=remember{KolInlineCall(ctx,host)}
-    DisposableEffect(controller){onDispose{controller.close()}}
+    LaunchedEffect(Unit){KolFirefoxBridge.start(ctx.applicationContext)}
     fun stopSystem(){
         stopped=true;KolBrowserBus.disarm();setTakeover(false);tick++
     }
@@ -115,7 +113,7 @@ import kotlinx.coroutines.delay
         Column(Modifier.fillMaxSize()){
           Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-              Text("KØL AI V5",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+              Text("KØL Firefox",color=gold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
               TextButton(onClick={popup=true}){Text("⚙ Ayarlar")}
             }
             Text(when{activeSession!=null->"● Görüşme aktif";stopped->"○ Sistem durdu";ready->"● Aramaya hazır";else->"○ Hazırlanıyor"},color=if(ready||activeSession!=null)mint else gold,style=MaterialTheme.typography.titleMedium)
@@ -123,7 +121,7 @@ import kotlinx.coroutines.delay
               Text("Shizuku "+if(connected)"✓" else "○",color=if(connected)mint else muted,style=MaterialTheme.typography.bodySmall)
               Text("Telefon "+if(h.holdsDialer)"✓" else "○",color=if(h.holdsDialer)mint else muted,style=MaterialTheme.typography.bodySmall)
               Text("SIM "+if(oneSim)"✓" else "○",color=if(oneSim)mint else muted,style=MaterialTheme.typography.bodySmall)
-              Text("ChatGPT "+if(KolWarmBrowser.isReady()||activeSession?.voiceReady==true)"✓" else "○",color=muted,style=MaterialTheme.typography.bodySmall)
+              Text("ChatGPT "+if(KolFirefoxBridge.isReady()||activeSession?.voiceReady==true)"✓" else "○",color=muted,style=MaterialTheme.typography.bodySmall)
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
               OutlinedButton(onClick={runCatching{rt.shizuku.start();rt.shizuku.requestPermission()}.onFailure{notice="Shizuku izni gerekli"}},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Shizuku",style=MaterialTheme.typography.labelSmall)}
@@ -137,10 +135,14 @@ import kotlinx.coroutines.delay
               }
             }
             Button(onClick={copyReport()},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(4.dp)){Text("Performans raporu")}
-            Text(a?.browserDetail?:if(!announcementReady)"Telefon ayarlarında kısa bilgilendirme kaydı gerekli" else KolWarmBrowser.status,color=muted,style=MaterialTheme.typography.labelSmall,maxLines=2)
+            Text(a?.browserDetail?:if(!announcementReady)"Telefon ayarlarında kısa bilgilendirme kaydı gerekli" else KolFirefoxBridge.status,color=muted,style=MaterialTheme.typography.labelSmall,maxLines=2)
             if(notice.isNotBlank())Text(notice,color=gold,style=MaterialTheme.typography.labelSmall,maxLines=1)
           }
-          androidx.compose.ui.viewinterop.AndroidView(factory={host},modifier=Modifier.weight(1f).fillMaxWidth())
+          Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Button(onClick={runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://chatgpt.com/")).setPackage("org.mozilla.firefox"))}.onFailure{notice="Firefox açılmadı"}},modifier=Modifier.fillMaxWidth()){Text("Firefox'u aç")}
+            OutlinedButton(onClick={(ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("KØL pairing",KolFirefoxBridge.token));notice="Eşleştirme kodu kopyalandı"},modifier=Modifier.fillMaxWidth()){Text("Eşleştirme kodunu kopyala")}
+            Text("Firefox eklentisine kodu gir, ChatGPT sayfasını yenile ve Voice'u elle aç.")
+          }
         }
       }
       if(popup)AlertDialog(onDismissRequest={popup=false},title={Text("Ayarlar")},text={
@@ -153,7 +155,6 @@ import kotlinx.coroutines.delay
          OutlinedButton(enabled=editable&&!recording,onClick={if(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)recordAnnouncement() else requestMic.launch(android.Manifest.permission.RECORD_AUDIO)}){Text(if(recording)"Kaydediliyor" else "Bilgilendirme kaydet")}
          HorizontalDivider()
          OutlinedButton(enabled=activeSession==null,onClick={KolExtensionConfig.refresh(ctx){notice=it}}){Text("Prompt güncelle")}
-         OutlinedButton(enabled=activeSession==null,onClick={KolWarmBrowser.clear();KolWarmBrowser.ensure(ctx);popup=false}){Text("ChatGPT yenile")}
          Text("İsteğe bağlı test ses kaydı")
          OutlinedTextField(value=testNumber,onValueChange={testNumber=it},label={Text("Test arayan numara")},singleLine=true)
          OutlinedButton(enabled=activeSession==null,onClick={runCatching{KolAudioDiagnostic.arm(testNumber);notice="Tek test araması hazır (2 dk)"}.onFailure{notice=it.message?:"Test hatası"}}){Text("Ses kaydı için tek test hazırla")}

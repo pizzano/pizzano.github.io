@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 // A remotely editable JS data file, not arbitrary code in the authenticated browser.
 // Versioned, bounded data only. The last valid copy is cached. No arbitrary remote code.
 internal object KolExtensionConfig {
-    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-v5-minimal/KOL-AI-Browser-Test/v4/engine-settings.js"
+    private const val URL_STRING="https://raw.githubusercontent.com/pizzano/pizzano.github.io/kol-ai-firefox-minimal/KOL-AI-Browser-Test/v4/engine-settings.js"
     private const val PREFIX="window.KolSettings = "
     private const val DEFAULT="Hei, KØL Grill og Pizza, vær så god!"
     private const val DEFAULT_PROMPT="Du er KØL Grill & Pizzas telefonassistent. Hils straks. Snakk norsk, kort og naturlig. Ta imot bestillingen. Still ett spørsmål om gangen. Ikke foreslå ekstra varer. Bekreft bestillingen. Avslutt med «Takk for bestillingen. Ha det bra!». Ikke gjett meny eller priser."

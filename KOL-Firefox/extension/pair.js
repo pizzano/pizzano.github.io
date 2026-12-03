@@ -1,0 +1,3 @@
+const token=document.getElementById('token'),status=document.getElementById('status');
+document.getElementById('save').onclick=async()=>{const t=token.value.trim();if(!/^[0-9a-f]{32}$/.test(t)){status.textContent='32 karakterli kod gerekli.';return;}await browser.storage.local.set({token:t});token.value='';status.textContent='Kaydedildi. ChatGPT sekmesini yenile ve Voice’u elle aç.';};
+document.getElementById('stop').onclick=async()=>{await browser.storage.local.remove('token');status.textContent='Bağlantı kesildi.';};

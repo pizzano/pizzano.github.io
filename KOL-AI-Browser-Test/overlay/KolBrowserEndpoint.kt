@@ -107,7 +107,7 @@ internal object KolBrowserBus {
     }
     @Synchronized fun ready():Boolean=enabled||session!=null
     @Synchronized fun begin(number:String):Session?{
-        if(!enabled||session!=null||!digital)return null
+        if(!enabled||session!=null||!digital||!KolFirefoxBridge.isReady())return null
         if(summarySessionId!=null){summarySessionId=null;summaryStatus="Önceki özet yeni arama nedeniyle durduruldu • mevcut taslak kontrol edilmeli"}
         return Session(number).also{session=it;status="Gelen arama • 300 ms sonra cevaplanacak";changed()}
     }
@@ -274,19 +274,6 @@ internal class KolBrowserEndpoint(private val pcm:PcmFormat,private val app:Cont
                             s.browserDetail="Arama cevaplandı • hazır Voice kullanılıyor"
                             KolBrowserBus.status="Arama açık • ChatGPT bağlantısı bekleniyor"
                             publishMedia(port)
-                            main.post{
-                                val callSession=s ?: return@post
-                                if(KolBrowserBus.session!==callSession||!callSession.answered)return@post
-                                if(app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==true){
-                                    callSession.browserDetail="Telefon kilitli • kilidi aç ve ChatGPT düğmesine bas"
-                                    return@post
-                                }
-                                if(KolSingleScreenHost.attached)return@post
-                                runCatching{app.startActivity(Intent(app,KolCallBrowserActivity::class.java)
-                                    .putExtra("session_id",callSession.id)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-                                    .onFailure{callSession.browserDetail="ChatGPT otomatik açılamadı • elle aç"}
-                            }
                         }
                     }
                 }else if(!s.transferAllowed||!s.voiceReady){

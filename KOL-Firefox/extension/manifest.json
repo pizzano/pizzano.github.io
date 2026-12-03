@@ -1,0 +1,57 @@
+{
+  "manifest_version": 2,
+  "name": "KØL Firefox Bridge",
+  "version": "0.1.0",
+  "description": "Local, explicitly paired experimental audio bridge for ChatGPT Voice.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "kol-bridge@kolgrill.no",
+      "strict_min_version": "128.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "https://chatgpt.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_action": {
+    "default_title": "KØL Bridge",
+    "default_popup": "pair.html"
+  },
+  "options_ui": {
+    "page": "pair.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "relay.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    "pcm-worklet.js"
+  ]
+}
