@@ -24,7 +24,7 @@
  let splitThanksAt=0,splitThanksSource='',splitThanksCallerAt=0;
  const captionIds=cfg.captionTestIds||['voice-commentary-message'];
  const thanks=(cfg.completionPhrases||['Takk for bestillingen']).map(normalize);
- const goodbyes=(cfg.farewellPhrases||['Ha det','Ha det bra','Ha en fin dag','Ha en god dag','Ha en fin kveld','Vi ses']).map(normalize);
+ const goodbyes=[...new Set([...["Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Ha en god kveld","Ha en hyggelig kveld","Ha en fin helg","God helg","Vi snakkes","Vi ses","Takk for samtalen"],...(cfg.farewellPhrases||[])].map(normalize))];
  const suffix=(t,v)=>t===v||t.endsWith(' '+v);
  // Observe actual DOM updates rather than relying on the 200 ms closing poll.
  // Only recognized assistant channels can arm a close; unknown text is diagnostic-only.
@@ -178,13 +178,13 @@
      // Accept only the explicit completion fragment immediately followed by a configured farewell.
      const split=goodbyes.some(v=>suffix(t,'for bestillingen '+v));
      // Strictly match the remainder of a configured full closing phrase.
-     // No bare goodbye, no guessed text and no old prefix.
+     // A terminal assistant farewell is sufficient; no order completion is required.
      const joinedSplit=splitThanksAt>0&&event.at>=splitThanksAt&&event.at-splitThanksAt<=6000&&event.source===splitThanksSource&&
        lastCallerSpeech>=splitThanksCallerAt&&
        endings.some(v=>v.startsWith('takk ')&&t===v.slice(5)&&(v==='takk for samtalen ha det bra'||!!orderDraft));
      const priorThanks=lastThanksAt>0&&now-lastThanksAt<=12000&&lastCallerSpeech<=lastThanksAt;
      if(freshSpeech&&complete)lastThanksAt=now;
-     if(freshSpeech&&(full||joinedSplit||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&(split||(short&&(complete||priorThanks)))))&&lastRemoteSpeech>=lastCallerSpeech){
+     if(freshSpeech&&(full||joinedSplit||short||(!['Onaylı seçici','Voice transcript'].includes(event.source)&&split))&&lastRemoteSpeech>=lastCallerSpeech){
        endCandidate=t;endSeen=now;endCall=false;
      }else{
        resetEnd();

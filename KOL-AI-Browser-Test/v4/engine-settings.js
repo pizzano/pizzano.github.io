@@ -13,7 +13,7 @@ window.KolSettings = {
   "micLeadMs": 120,
   "outputBufferFrames": 10,
   "pollMs": 15,
-  "revision": 20,
+  "revision": 21,
   "autoUnmute": true,
   "startLabels": [
     "Start Voice",
@@ -85,7 +85,18 @@ window.KolSettings = {
     "Takk for samtalen"
   ],
   "farewellPhrases": [
-    "Ha det bra"
+    "Ha det",
+    "Ha det bra",
+    "Ha en fin dag",
+    "Ha en god dag",
+    "Ha en fin kveld",
+    "Ha en god kveld",
+    "Ha en hyggelig kveld",
+    "Ha en fin helg",
+    "God helg",
+    "Vi snakkes",
+    "Vi ses",
+    "Takk for samtalen"
   ],
   "summaryEnabled": false,
   "summaryPrompt": "Lag et kort, presist kjøkkenutkast fra KUN denne telefonsamtalen. Ta med antall, produktnavn, størrelse, endringer og avtalt hentetid. Ikke gjett. Ikke ta med personopplysninger. Marker confirmed true bare hvis kunden bekreftet hele siste bestilling. Hvis ingen bestilling, bruk tom items. Uklarheter i uncertainty. Ingen pris hvis ikke sikkert. Svar kun i det angitte formatet.",

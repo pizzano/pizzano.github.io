@@ -16,14 +16,19 @@ function utter(at,text){now=at;n.innerText=n.textContent=text;api.remote(at);api
 function quiet(at){now=at;api.frames(at);return api.check();}
 function prefix(){utter(1000,"Én stor kebab-pizza. Stemmer det");assert.equal(api.draft(),"Én stor kebab-pizza.");utter(3000,"Én stor kebab-pizza. Stemmer det?\n\nTakk");}
 reset();prefix();now=3300;api.caller(now);api.frames(now);api.check();utter(3800,"for bestillingen. Ha");utter(4200,"for bestillingen. Ha det b");assert.equal(utter(4600,"for bestillingen. Ha det bra"),false);assert.equal(quiet(6800),true,"reported split sequence closes only after quiet");
-reset();utter(1000,"Én stor kebab-pizza. Stemmer det");utter(2000,"for bestillingen. Ha det bra");assert.equal(quiet(4300),false,"no prefix");
-reset();prefix();utter(11000,"for bestillingen. Ha det bra");assert.equal(quiet(13200),false,"expired prefix");
-reset();prefix();utter(4000,"Ha det bra");assert.equal(quiet(6300),false,"bare goodbye");
+reset();utter(1000,"Én stor kebab-pizza. Stemmer det");utter(2000,"for bestillingen. Ha det bra");assert.equal(quiet(4300),true,"terminal farewell without prefix");
+reset();prefix();utter(11000,"for bestillingen. Ha det bra");assert.equal(quiet(13200),true,"terminal farewell after expired prefix");
+reset();prefix();utter(4000,"Ha det bra");assert.equal(quiet(6300),true,"bare goodbye");
 reset();prefix();utter(4000,"for bestillingen. Ha det bra");now=4700;api.caller(now);api.frames(now);api.check();assert.equal(quiet(7100),false,"caller interrupts after farewell");
 reset();prefix();mode="user";utter(4000,"for bestillingen. Ha det bra");assert.equal(quiet(6300),false,"user text rejected");
 reset();utter(1000,"Takk for bestillingen. Ha det bra!");assert.equal(quiet(3300),true,"complete phrase still works");
 reset();utter(1000,"Takk for samtalen. Ha det bra!");assert.equal(quiet(3300),true,"no order farewell");
 reset();utter(1000,"Takk");utter(1800,"for samtalen. Ha det bra!");assert.equal(quiet(4000),true,"split no order farewell");
-reset();utter(1000,"Takk");utter(1800,"for bestillingen. Ha det bra!");assert.equal(quiet(4000),false,"order split requires readback");
-reset();utter(1000,"Ha det bra!");assert.equal(quiet(3300),false,"bare greeting not terminal");
-console.log("Eleven closing sequence tests passed");
+reset();utter(1000,"Takk");utter(1800,"for bestillingen. Ha det bra!");assert.equal(quiet(4000),true,"order readback no longer required for farewell");
+reset();utter(1000,"Ha det bra!");assert.equal(quiet(3300),true,"standalone goodbye is terminal");
+for(const phrase of ["Ha det","Ha det bra","Ha en fin dag","Ha en god dag","Ha en fin kveld","Ha en god kveld","Ha en hyggelig kveld","Ha en fin helg","God helg","Vi snakkes","Vi ses","Takk for samtalen"]){reset();assert.equal(utter(1000,phrase+"!"),false,"must wait for quiet");assert.equal(quiet(3300),true,phrase);}
+reset();mode="user";utter(1000,"Ha det!");assert.equal(quiet(3300),false,"caller farewell cannot arm closure");
+reset();utter(1000,"Ha det bra!");now=1800;api.caller(now);api.frames(now);api.check();assert.equal(quiet(4300),false,"caller interruption cancels standalone farewell");
+reset();utter(1000,"Ha det bra, men vil du ha noe mer?");assert.equal(quiet(3300),false,"nonterminal farewell rejected");
+reset();utter(1000,"Ha det!");now=3300;assert.equal(api.check(),false,"stale media cannot close");
+console.log("27 closing sequence tests passed");

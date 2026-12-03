@@ -153,6 +153,7 @@ internal class KolDigitalMicHarness(ctx:Context, private val session:KolBrowserB
                         session.browserDrops=state?.optLong("remoteQueueDrops")?:0L
                         if(error.isNotBlank()&&!session.voiceReady)report(error) else if(session.voiceReady&&capture.isNotBlank())report("Çift yön hazır • "+capture+" • Giriş: "+inCount+" / Dönüş: "+outCount+" • Tampon: "+session.nativeAudio.size()+"/"+session.targetBufferFrames+" • Kesinti: "+session.outputUnderruns+" • Kayıp: "+(session.outputDrops+session.browserDrops))
                         session.diagnostic?.browser(outCount)
+                        session.diagnostic?.closing(state?.optString("endStatus").orEmpty(),state?.optBoolean("endCall")==true)
                         session.diagnostic?.worklet(state?.optString("workletLoadError").orEmpty(),state?.optLong("workletLoadMs")?:0L,state?.optDouble("renderClockGap")?:0.0,state?.optLong("renderSeq")?:0L,state?.optDouble("deliveryGap")?:0.0,state?.optDouble("renderDelayMax")?:0.0)
                         session.diagnostic?.microphone(state?.optLong("inputDrops")?:0L,state?.optLong("micResyncs")?:0L,state?.optDouble("micRate",1.0)?:1.0,state?.optString("captureMode").orEmpty())
                         if(session.micReady&&pcmReply!=null&&sendPending.compareAndSet(false,true))handler.post(sendInput)
