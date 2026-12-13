@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Web Voice • Test 1.0.0</title>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Web Voice • Test 1.0.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10151e;color:#eef3fa;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100dvh}main{width:min(94vw,420px);padding:24px;background:#192230;border:1px solid #344156;border-radius:22px}h1{font-size:24px;margin:0 0 8px}p,small{color:#b7c3d5;line-height:1.5}label{display:block;margin:12px 0 5px}input,textarea,button{font:inherit;width:100%;border-radius:12px;padding:12px}input,textarea{background:#10151e;color:white;border:1px solid #41516a}button{background:#2866cf;color:white;border:0;font-weight:700;margin-top:12px}button:disabled{opacity:.4}#stop{background:#883b47}#orb{margin:24px auto;width:90px;height:90px;border-radius:50%;display:grid;place-items:center;background:#263c56;font-size:34px}#orb.live{background:#146b55;box-shadow:0 0 0 12px #146b5533}#status{min-height:50px;white-space:pre-wrap}audio{width:100%;margin-top:10px}details{margin-top:16px}
 </style></head><body><main>
-<h1>AI Web Voice</h1><small id="role"></small><div id="orb">🎙</div><p id="status" role="status">Önce özel test hesabıyla bağlan.</p>
+<h1>AI Web Voice</h1><small id="role"></small><div id="orb">🎙</div><p id="status" role="status">KØL Firebase bağlantısı hazırlanıyor…</p>
 <button id="start" disabled>Konuşmaya başla</button><button id="stop" disabled>Görüşmeyi bitir</button><audio id="audio" autoplay controls></audio>
-<details id="settings" open><summary>Özel test bağlantısı</summary><label>Firebase web config (JSON)</label><textarea id="config" rows="4" placeholder='{"apiKey":"…","databaseURL":"…","projectId":"…","appId":"…"}'></textarea><label>Test e-posta</label><input id="email" type="email" autocomplete="username"><label>Test şifresi</label><input id="password" type="password" autocomplete="current-password"><button id="login">Bağlan</button></details>
-<p><small>1.0.0 — Yalnız kişisel iki cihaz testi. Ses WebRTC üzerinden gider. APK, gelen sesi geri döndüren yankı testidir; ChatGPT Voice bağlı değildir.</small></p></main>
+<details id="settings" open><summary>İlk kurulum • KØL Firebase</summary><p><small>Mevcut KØL AI veritabanı önceden seçildi. İlk kullanımda aynı projeye ait Web App yapılandırmasını ve yalnızca test hesabını gir. Kendi cihazında giriş oturumu hatırlanır.</small></p><label>Firebase web config (JSON)</label><textarea id="config" rows="4" placeholder='{"apiKey":"…","databaseURL":"…","projectId":"…","appId":"…"}'></textarea><label>Test e-posta</label><input id="email" type="email" autocomplete="username"><label>Test şifresi</label><input id="password" type="password" autocomplete="current-password"><button id="login">Bağlan</button><button id="logout" hidden>Test hesabından çık</button></details>
+<p><small>1.0.1 — Yalnız kişisel iki cihaz testi. Ses WebRTC üzerinden gider. APK, gelen sesi geri döndüren yankı testidir; ChatGPT Voice bağlı değildir.</small></p></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {getAuth,signInWithEmailAndPassword,inMemoryPersistence,setPersistence} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {getDatabase,ref,onValue,runTransaction,update} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import {getAuth,signInWithEmailAndPassword,browserLocalPersistence,setPersistence,signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {getDatabase,ref,onValue,runTransaction,get} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 const $=id=>document.getElementById(id),host=location.hash==='#host' && typeof window.NativeHost?.postMessage==='function';
 $('role').textContent=host?'APK • Yankı testi':'Web • Kişisel ses testi';
 $('start').hidden=host;
-let db,room,pc,stream,ctx,gainNode,sourceNode,id=null,phase='',off,expiry,online=false,busy=false,remoteReady=false;
+let auth,app,db,room,pc,stream,ctx,gainNode,sourceNode,id=null,phase='',off,expiry,online=false,busy=false,remoteReady=false;
 const status=s=>$('status').textContent=s,live=v=>$('orb').classList.toggle('live',v);
 const err=e=>status('Hata: '+(e?.message||e));
 const now=()=>Date.now(), limit=300000;
@@ -25,7 +25,40 @@ async function end(message='Görüşme bitti.'){const sid=id;localClose();status
 function peer(sid){const p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});pc=p;p.onconnectionstatechange=()=>{if(pc!==p||id!==sid)return; if(p.connectionState==='connected'){live(true);status(host?'WebRTC yankı testi bağlı.':'Ses bağlantısı kuruldu • yankı testi');}else if(p.connectionState==='failed'||p.connectionState==='closed')void end('Ses bağlantısı kesildi.');};return p;}
 async function gather(p){if(p.iceGatheringState==='complete')return;await new Promise((resolve,reject)=>{let t;const f=()=>{if(p.iceGatheringState==='complete'){clearTimeout(t);p.removeEventListener('icegatheringstatechange',f);resolve();}};p.addEventListener('icegatheringstatechange',f);t=setTimeout(()=>{p.removeEventListener('icegatheringstatechange',f);reject(new Error('ICE zaman aşımı; aynı Wi-Fi ile deneyin.'));},10000);f();});}
 function arm(sid){expiry=setTimeout(()=>{if(id===sid)void end('Test süresi doldu.');},limit);}
-$('login').onclick=async()=>{if(online)return;$('login').disabled=true;try{if(host){ctx??=new AudioContext();await ctx.resume();}const config=JSON.parse($('config').value);if(!config.databaseURL||!config.apiKey||!config.projectId)throw Error('Firebase config eksik.');const app=initializeApp(config,'test-'+crypto.randomUUID());const auth=getAuth(app);await setPersistence(auth,inMemoryPersistence);const u=await signInWithEmailAndPassword(auth,$('email').value,$('password').value);$('password').value='';db=getDatabase(app);room=ref(db,'aiweb-test/'+u.user.uid+'/session');online=true;$('settings').open=false;buttons();status(host?'APK hazır. Web isteği bekleniyor.':'Hazır. APK aynı test hesabıyla bağlı olmalı.');off=onValue(room,s=>{void receive(s.val()).catch(async e=>{await end('Bağlantı hatası: '+e.message);});},e=>{online=false;localClose();err(e);});}catch(e){err(e);$('login').disabled=false;}};
+const BASE_CONFIG={databaseURL:'https://kol-grill-pizza-default-rtdb.firebaseio.com',projectId:'kol-grill-pizza'};
+const STORAGE_KEY='aiweb-personal-config-v101';
+function savedConfig(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||BASE_CONFIG;}catch{return BASE_CONFIG;}}
+$('config').value=JSON.stringify(savedConfig(),null,2);
+function readConfig(){
+ const c=JSON.parse($('config').value);
+ if(c.databaseURL?.replace(/\/$/,'')!==BASE_CONFIG.databaseURL||c.projectId!==BASE_CONFIG.projectId)throw Error('Bu test yalnız kol-grill-pizza Firebase projesini kullanır.');
+ if(!c.apiKey||!c.appId)throw Error('KØL Firebase Web App yapılandırmasında apiKey ve appId eksik.');
+ const {apiKey,appId,authDomain,messagingSenderId,storageBucket,measurementId}=c;
+ return Object.fromEntries(Object.entries({...BASE_CONFIG,apiKey,appId,authDomain,messagingSenderId,storageBucket,measurementId}).filter(([,v])=>typeof v==='string'&&v.length));
+}
+async function connect(manual=false){
+ if(online)return;
+ $('login').disabled=true;
+ try{
+  if(host){ctx??=new AudioContext();if(manual)await ctx.resume();else void ctx.resume().catch(()=>{});}
+  const config=readConfig();
+  if(!app){app=initializeApp(config,'aiweb-kol-personal-v101');auth=getAuth(app);await setPersistence(auth,browserLocalPersistence);}
+  await auth.authStateReady();
+  if(!auth.currentUser&&manual){await signInWithEmailAndPassword(auth,$('email').value,$('password').value);$('password').value='';}
+  if(!auth.currentUser){status('İlk kurulum: özel test hesabına giriş yap.');return;}
+  if(host&&ctx.state!=='running'){status('Test hesabı hatırlandı. APK ses motorunu etkinleştirmek için Bağlan düğmesine dokun.');return;}
+  db=getDatabase(app);room=ref(db,'aiweb-test/'+auth.currentUser.uid+'/session');
+  await get(room);
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(config));}catch{}
+  online=true;$('settings').open=false;$('logout').hidden=false;buttons();
+  status(host?'APK hazır. Web isteği bekleniyor.':'Hazır. APK aynı test hesabıyla bağlı olmalı.');
+  off=onValue(room,s=>{void receive(s.val()).catch(async e=>{await end('Bağlantı hatası: '+e.message);});},e=>{online=false;localClose();err(e);});
+ }catch(e){err(e);$('settings').open=true;}
+ finally{$('login').disabled=online;}
+}
+$('login').onclick=()=>void connect(true);
+$('logout').onclick=async()=>{try{if(id)await end();off?.();off=null;online=false;localClose();if(auth)await signOut(auth);$('logout').hidden=true;$('login').disabled=false;$('settings').open=true;status('Test oturumu kapatıldı.');}catch(e){err(e);}};
+if(savedConfig().apiKey&&savedConfig().appId)void connect();else status('KØL Firebase seçildi. İlk kurulum için Web App config gerekli.');
 $('start').onclick=async()=>{if(!online||id||busy)return;busy=true;buttons();let sid=crypto.randomUUID();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('HTTPS ve mikrofon izni gerekli.');stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});const tx=await runTransaction(room,x=>x&&x.state!=='ended'&&now()-x.createdAt<limit?undefined:{id:sid,state:'requested',createdAt:now()},{applyLocally:false});if(!tx.committed)throw Error('Başka test oturumu açık.');id=sid;phase='offering';arm(sid);buttons();status('APK çağrılıyor…');const p=peer(sid);stream.getTracks().forEach(t=>p.addTrack(t,stream));p.ontrack=e=>{if(pc!==p)return;$('audio').srcObject=e.streams[0]||new MediaStream([e.track]);$('audio').play().catch(()=>status('Sesi oynatmak için ses kontrolüne dokun.'));};await p.setLocalDescription(await p.createOffer());await gather(p);if(id!==sid)return;await patch(sid,{offer:{type:p.localDescription.type,sdp:p.localDescription.sdp}});phase='waiting';}catch(e){if(id===sid)await end('Hata: '+e.message);else{localClose();err(e);}}};
 async function receive(x){
  if(!x||x.state==='ended'){if(id){localClose();status('Görüşme bitti.');}return;}
