@@ -12,8 +12,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
 <script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
-<script src="./admin/approval-integrations.min.js?v=cd6cda6d61f6a133" defer></script>
-<script src="./admin/orders.min.js?v=09a79804c5887077" defer></script>
+<script src="./admin/approval-integrations.min.js?v=5eb1c9365ea89870" defer></script>
+<script src="./admin/orders.min.js?v=ab2f495576f6e159" defer></script>
 </head>
 <body>
 <header class="orders-head">
@@ -51,7 +51,8 @@
    <button id="integrationProbe" type="button">Kontroller lagret Epson (uten papir)</button>
    <label class="orders-sound-toggle"><input type="checkbox" id="integrationSms"> SMS ved godkjenning</label>
    <label class="orders-sound-toggle"><input type="checkbox" id="integrationEmail"> E-post ved godkjenning</label>
-   <label for="integrationWebhook">BETA Apps Script Web App URL</label><input type="url" id="integrationWebhook" placeholder="https://script.google.com/macros/s/…/exec">
+   <label for="integrationSmsWebhook">BETA SMS Web App URL</label><input type="url" id="integrationSmsWebhook" placeholder="https://script.google.com/macros/s/…/exec">
+   <label for="integrationEmailWebhook">BETA e-post Web App URL</label><input type="url" id="integrationEmailWebhook" placeholder="https://script.google.com/macros/s/…/exec">
    <button id="integrationSave" type="button">Lagre på denne enheten</button>
    <p id="integrationMessage" role="status" aria-live="polite">Ingen periodiske sjekker. Varsler sendes kun etter godkjenning.</p>
   </section>

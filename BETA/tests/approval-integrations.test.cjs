@@ -1,10 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const integration=require('../admin/approval-integrations.js'),epson=require('../admin/epson.js');
-const endpoint='https://script.google.com/macros/s/test_deployment/exec',eventId='01234567-89ab-4def-8abc-0123456789ab';
+const endpoint='https://script.google.com/macros/s/test_sms/exec',emailEndpoint='https://script.google.com/macros/s/test_email/exec',eventId='01234567-89ab-4def-8abc-0123456789ab';
 const order={id:'ord_1798110000000_aabbccddeeff',status:'godkjent',acceptedAt:1798110000000,expectedReadyAt:1798111200000,
  name:'Testkunde',phone:'+4740000000',email:'test@example.invalid',pickup:{mode:'asap'},prepMinutes:20,total:458,
  pizzaBonus:{index:0,discount:250},items:[{name:'Pizza',qty:2,unitPrice:354,size:{label:'Stor'},choices:[{group:'Saus',options:[{label:'Hvitløkssaus',count:2,price:30}]}],removedIngredients:['Løk'],quickNotes:['Uten salt'],comment:'Ekstra sprø'}]};
-const config=integration.normalizeConfig({host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:true,sms:true,email:true,webhook:endpoint});
+const config=integration.normalizeConfig({host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:true,sms:true,email:true,smsWebhook:endpoint,emailWebhook:emailEndpoint});
 test('approval job includes independent channels; no email is skipped; disabled channels stay disabled',()=>{
  assert.deepEqual(Object.keys(integration.prepare(order,config,eventId,order.acceptedAt)).sort(),['acceptedAt','email','eventId','print','sms']);
  const event=integration.prepare(order,config,eventId,order.acceptedAt);
@@ -15,17 +15,19 @@ test('approval job includes independent channels; no email is skipped; disabled 
 });
 test('only private LAN printer and known Apps Script HTTPS endpoints accepted',()=>{
  assert.throws(()=>integration.normalizeConfig({...config,host:'8.8.8.8'}));
- assert.throws(()=>integration.normalizeConfig({...config,webhook:'https://example.com/exec'}));
- assert.throws(()=>integration.normalizeConfig({...config,webhook:'https://script.google.com/macros/s/test/exec?x=1'}));
+ assert.throws(()=>integration.normalizeConfig({...config,smsWebhook:'https://example.com/exec'}));
+ assert.throws(()=>integration.normalizeConfig({...config,emailWebhook:'https://script.google.com/macros/s/test/exec?x=1'}));
 });
 test('webhook sends only ID and approval nonce after approval, never personal data or print job',async()=>{
  const events=integration.prepare(order,config,eventId,order.acceptedAt),calls=[];
  const fetcher=async(url,options)=>{calls.push({url,options});return {type:'opaque'}};
  assert.equal(await integration.dispatch({...order,integrations:events},config,fetcher),true);
- assert.deepEqual(JSON.parse(calls[0].options.body),{orderId:order.id,eventId,kind:'accepted'});
+ assert.deepEqual(JSON.parse(calls[0].options.body),{orderId:order.id,eventId,kind:'accepted',channel:'sms'});
+ assert.deepEqual(JSON.parse(calls[1].options.body),{orderId:order.id,eventId,kind:'accepted',channel:'email'});
+ assert.deepEqual(calls.map(x=>x.url),[endpoint,emailEndpoint]);
  assert.equal(await integration.dispatch({...order,status:'mottatt',integrations:events},config,fetcher),false);
  assert.equal(await integration.dispatch({...order,integrations:{...events,sms:{state:'accepted'},email:{state:'attempted'}}},config,fetcher),false);
- assert.equal(calls.length,1);
+ assert.equal(calls.length,2);
 });
 test('Epson adapter preserves BETA order qty, extras, removal, notes, real total and bonus; rejects unapproved',()=>{
  const ticket=epson.adaptBetaOrder(order);assert.equal(ticket.lines[0].quantity,2);assert.equal(ticket.lines[0].price,708);
@@ -33,7 +35,7 @@ test('Epson adapter preserves BETA order qty, extras, removal, notes, real total
  assert.match(ticket.lines[0].comment,/Uten salt.*Ekstra sprø/);assert.equal(ticket.total,458);assert.equal(ticket.discount,250);assert.equal(ticket.lines[0].loyaltyFree,true);
  assert.throws(()=>epson.adaptBetaOrder({...order,status:'mottatt'}));
 });
-const gas=fs.readFileSync(path.join(__dirname,'../integrations/google-apps-script/Approval.gs'),'utf8');
+const gas=Object.fromEntries([['sms','Approval.gs'],['email','email/Code.gs']].map(([ch,file])=>[ch,fs.readFileSync(path.join(__dirname,'../integrations/google-apps-script',file),'utf8')]));
 function gateway(){
  const events=integration.prepare(order,config,eventId,order.acceptedAt),record=JSON.parse(JSON.stringify({...order,integrations:events}));
  const values={BETA_MODE:'TEST',BETA_ACTIVE_SINCE:String(order.acceptedAt-1),TEST_PHONE:order.phone,TEST_EMAIL:order.email,TRACCAR_TOKEN:'fake'};
@@ -54,9 +56,10 @@ function gateway(){
   if(loseReceipt&&value.state!=='attempted')return response(500,null);
   record.integrations[channel]=value;version++;return response(204,null);
  }}};
- const api=vm.runInNewContext(gas+';({doPost,betaAllowed_,betaProcessChannel_,betaMail_})',context);
- const fire=(nonce=eventId)=>api.doPost({postData:{contents:JSON.stringify({orderId:order.id,eventId:nonce,kind:'accepted'})}});
- return {fire,record,calls,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
+ const api=Object.fromEntries(['sms','email'].map(ch=>[ch,vm.runInNewContext(gas[ch]+';({doPost})',{...context})]));
+ const send=(channel,nonce=eventId,declaredChannel=channel)=>api[channel].doPost({postData:{contents:JSON.stringify({orderId:order.id,eventId:nonce,kind:'accepted',channel:declaredChannel})}});
+ const fire=(nonce=eventId)=>{const a=send('sms',nonce),b=send('email',nonce);return {state:a.state,sms:a,email:b}};
+ return {send,fire,record,calls,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
 }
 test('Apps Script verifies capability and accepts each channel once even on duplicate webhook',()=>{
  const g=gateway();assert.equal(g.fire('11234567-89ab-4def-8abc-0123456789ab').state,'not_eligible');
@@ -71,6 +74,19 @@ test('lost provider receipt leaves attempted; repeated webhook never sends dupli
 test('TEST mode restricts recipient and LIVE must be explicitly enabled',()=>{
  const g=gateway();g.values.TEST_PHONE='+4741111111';g.fire();assert.deepEqual(g.calls,['email']);assert.equal(g.record.integrations.sms.state,'failed');
  const off=gateway();off.values.BETA_MODE='OFF';assert.equal(off.fire().state,'off');assert.equal(off.calls.length,0);
+});
+test('separate SMS and email endpoints reject wrong channel; no timers or opposite provider',()=>{
+ const g=gateway();assert.equal(g.send('sms',eventId,'email').state,'invalid');assert.equal(g.send('email',eventId,'sms').state,'invalid');
+ assert.equal(g.calls.length,0);
+ assert.doesNotMatch(gas.sms,/MailApp|ScriptApp|pollOrders/);
+ assert.doesNotMatch(gas.email,/Traccar|TRACCAR|ScriptApp|pollOrders/);
+ g.send('email');assert.deepEqual(g.calls,['email']);g.send('sms');assert.deepEqual(g.calls,['email','sms']);
+});
+test('transport failure on SMS does not block email endpoint',async()=>{
+ const calls=[],events=integration.prepare(order,config,eventId,order.acceptedAt);
+ await assert.rejects(integration.dispatch({...order,integrations:events},config,async url=>{calls.push(url);if(url===endpoint)throw Error('offline');}));
+ assert.deepEqual(calls,[endpoint,emailEndpoint]);
+ assert.throws(()=>integration.normalizeConfig({...config,emailWebhook:endpoint}));
 });
 test('Firebase rule reference restricts integration service and disallows anonymous preseed',()=>{
  const r=JSON.parse(fs.readFileSync(path.join(__dirname,'../database.rules.json'),'utf8')).rules;
