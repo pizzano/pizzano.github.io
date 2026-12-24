@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#062d25">
 <title>BestillOnline · Menyadministrasjon</title>
-<link rel="stylesheet" href="./admin/admin.min.css?v=a6f039bf5d77afc5">
+<link rel="stylesheet" href="./admin/admin.min.css?v=5784e28be7d84f3b">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script><script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script><script src="./admin/admin.min.js?v=82aefcde8e409f12" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script><script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script><script src="./admin/admin.min.js?v=7039263371d49e4d" defer></script>
 </head>
 <body>
 <header class="top">
@@ -53,7 +53,7 @@
   </nav>
  </div>
 </header>
-<section id="authScreen" class="auth-screen"><div class="auth-card"><h1>🔐 BestillOnline Admin</h1><p id="authHint">Skriv inn passordet for å fortsette.</p><form id="authForm"><label for="authPassword">Passord</label><input type="password" id="authPassword" autocomplete="current-password" required autofocus><button id="authSubmit" class="btn primary" type="submit">Logg inn</button><p id="authError" class="banner error" role="alert" hidden></p></form></div></section><main class="wrap" id="adminMain" hidden>
+<section id="authScreen" class="auth-screen"><div class="auth-card"><h1>🔐 BestillOnline Admin</h1><p>Skriv inn passordet for å fortsette.</p><form id="authForm"><label for="authPassword">Passord</label><input type="password" id="authPassword" autocomplete="current-password" required autofocus><button id="authSubmit" class="btn primary" type="submit">Logg inn</button><p id="authError" class="banner error" role="alert" hidden></p></form></div></section><main class="wrap" id="adminMain" hidden>
  <section id="loadingCard" class="panel" style="max-width:540px;margin:6vh auto 0;padding:24px">
   <h1 style="font-size:23px;margin:0 0 9px">Kobler til Firebase…</h1>
   <p class="muted">Menyen lastes sikkert fra Firebase med administratorinnlogging.</p>
@@ -87,8 +87,8 @@
      <div><h2>Valggrupper</h2><p class="admin-groups-subtitle">Administrer valg, alternativer og tilleggspriser</p></div>
      <div class="admin-groups-controls">
       <div class="admin-group-view-switch" role="group" aria-label="Vis valggrupper som rutenett eller liste">
-       <button id="groupsViewGrid" class="admin-group-view active" type="button" data-group-view="grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Rutenett</button>
-       <button id="groupsViewList" class="admin-group-view" type="button" data-group-view="list" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6h2M3 12h2M3 18h2"/></svg>Liste</button>
+       <button class="admin-group-view active" type="button" data-group-view="grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Rutenett</button>
+       <button class="admin-group-view" type="button" data-group-view="list" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6h2M3 12h2M3 18h2"/></svg>Liste</button>
       </div>
       <button class="btn primary small" id="addGroup" type="button">+ Gruppe</button>
      </div>

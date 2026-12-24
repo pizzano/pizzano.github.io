@@ -298,7 +298,6 @@ function renderCartContents(){
  }).join(''):'<div class="cart-empty"><span>🛒</span><strong>Handlekurven er tom</strong><p>Velg noe godt fra menyen.</p></div>';
  renderCartRecommendations();
  syncCheckoutAvailability();
- $('cartItems').querySelectorAll('[data-cart-plus]').forEach(button=>button.disabled=false);
 }
 
 // One shared source of details for the basket and final pickup review.
@@ -389,10 +388,6 @@ function closeProductSheet(onClosed=null){
  // Animation events can be dropped when a browser suspends or backgrounds a tab.
  window.setTimeout(finish,370);
 }
-function updateCartQuantityControls(){
- const cartPanel=$('cartSheet');
- if(cartPanel&&!cartPanel.hidden)cartPanel.querySelectorAll('[data-cart-plus]').forEach(button=>button.disabled=false);
-}
 function cartQuantityForProduct(id){
  return cart.reduce((sum,line)=>sum+(String(line.id)===String(id)?Number(line.qty||0):0),0);
 }
@@ -407,18 +402,17 @@ $('add').onclick=addToCart;$('cartOpen').onclick=showCart;$('cartItems').addEven
   }
   return;
  }
- const minus=e.target.closest('[data-cart-minus]'),plus=e.target.closest('[data-cart-plus]'),remove=e.target.closest('[data-remove]');
- if(!minus&&!plus&&!remove)return;
- const index=Number((minus||plus||remove).dataset.cartMinus??plus?.dataset.cartPlus??remove?.dataset.remove);
+ const minus=e.target.closest('[data-cart-minus]'),plus=e.target.closest('[data-cart-plus]');
+ if(!minus&&!plus)return;
+ const index=Number(minus?minus.dataset.cartMinus:plus.dataset.cartPlus);
  if(!Number.isInteger(index)||index<0||index>=cart.length)return;
  const line=cart[index],name=line.name,previous=Number(line.qty)||0;
  let message='';
- if(remove){cart.splice(index,1);message=name+' fjernet fra handlekurven'}
- else if(plus){
+ if(plus){
   line.qty=Math.min(99,previous+1);
   if(line.qty===previous)return;
   message=name+': '+line.qty+' i handlekurven';
- }else if(minus){
+ }else{
   line.qty=previous-1;
   if(line.qty<=0){cart.splice(index,1);message=name+' fjernet fra handlekurven'}
   else message=name+': '+line.qty+' i handlekurven';
@@ -659,7 +653,7 @@ function orderStatusIcon(name){
  };
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.check)+'</svg>';
 }
-function orderOverviewMarkup(order,mode='history'){
+function orderOverviewMarkup(order){
  const state=order.statusPublic||{status:order.status||'mottatt'};
  const status=state.status||order.status||'mottatt';
  const deadline=customerAcceptanceDeadline(order);
@@ -719,13 +713,12 @@ function orderOverviewMarkup(order,mode='history'){
  '<details class="draft-status-details"><summary><strong>Vis bestillingen</strong><span>'+quantity+' '+(quantity===1?'vare':'varer')+'</span><span class="draft-status-chevron" aria-hidden="true">⌄</span></summary>'+
  '<div class="draft-status-products">'+details+
  '<div class="draft-status-product draft-status-product-total"><span>Totalt</span><b>'+money(order.total)+'</b></div></div></details>'+
- ''+
  '</div>';
 }
 
 function localOrderOverviewCard(order){
  return '<article class="draft-active-order draft-carousel-slide draft-history-card" data-overview-id="'+esc(order.id)+'">'+
- orderOverviewMarkup(order,'history')+
+ orderOverviewMarkup(order)+
  '<div class="draft-overview-footer"><button type="button" class="draft-hide-order" data-hide-overview="'+esc(order.id)+'">Skjul bestillingen</button></div></article>';
 }
 
@@ -943,7 +936,7 @@ function repeatExpiredOrder(){
 function updateCustomerCountdown(){
  if(!localOrder)return;
  const state=localPublicStatus().status;
- const pickup=visiblePickupAt(localOrder),deadline=customerAcceptanceDeadline(localOrder);
+ const deadline=customerAcceptanceDeadline(localOrder);
  const pending=state==='mottatt'&&deadline>0,approved=state==='godkjent';
  if(pending&&Date.now()>=deadline){
   const statusCard=$('draftActiveContent')?.querySelector('.draft-status-ui');
@@ -993,7 +986,7 @@ function displayLiveOrderStatus(){
  updateOrderActionButtons();
  if(!content)return;
  const expanded=Boolean(content.querySelector('.draft-status-details')?.open);
- content.innerHTML=orderOverviewMarkup(localOrder,'menu');
+ content.innerHTML=orderOverviewMarkup(localOrder);
  content.querySelector('.draft-status-details').open=expanded;
  updateCustomerCountdown();
 }
@@ -1023,9 +1016,6 @@ function onCustomerStatusUpdate(value){
    :statusPublic.status==='klar'?'Bestillingen er klar til henting'
    :statusPublic.rejectReason==='Ikke bekreftet innen 5 minutter'?'Ikke bekreftet i tide. Ring restauranten.':'Bestillingen er avvist';
   showFatih1Toast(message,statusPublic.status==='avvist'?'error':'info');
-  if(!document.hidden&&'Notification' in window&&Notification.permission==='granted'){
-   try{new Notification('KØL Grill & Pizza',{body:message,tag:'kol-order-'+localOrder.id})}catch{}
-  }
  }
  if(changed&&statusPublic.status!=='mottatt')renderDraftActiveOrder();
  if(changed&&previousStatus==='mottatt'&&['godkjent','klar'].includes(statusPublic.status))fatih1BonusInvalidate();

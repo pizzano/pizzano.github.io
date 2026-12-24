@@ -55,7 +55,7 @@
 @media(prefers-reduced-motion:reduce){.admin-nav-tab,.admin-tools-menu>summary,.admin-tools-chevron,.admin-tools-items :is(button,a){transition:none}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cbded2;background:white;color:#144633;padding:10px 14px;border-radius:11px;font-size:13px;font-weight:750;text-decoration:none;min-height:40px}
 .btn:hover{background:#e7f3ea}.btn.primary{background:#087f59;border-color:#087f59;color:white}.btn.primary:hover{background:#076f4e}
-.btn.gold{background:#efcc77;border-color:#efcc77;color:#192b23}.btn.danger{border-color:#efd0cd;color:#ab342d;background:#fff5f4}
+.btn.gold{background:#efcc77;border-color:#efcc77;color:#192b23}
 .btn.small{min-height:32px;padding:7px 10px;font-size:12px}
 .status{display:inline-flex;align-items:center;gap:7px;color:#d7eadd;font-size:12px}.status::before{content:"";width:8px;height:8px;background:#8faaa0;border-radius:50%}.status.ok::before{background:#57d5a0}.status.dirty::before{background:#eec679}
 .wrap{max-width:1440px;margin:auto;padding:13px clamp(12px,2.5vw,32px) 36px}

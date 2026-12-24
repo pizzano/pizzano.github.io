@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#103d32">
   <title>Bestilling · Laster meny</title>
-  <link rel="stylesheet" href="./index/style.min.css?v=a70d49407b85fd23">
+  <link rel="stylesheet" href="./index/style.min.css?v=04482372946d31dd">
   <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
-  <script src="./index/sepet.min.js?v=5f80b708b0b4f155" defer></script>
-  <script src="./index/app.min.js?v=e93544fbdbb7628d" defer></script>
+  <script src="./index/sepet.min.js?v=406733f09bd0100f" defer></script>
+  <script src="./index/app.min.js?v=87ffebb94eb2da94" defer></script>
   <script src="./index/profil.min.js?v=4487b54a67951757" defer></script>
 </head>
 <body>
@@ -49,7 +49,7 @@
   </div>
   <div class="overlay" id="overlay" hidden></div>
   <section id="productSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
-    <header class="product-topbar"><button id="sheetFavorite" class="sheet-favorite" type="button" aria-label="Legg til favoritter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="close" type="button" aria-label="Lukk produktdetaljer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="sheet-scroll"><div class="hero" id="sheetHero"><div class="hero-fallback">🍕</div></div><div class="sheet-intro"><p id="sheetDesc"></p></div><div id="sheetIngredients"></div><div id="options"></div><section class="detail-panel kitchen-panel product-section" id="sheetKitchenPanel"><div class="product-section-heading"><strong>Kommentar til kjøkkenet</strong><span class="product-section-flag">Valgfritt</span></div><div class="product-section-body"><div id="quickNotesPanel" hidden><p class="panel-caption">Raske beskjeder (valgfritt)</p><div id="quickNotes" class="quick-notes"></div></div><textarea id="comment" rows="2" maxlength="1000" placeholder="Egen kommentar (valgfritt)…"></textarea></div></section><section id="sheetAllergens" class="detail-panel allergens-panel product-section"><div class="product-section-heading"><strong>Allergener</strong></div><div id="allergenInfo" class="product-section-body"></div></section><p id="sheetOrderNotice" class="sheet-order-notice" hidden></p></div>
+    <header class="product-topbar"><button id="sheetFavorite" class="sheet-favorite" type="button" aria-label="Legg til favoritter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="close" type="button" aria-label="Lukk produktdetaljer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="sheet-scroll"><div class="hero" id="sheetHero"><div class="hero-fallback">🍕</div></div><div class="sheet-intro"><p id="sheetDesc"></p></div><div id="sheetIngredients"></div><div id="options"></div><section class="detail-panel kitchen-panel product-section"><div class="product-section-heading"><strong>Kommentar til kjøkkenet</strong><span class="product-section-flag">Valgfritt</span></div><div class="product-section-body"><div id="quickNotesPanel" hidden><p class="panel-caption">Raske beskjeder (valgfritt)</p><div id="quickNotes" class="quick-notes"></div></div><textarea id="comment" rows="2" maxlength="1000" placeholder="Egen kommentar (valgfritt)…"></textarea></div></section><section class="detail-panel allergens-panel product-section"><div class="product-section-heading"><strong>Allergener</strong></div><div id="allergenInfo" class="product-section-body"></div></section><p id="sheetOrderNotice" class="sheet-order-notice" hidden></p></div>
     <footer class="sheet-footer"><div class="qty"><button id="minus" aria-label="Reduser antall" type="button">−</button><b id="quantity">1</b><button id="plus" aria-label="Øk antall" type="button">+</button></div><div class="product-total"><span>Totalt</span><strong id="addPrice"></strong></div><button id="add" class="primary" type="button">Legg til</button></footer>
   </section>
   <section id="cartSheet" class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cartTitle" hidden>
@@ -98,7 +98,7 @@
 </header>
  <div id="fatih1ProfileScroll" class="fatih1-profile-scroll">
   <div id="fatih1ProfileHome">
-   <div class="fatih1-profile-hero"><span id="fatih1ProfileAvatar" class="fatih1-profile-avatar" aria-hidden="true"><span id="fatih1ProfileInitials">👤</span><i class="fatih1-profile-heart" aria-hidden="true">♥</i></span><div class="fatih1-profile-id"><h2 id="fatih1ProfileName">Min profil</h2><p id="fatih1ProfilePhone">Kundeprofil</p></div></div>
+   <div class="fatih1-profile-hero"><span class="fatih1-profile-avatar" aria-hidden="true"><span id="fatih1ProfileInitials">👤</span><i class="fatih1-profile-heart" aria-hidden="true">♥</i></span><div class="fatih1-profile-id"><h2 id="fatih1ProfileName">Min profil</h2><p id="fatih1ProfilePhone">Kundeprofil</p></div></div>
    <section class="fatih1-profile-bonus" aria-label="Din pizzabonus">
  <h3>Din pizzabonus</h3><p class="fatih1-bonus-intro">Kjøp 10 store pizzaer – få den 11. gratis</p>
  <svg id="fatih1BonusRing" class="fatih1-bonus-ring" viewBox="0 0 240 240" role="img" aria-label="0 av 10 pizzaer registrert">

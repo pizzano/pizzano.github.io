@@ -440,7 +440,7 @@ function refreshHeader(){
  }
  function restaurantDrawRows(){
   $('restaurantWeeklyRows').innerHTML=restaurantWeeklyHours(restaurantState.draft).map((day,index)=>{
-   const [id,short,name]=restaurantDays[index];
+   const [,short,name]=restaurantDays[index];
    const checked=day.enabled?' checked':'';
    return '<div class="restaurant-schedule-row'+(day.enabled?'':' is-closed')+'" role="row" data-week-index="'+index+'">'+
     '<span class="restaurant-week-day"><b>'+short+'</b><strong>'+name+'</strong></span>'+

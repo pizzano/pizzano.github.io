@@ -5,7 +5,7 @@
 :root{
  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
  font-synthesis:none;color:#182e27;background:#f3f7f4;
- --forest:#062d25;--green:#087f59;--line:#d7e5dc;
+ --forest:#062d25;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -97,7 +97,7 @@ body.is-dialog-open{overflow:hidden}
 .orders-empty strong{font-size:16px;color:#204a36}
 .order-row.order-reference-row{
  --status:#c29b49;--status-dark:#755820;--status-soft:#f7edd8;
- --card:#fffaf2;--price:#b58b3d;
+ --card:#fffaf2;
  position:relative;min-height:80px;border:1px solid #e6dfd0;
  border-left:5px solid var(--status);border-radius:14px;
  background:var(--card);overflow:hidden;
@@ -106,23 +106,23 @@ body.is-dialog-open{overflow:hidden}
 }
 .order-reference-row[data-visual-status="new"]{
  --status:#e69335;--status-dark:#93601c;--status-soft:#fff0dc;
- --card:#fff9f1;--price:#c99048;
+ --card:#fff9f1;
 }
 .order-reference-row[data-visual-status="scheduled"]{
  --status:#baa052;--status-dark:#786026;--status-soft:#f8eed1;
- --card:#fffcf5;--price:#589138;
+ --card:#fffcf5;
 }
 .order-reference-row[data-visual-status="preparing"]{
  --status:#198865;--status-dark:#136647;--status-soft:#e1f4e8;
- --card:#f6fcf8;--price:#589138;
+ --card:#f6fcf8;
 }
 .order-reference-row[data-visual-status="ready"]{
  --status:#489a41;--status-dark:#286c2e;--status-soft:#e3f1e2;
- --card:#f6fbf5;--price:#589138;
+ --card:#f6fbf5;
 }
 .order-reference-row[data-visual-status="rejected"]{
  --status:#bc4841;--status-dark:#a02f2b;--status-soft:#f8e6e3;
- --card:#fff5f4;--price:#ba5047;
+ --card:#fff5f4;
 }
 .order-row.order-reference-row:hover{box-shadow:0 3px 13px #1034271c}
 .order-reference-row:focus-visible{outline:2px solid #087f59;outline-offset:3px}

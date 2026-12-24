@@ -838,15 +838,12 @@ function getOrderingState(){
  return menu?calculateHoursStatus(menu.settings||{},osloTime()):{open:false,preOpen:false,orderable:false,mode:'closed',title:'Stengt',subtitle:'Meny utilgjengelig'};
 }
 function updateOrderingControls(){
- const state=getOrderingState();
  const add=$('add'),notice=$('sheetOrderNotice');
  if(add){
   add.disabled=!current||current.soldOut;
   add.setAttribute('aria-disabled',String(add.disabled));
   if(notice){notice.hidden=true;notice.textContent=''}
  }
- // Existing cart entries are preserved, but cannot be increased while closed.
- updateCartQuantityControls();
 }
 function updateHoursStatus(){
  if(!menu)return;
@@ -877,7 +874,6 @@ function categoryProgress(){
 function moveCategoryButtonIntoView(target){
  const nav=$('categories');
  if(!target)return;
- const left=target.offsetLeft-nav.offsetLeft-target.parentElement.offsetLeft;
  const targetLeft=target.offsetLeft-(nav.clientWidth-target.offsetWidth)/2;
  nav.scrollTo({left:Math.max(0,targetLeft),behavior:'smooth'});
 }
