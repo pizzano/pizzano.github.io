@@ -9,7 +9,6 @@
  const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=value=>Math.round(Number(value)||0).toLocaleString('nb-NO')+' kr';
  const fmtTime=value=>value?new Intl.DateTimeFormat('nb-NO',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'}).format(new Date(Number(value))):'—';
- const fmtDate=value=>value?new Intl.DateTimeFormat('nb-NO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'}).format(new Date(Number(value))):'—';
  const statusNames={mottatt:'Ny bestilling',godkjent:'✓ Godkjent og under tilberedning',klar:'✓ Klar til henting',avvist:'✕ Avvist'};
  const TIMEOUT_REASON='Ikke bekreftet innen 5 minutter';
  // One shared deadline for UI and state changes.
@@ -68,12 +67,18 @@
   return String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0');
  }
  function formattedPickupRemaining(target,now){
-  const seconds=Math.max(0,Math.ceil((Number(target)-now)/1000));
-  if(seconds>=3600){
-   const minutes=Math.ceil(seconds/60);
-   return Math.floor(minutes/60)+' t '+String(minutes%60)+' min';
+  const minutes=Math.ceil((Number(target)-now)/60000);
+  if(minutes<=0)return 'nå';
+  return minutes>=60?'om '+Math.floor(minutes/60)+' t '+String(minutes%60)+' min':'om '+minutes+' min';
+ }
+ // Share of the answer time left (new) or of the preparation time used (approved).
+ function progressShare(order,now){
+  if(order.status==='mottatt'){
+   const end=visibleApprovalDeadline(order),start=Number(order.createdAt)||0;
+   return end>start?Math.min(1,Math.max(0,(end-now)/(end-start))):0;
   }
-  return remainingCountdown(target,now);
+  const end=Number(order.expectedReadyAt)||0,start=Number(order.acceptedAt)||0;
+  return end>start?Math.min(1,Math.max(.03,(now-start)/(end-start))):1;
  }
  function updateCountdowns(){
   const now=Date.now();
@@ -82,11 +87,17 @@
    if(!order){node.textContent='';continue}
    const pending=order.status==='mottatt',target=pending?visibleApprovalDeadline(order):Number(order.expectedReadyAt);
    if((!pending&&order.status!=='godkjent')||!Number.isFinite(target)||target<=0){node.textContent='';continue}
-   node.textContent=target>now?(pending?remainingCountdown(target,now):formattedPickupRemaining(target,now)):'00:00';
+   node.textContent=pending?remainingCountdown(target,now):formattedPickupRemaining(target,now);
    node.title=pending?(target>now?'Tid igjen til bekreftelse':'Bekreftelsesfristen er utløpt'):(target>now?'Tid igjen til henting':'Forventet hentetid er nådd');
-   node.classList.toggle('is-due',target<=now);
-   node.classList.toggle('is-pending',pending);
+   node.classList.toggle('is-soon',!pending&&target-now<=10*60000);
   }
+  for(const node of document.querySelectorAll('[data-progress-id]')){
+   const order=orders.get(node.dataset.progressId);
+   if(!order)continue;
+   node.style.width=progressShare(order,now)*100+'%';
+   node.classList.toggle('is-soon',order.status==='godkjent'&&Number(order.expectedReadyAt)-now<=10*60000);
+  }
+  updateMinuteChoice(now);
  }
  function stopCountdowns(){
   if(countdownTicker!==null){clearInterval(countdownTicker);countdownTicker=null}
@@ -310,7 +321,7 @@
   closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
   show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);
   pickupFilter='ALLE';
-  closeSheet();closeDialog();
+  closeSheet();
   connection('Logg inn',false,true);
   updateAlarmUI();updateIntegrationLights();
   $('ordersLoginError').hidden=!message;
@@ -361,14 +372,17 @@
  let integrationPrinterProbe='',integrationPrintResult='';
  const INTEGRATION_STATES={accepted:'Bekreftet av tjenesten',failed:'Mislyktes',uncertain:'Ikke bekreftet – kontroller før ny utskrift',attempted:'Forsøkt – venter på bekreftelse',queued:'Venter på bekreftelse',disabled:'Av',skipped:'Ikke aktuelt'};
  const INTEGRATION_LABELS={print:'Epson',sms:'SMS',email:'E-post'};
- function integrationReceipts(order){
+ // On the cards only what needs attention; the order window shows every channel.
+ function integrationReceipts(order,problemsOnly=false){
   if(!order?.integrations)return '';
-  return '<div class="order-integration-receipts">'+['print','sms','email'].map(channel=>{
+  const receipts=['print','sms','email'].map(channel=>{
    const state=order.integrations[channel]?.state;
    if(!Object.hasOwn(INTEGRATION_STATES,state)||state==='skipped')return '';
+   if(problemsOnly&&!['failed','uncertain','queued'].includes(state))return '';
    const label=INTEGRATION_LABELS[channel]+' · '+INTEGRATION_STATES[state];
    return '<span class="order-integration-receipt" data-state="'+safe(state)+'" title="'+safe(label)+'" aria-label="'+safe(label)+'">'+safe(INTEGRATION_LABELS[channel])+' '+(state==='accepted'?'✓':state==='failed'?'✕':state==='disabled'?'–':'…')+'</span>';
-  }).join('')+'</div>';
+  }).join('');
+  return receipts&&'<div class="order-integration-receipts">'+receipts+'</div>';
  }
  function integrationDetail(order){
   if(!BOApprovalIntegrations.notifiable(order)||order.status==='avvist'&&!order.integrations)return '';
@@ -744,7 +758,8 @@
   button.className='orders-light '+(!logged?'is-pending':count?'is-ringing':alarmEnabled&&!alarmBlocked?'is-active':'is-pending');
   button.title=label;button.setAttribute('aria-label',label);$('ordersSoundTooltip').textContent=label;
   $('ordersSoundEnabled').checked=alarmEnabled;
-  alert.hidden=!count;
+  // The new order itself is on screen; the line is for sound problems and hidden orders.
+  alert.hidden=!count||(alarmEnabled&&!alarmBlocked&&pickupFilter==='ALLE');
   const message=count?(count===1?'1 ubekreftet bestilling':count+' ubekreftede bestillinger')+(alarmBlocked?' · Trykk på lydikonet og Test lyd.':!alarmEnabled?' · Lyd er av.':''):'';
   if(alert.textContent!==message)alert.textContent=message;
  }
@@ -1248,7 +1263,93 @@
   return [...orders.values()].filter(order=>isOrder(order,order.id))
    .sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0)||String(b.id).localeCompare(String(a.id)));
  }
- const pickupIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14l-1 11H6L5 9Z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/><path d="M4 9h16"/></svg>';
+ const orderName=order=>String(order.name||order.customer?.fullName||'Kunde');
+ const orderNumber=order=>'#'+String(order.id).slice(-6).toUpperCase();
+ const orderItems=order=>Array.isArray(order.items)?order.items:[];
+ const lineQuantity=line=>Math.max(1,Number(line.qty)||1);
+ const osloDay=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+ // Empty for today, so a plain time always means today.
+ function dayLabel(value){
+  const day=osloDay(value);
+  if(day===osloDay(Date.now()))return '';
+  if(day===osloDay(Date.now()+86400000))return 'i morgen';
+  return new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',day:'numeric',month:'short'}).format(new Date(value));
+ }
+ function pickupText(order){
+  if(pickupKind(order)!=='SENERE')return 'Snarest';
+  const time=Number(order.expectedReadyAt)||scheduledPickupTimestamp(order.pickup);
+  const day=time?dayLabel(time):'';
+  if(order.status==='godkjent')return 'Senere'+(day?', '+day:'');
+  return 'Senere, '+(time?(day||'i dag')+' kl. '+fmtTime(time):String(order.pickup?.label||'velg tid'));
+ }
+ function lineNotes(line){
+  const notes=[...(Array.isArray(line.quickNotes)?line.quickNotes:[]),...String(line.comment||'').split(/\r?\n/)].map(v=>String(v).trim()).filter(Boolean);
+  return [...new Set(notes)];
+ }
+ const removedIngredients=line=>Array.isArray(line.removedIngredients)?line.removedIngredients:[];
+ function lineSummary(line){
+  const parts=[];
+  if(line.size?.label)parts.push(String(line.size.label));
+  for(const group of Array.isArray(line.choices)?line.choices:[])for(const option of Array.isArray(group.options)?group.options:[]){
+   const count=Math.max(1,Number(option.count)||1);
+   parts.push((count>1?count+' × ':'')+String(option.label||''));
+  }
+  if(removedIngredients(line).length)parts.push('Uten '+removedIngredients(line).join(', '));
+  return parts.concat(lineNotes(line)).filter(Boolean).join(', ');
+ }
+ // The first two products; "Vis mer.." opens the same window as the card itself.
+ function cardProducts(order,detailed){
+  const items=orderItems(order);
+  return '<div class="order-products"><div class="order-products-lines">'+items.slice(0,2).map(line=>
+   '<div class="order-line"><b>'+lineQuantity(line)+' ×</b> <span class="order-line-name">'+safe(line.name||'Produkt')+'</span>'+
+   (detailed?' <span>'+safe(lineSummary(line))+'</span>':'')+'</div>').join('')+'</div>'+
+   (items.length>2?'<button type="button" class="order-more" aria-label="Vis mer av bestillingen til '+safe(orderName(order))+'">Vis mer..</button>':'')+'</div>';
+ }
+ const openButton=order=>'<button type="button" class="order-open" data-order-open="'+safe(order.id)+'" aria-label="'+safe('Åpne '+orderNumber(order)+', '+orderName(order)+', '+labelForOrder(order)+', '+money(order.total))+'">'+safe(orderName(order))+'</button>';
+ function newOrderCard(order){
+  const timed=visibleApprovalDeadline(order)>0;
+  return '<article class="order-new" data-order-row="'+safe(order.id)+'">'+
+   '<div class="order-new-time">'+(timed?
+    '<strong data-countdown-id="'+safe(order.id)+'"></strong><span>igjen å svare</span><i class="order-bar"><i data-progress-id="'+safe(order.id)+'"></i></i>':
+    '<strong class="is-text">Avventer</strong><span>svar</span>')+'</div>'+
+   '<div class="order-new-info">'+openButton(order)+'<div class="order-when">'+safe(pickupText(order))+'</div>'+cardProducts(order,true)+'</div>'+
+   '<div class="order-new-action"><strong>'+money(order.total)+'</strong><button type="button" class="orders-primary" tabindex="-1">Se og godta</button></div>'+
+  '</article>';
+ }
+ function workOrderCard(order){
+  return '<article class="order-work" data-order-row="'+safe(order.id)+'">'+
+   '<div class="order-work-time"><strong>'+fmtTime(order.expectedReadyAt)+'</strong><span data-countdown-id="'+safe(order.id)+'"></span></div>'+
+   '<i class="order-bar"><i data-progress-id="'+safe(order.id)+'"></i></i>'+
+   '<div>'+openButton(order)+'<div class="order-when">'+safe(pickupText(order))+'</div></div>'+
+   cardProducts(order,false)+integrationReceipts(order,true)+
+   '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'" aria-label="Klar til henting: '+safe(orderName(order))+'">Klar til henting</button>'+
+  '</article>';
+ }
+ function finishedStatus(order){
+  return order.status==='klar'?'Klar':order.rejectReason===TIMEOUT_REASON?'Tidsavbrutt':'Avvist';
+ }
+ function finishedOrderRow(order){
+  const created=Number(order.createdAt)||0;
+  return '<article class="order-done" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'">'+
+   '<span class="order-done-time">'+(created?safe(Date.now()-created<18*3600000?fmtTime(created):dayLabel(created)||fmtTime(created)):'—')+'</span>'+
+   '<div>'+openButton(order)+integrationReceipts(order,true)+'</div>'+
+   '<span class="order-done-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</span>'+
+   '<span class="order-done-status">'+finishedStatus(order)+'</span>'+
+   '<span class="order-done-total">'+money(order.total)+'</span>'+
+  '</article>';
+ }
+ // Tablets hide their scrollbars, so say in words that there is more below.
+ const SCROLL_HINTS=[['ordersMoreList',()=>document.scrollingElement],['ordersMoreItems',()=>$('ordersDetail')],['ordersMoreSheet',()=>$('ordersSheetBody')]];
+ function updateScrollHints(){
+  for(const [id,area] of SCROLL_HINTS){
+   const node=area(),page=node===document.scrollingElement;
+   const scrolls=page?$('ordersSheet').hidden&&!$('ordersApp').hidden:!$('ordersSheet').hidden&&getComputedStyle(node).overflowY==='auto';
+   $(id).hidden=!scrolls||node.scrollHeight-node.clientHeight-node.scrollTop<=(page?90:60);
+  }
+ }
+ function scrollDown(node){
+  node.scrollBy({top:node.clientHeight*.75,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ }
  function render(){
   syncOrderAlarm();updateIntegrationLights();
   const all=newest();
@@ -1261,224 +1362,134 @@
   for(const button of $('ordersPickupFilters').querySelectorAll('[data-pickup-filter]')){
    const key=button.dataset.pickupFilter;
    button.setAttribute('aria-pressed',String(key===pickupFilter));
-   button.querySelector('[data-filter-count]').textContent='('+counts[key]+')';
+   button.querySelector('[data-filter-count]').textContent=counts[key];
   }
-  const matching=all.filter(order=>matchesFilter(order,pickupFilter)).sort((a,b)=>(a.status==='mottatt'?0:1)-(b.status==='mottatt'?0:1)||
-    (Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-  const filtered=pickupFilter==='ALLE'?matching.slice(0,visibleLimit):matching;
+  const matching=all.filter(order=>matchesFilter(order,pickupFilter));
+  const deadline=order=>visibleApprovalDeadline(order)||Infinity;
+  const fresh=matching.filter(order=>order.status==='mottatt').sort((a,b)=>deadline(a)-deadline(b)||(Number(a.createdAt)||0)-(Number(b.createdAt)||0));
+  const working=matching.filter(order=>order.status==='godkjent').sort((a,b)=>(Number(a.expectedReadyAt)||0)-(Number(b.expectedReadyAt)||0));
+  // Active orders are always shown; only the finished ones are paged.
+  const recent=new Set(all.slice(0,visibleLimit));
+  const finished=matching.filter(order=>terminalOrder(order)&&recent.has(order));
+  const total=fresh.length+working.length+finished.length;
   const more=$('ordersLoadMore');
   if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&knownCount()<=visibleLimit);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':'Hent 10 til';}
-  $('ordersEmpty').hidden=filtered.length>0;
+  $('ordersEmpty').hidden=total>0;
   $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger for snarest henting':'Ingen aktive bestillinger til senere';
-  const clockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg>';
-  $('ordersList').innerHTML=filtered.map((order,index)=>{
-   const id=safe(String(order.id).slice(-6).toUpperCase());
-   const fullName=String(order.name||order.customer?.fullName||'Kunde');
-   const characters=Array.from(fullName);
-   const displayName=safe(characters.length>23?characters.slice(0,23).join('')+'...':fullName);
-   const name=safe(fullName);
-   const items=Array.isArray(order.items)?order.items:[];
-   const qty=items.reduce((sum,line)=>sum+Math.max(0,Number(line.qty)||0),0);
-   const ready=order.status==='godkjent';
-   const scheduled=scheduledPickupTimestamp(order.pickup);
-   const clock=order.expectedReadyAt?fmtTime(order.expectedReadyAt):scheduled?fmtTime(scheduled):fmtTime(order.createdAt);
-   const kind=pickupKind(order);
-   const overdueRejected=order.status==='avvist'&&order.rejectReason===TIMEOUT_REASON;
-   const variant=order.status==='mottatt'?'new':
-    order.status==='avvist'?'rejected':
-    order.status==='klar'?'ready':
-    kind==='SENERE'?'scheduled':'preparing';
-   const pending=order.status==='mottatt';
-   const pendingDeadline=pending?visibleApprovalDeadline(order):0;
-   const countdownNeeded=ready||(pending&&pendingDeadline>0);
-   const statusText=labelForOrder(order);
-   const shortStatus=overdueRejected?'Tidsavbrutt':
-    order.status==='godkjent'?'Godkjent':
-    order.status==='klar'?'Klar':
-    order.status==='avvist'?'Avvist':'Ny bestilling';
-   const calendarIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M7.5 2v6M16.5 2v6M3.5 10h17"/></svg>';
-   const lightningIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M13.7 1 5 13h6.4L10.3 23 20 10h-6.3L13.7 1Z"/></svg>';
-   const modeLabel='<span class="order-mode-pill" data-kind="'+kind+'">'+(kind==='SENERE'?calendarIcon:lightningIcon)+kind+'</span>';
-   const statusClass=order.status==='avvist'?'is-rejected':pending?'is-new':'is-success';
-   const cardLabel=name+', '+statusText+', '+qty+' varer, '+money(order.total);
-   const firstProcessedAfterNew=index>0&&order.status!=='mottatt'&&filtered[index-1].status==='mottatt';
-   return '<article class="order-row order-reference-row'+(firstProcessedAfterNew?' is-first-processed':'')+'" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'" data-pickup-kind="'+kind+'" data-visual-status="'+variant+'" tabindex="0" aria-label="'+safe(cardLabel)+'">'+
-    (ready?'<button class="order-swipe-action" type="button" data-order-ready="'+safe(order.id)+'" aria-label="Marker klar: '+name+'">Klar <small>til henting</small></button>':'')+
-    '<div class="order-row-body">'+
-     '<button type="button" class="order-open" data-order-open="'+safe(order.id)+'" aria-label="'+safe(cardLabel)+'">'+
-      '<span class="order-initial">'+pickupIcon+'</span>'+
-      '<span class="order-meta"><strong class="order-name">'+(pending?'<span class="order-new-indicator" aria-hidden="true"></span>':'')+displayName+'</strong>'+
-      '<span class="order-status '+statusClass+'" data-status="'+safe(order.status)+'">'+(pending?'● ':order.status==='avvist'?'✕ ':'✓ ')+safe(shortStatus)+'</span>'+integrationReceipts(order)+'</span>'+
-     '</button>'+
-     '<span class="order-mode-cell">'+modeLabel+'</span>'+
-     '<span class="order-reference-timing'+(pending?' is-awaiting':ready?' is-preparing':'')+'" data-pickup-kind="'+kind+'">'+
-      (!pending?'<span class="order-reference-time">'+clockIcon+'<span>'+clock+'</span></span>':'')+
-      (countdownNeeded?'<span class="order-reference-countdown'+(pending?' is-pending':'')+'" data-countdown-id="'+safe(order.id)+'" aria-label="'+(pending?'Tid igjen til bekreftelse':'Tid igjen til henting')+'"></span>':
-       pending?'<span class="order-reference-waiting">Avventer</span>':'')+
-     '</span>'+
-     '<span class="order-reference-facts"><span class="order-ref-number">Ordre nr.: <strong>#'+id+'</strong></span><span class="order-ref-qty">Vare: '+qty+' varer</span></span>'+
-     '<span class="order-reference-price">'+money(order.total)+'</span>'+
-    '</div>'+
-    '</article>';
-  }).join('');
+  const section=(title,body)=>'<section class="orders-group"><h2>'+title+'</h2>'+body+'</section>';
+  $('ordersList').innerHTML=
+   (fresh.length?section(fresh.length===1?'Ny bestilling':fresh.length+' nye bestillinger',fresh.map(newOrderCard).join('')):'')+
+   (working.length?section('Under tilberedning','<div class="orders-work-grid">'+working.map(workOrderCard).join('')+'</div>'):'')+
+   (finished.length?section('Ferdig','<div class="orders-done">'+finished.map(finishedOrderRow).join('')+'</div>'):'');
   if(activeId&&orders.has(activeId))renderDetails();
   updateCountdowns();
+  updateScrollHints();
  }
  function pickupKind(order){
   return order?.pickup?.mode==='scheduled'?'SENERE':'SNAREST';
  }
  function orderProductDetails(line){
   const details=[];
-  const opts=Array.isArray(line.choices)?line.choices:[];
-  const extra=opts.reduce((sum,group)=>sum+(Array.isArray(group.options)?group.options:[]).reduce((acc,option)=>acc+(Number(option.price)||0)*Math.max(1,Number(option.count)||1),0),0);
-  const price=Number(line.unitPrice)||0;
-  details.push('<div class="order-product-option"><span><b>Størrelse:</b> '+safe(line.size?.label||'Standard')+'</span><strong>'+money(price-extra)+'</strong></div>');
-  for(const group of opts){
+  if(line.size?.label)details.push('<div>'+safe(line.size.label)+'</div>');
+  for(const group of Array.isArray(line.choices)?line.choices:[]){
+   const name=String(group.group||'').replace(/[\s:;]+$/,'');
    for(const option of Array.isArray(group.options)?group.options:[]){
-    const count=Math.max(1,Number(option.count)||1);
-    const price=Number(option.price)||0;
-    const unit=price>0?'+ '+money(price):price<0?money(price):'Inkludert';
-    details.push('<div class="order-product-option"><span><b>'+safe(group.group||'Valg')+':</b> '+safe((count>1?count+' × ':'')+String(option.label||''))+'</span><small>'+unit+'</small></div>');
+    const count=Math.max(1,Number(option.count)||1),price=Number(option.price)||0;
+    details.push('<div>'+(name?'<small>'+safe(name)+':</small> ':'')+safe((count>1?count+' × ':'')+String(option.label||''))+
+     (price?' <small>'+(price>0?'+ ':'')+money(price)+'</small>':'')+'</div>');
    }
   }
-  if(Array.isArray(line.removedIngredients)&&line.removedIngredients.length)
-   details.push('<div class="order-product-option is-alert"><span><b>Uten:</b> '+safe(line.removedIngredients.join(', '))+'</span></div>');
-  const notes=[...(Array.isArray(line.quickNotes)?line.quickNotes:[]),...String(line.comment||'').split(/\r?\n/)].map(v=>String(v).trim()).filter(Boolean);
-  if(notes.length)details.push('<div class="order-product-option is-alert"><span><b>Kommentar:</b> '+safe([...new Set(notes)].join(' · '))+'</span></div>');
+  if(removedIngredients(line).length)details.push('<div class="is-alert">Uten '+safe(removedIngredients(line).join(', '))+'</div>');
+  if(lineNotes(line).length)details.push('<div class="is-alert">'+safe(lineNotes(line).join(' · '))+'</div>');
   return details.join('');
  }
- function scheduledPickupLabel(order){
-  const stamp=scheduledPickupTimestamp(order?.pickup);
-  if(!stamp)return String(order?.pickup?.label||'Velg tid');
-  const osloDate=(value)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
-  const today=osloDate(Date.now());
-  const target=osloDate(stamp);
-  const tomorrow=osloDate(Date.now()+86400000);
-  const clock=new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',hour:'2-digit',minute:'2-digit'}).format(new Date(stamp));
-  if(target===today)return 'I dag kl. '+clock;
-  if(target===tomorrow)return 'I morgen kl. '+clock;
-  const date=new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',day:'numeric',month:'short'}).format(new Date(stamp));
-  return date+' kl. '+clock;
- }
+ let sheetMode='accept',completedId=null;
  function renderDetails(){
   const o=orders.get(activeId);
   if(!o)return;
-  const previous=$('ordersDetail').querySelector('[data-detail-accordion]');
-  const wasExpanded=previous?.dataset.detailAccordion===o.id&&previous.getAttribute('aria-expanded')==='true';
-  const productsScroll=$('ordersDetail').querySelector('.order-products-scroll')?.scrollTop||0;
-  const pickup=o.pickup||{},items=Array.isArray(o.items)?o.items:[];
-  const phone=String(o.phone||o.customer?.phone||'').replace(/[^+\d]/g,'');
-  const mail=String(o.email||o.customer?.email||'');
-  const phoneLink=phone?'<a href="tel:'+safe(phone)+'">'+safe(phone)+'</a>':'—';
-  const confirmed=Number(o.expectedReadyAt)>0,scheduled=scheduledPickupTimestamp(o.pickup);
-  const timeLabel=confirmed?'Bekreftet hentetid':scheduled?'Ønsket hentetid':'Hentetid';
-  const timeText=confirmed?fmtDate(o.expectedReadyAt):scheduled?fmtDate(scheduled):'Avventer bekreftelse';
-  const later=pickupKind(o)==='SENERE';
-  const prepLabel=later?'SENERE':'Tilberedning';
-  const prepText=later?scheduledPickupLabel(o):(o.prepMinutes?o.prepMinutes+' min':'—');
-  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
-  const symbols={
-   user:svg('<circle cx="12" cy="7" r="3.5"/><path d="M4 21v-3c0-4 3-6 8-6s8 2 8 6v3"/>'),
-   prep:svg('<rect x="3" y="10" width="18" height="10" rx="2"/><path d="M2 10h20M9 7h6l2 3M8 5h8"/>'),
-   time:svg('<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2.5"/>'),
-   id:svg('<path d="M3 12 13 2h8v8L11 20a2.5 2.5 0 0 1-3.5 0L3 15.5a2.5 2.5 0 0 1 0-3.5Z"/><circle cx="17.5" cy="6.5" r="1.2"/>'),
-   date:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 10h18"/>'),
-   check:svg('<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>'),
-   bag:svg('<path d="M5 9h14l-1 12H6L5 9Z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>'),
-   phone:svg('<path d="m6 2 3.5 4.5-2 3a18 18 0 0 0 7 7l3-2L22 18v3a2 2 0 0 1-2 2C11 22 2 13 2 4a2 2 0 0 1 2-2h2Z"/>'),
-   mail:svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/>'),
-   box:svg('<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5M12 12v10"/>')
-  };
-  const fact=(k,label,val)=>'<div class="detail-fact">'+symbols[k]+'<span class="detail-fact-copy"><small>'+label+'</small><strong>'+val+'</strong></span></div>';
-  const lines=items.map((line,index)=>{
-   const quantity=Math.max(1,Number(line.qty)||1),unitPrice=Number(line.unitPrice)||0;
-   return '<article class="order-product-card"><div class="order-product-title"><strong>'+
-    quantity+' × '+safe(line.name||'Produkt')+'</strong></div>'+
-    '<div class="order-product-options">'+orderProductDetails(line)+'</div>'+
-    '<div class="order-product-total"><span>Sum'+(quantity>1?' ('+quantity+' × '+money(unitPrice)+')':'')+'</span><strong>'+money(quantity*unitPrice-(o.pizzaBonus?.index===index?Number(o.pizzaBonus.discount)||0:0))+'</strong></div>'+(o.pizzaBonus?.index===index?'<div class="order-product-option"><strong>Pizzabonus · 1 stor pizza gratis</strong></div>':'')+'</article>';
+  const phone=String(o.phone||o.customer?.phone||'').replace(/[^+\d]/g,''),mail=String(o.email||o.customer?.email||'');
+  const pending=o.status==='mottatt',working=o.status==='godkjent',later=pickupKind(o)==='SENERE';
+  text('detailTitle',orderName(o));
+  text('detailSub',orderNumber(o)+', bestilt '+(o.createdAt?((dayLabel(o.createdAt)+' ').trimStart()+fmtTime(o.createdAt)):'—'));
+  $('ordersDetail').innerHTML=orderItems(o).map((line,index)=>{
+   const quantity=lineQuantity(line),unitPrice=Number(line.unitPrice)||0,bonus=o.pizzaBonus?.index===index;
+   return '<article class="sheet-line"><b>'+quantity+'</b><div><h3>'+safe(line.name||'Produkt')+'</h3>'+orderProductDetails(line)+
+    (bonus?'<div class="is-bonus">Pizzabonus: 1 stor pizza gratis</div>':'')+'</div>'+
+    '<div class="sheet-line-price"><strong>'+money(quantity*unitPrice-(bonus?Number(o.pizzaBonus.discount)||0:0))+'</strong>'+
+    (quantity>1?'<small>'+quantity+' × '+money(unitPrice)+'</small>':'')+'</div></article>';
   }).join('');
-  $('ordersDetail').innerHTML=
-   '<section class="detail-customer-card">'+
-    '<div class="detail-quick-info">'+
-     '<button type="button" class="detail-quick-customer" data-detail-accordion="'+safe(o.id)+'" aria-controls="detailExtraFacts" aria-expanded="'+String(wasExpanded)+'" title="Vis eller skjul kundedetaljer">'+
-      symbols.user+'<span class="detail-quick-copy"><small>Kunde</small><strong>'+safe(o.name||o.customer?.fullName||'—')+'</strong></span>'+
-      '<span class="detail-quick-chevron" aria-hidden="true">⌄</span></button>'+
-     '<div class="detail-quick-prep">'+symbols.prep+'<span class="detail-quick-copy"><small>'+prepLabel+'</small><strong>'+safe(prepText)+'</strong></span></div>'+
-     '<div class="detail-quick-pickup">'+symbols.time+'<span class="detail-quick-copy"><small>'+timeLabel+'</small><strong>'+safe(timeText)+'</strong></span></div>'+
-    '</div>'+
-    '<div id="detailExtraFacts" class="detail-facts"'+(wasExpanded?'':' hidden')+'>'+
-     fact('id','Bestillings-ID','#'+safe(String(o.id).slice(-8).toUpperCase()))+
-     fact('date','Bestilt',fmtDate(o.createdAt))+
-     fact('check','Godkjent',fmtDate(o.acceptedAt))+
-     fact('bag','Henting',safe(pickupKind(o)+' · '+(pickup.label||'Snarest')))+
-     fact('phone','Telefon',phoneLink)+
-     (mail?fact('mail','E-post',safe(mail)):'')+
-    '</div>'+
-   '</section>'+
-   '<section class="detail-items"><h3>'+symbols.box+'Produkter</h3>'+
-    '<div class="order-products-scroll" tabindex="0" aria-label="Produkter i bestillingen"><div class="order-products-grid">'+lines+'</div></div>'+
-   '</section>'+
-   (o.rejectReason?'<p class="orders-feedback error detail-rejection">Avvist: '+safe(o.rejectReason)+'</p>':'')+
-   '<div class="detail-total"><span>Totalt</span><strong>'+money(o.total)+'</strong></div>'+integrationDetail(o);
-  $('ordersPrint').disabled=!BOApprovalIntegrations.eligible(o)||integrationPrinting.has(o.id);
-  const scroller=$('ordersDetail').querySelector('.order-products-scroll');
-  if(scroller)scroller.scrollTop=productsScroll;
-  $('ordersActionBar').innerHTML=o.status==='mottatt'?
-   '<button class="orders-danger orders-action-reject" type="button" data-action="reject">Avvis</button><button class="orders-primary orders-action-accept" type="button" data-action="accept">Godta</button>':
-   o.status==='godkjent'?'<button class="orders-primary" type="button" data-action="ready">Klar til henting</button>':
+  text('ordersTotal',money(o.total));
+  const fact=(label,value)=>'<dt>'+label+'</dt><dd>'+value+'</dd>';
+  $('ordersFacts').innerHTML=
+   (pending&&visibleApprovalDeadline(o)>0?fact('Tid igjen å svare','<span data-countdown-id="'+safe(o.id)+'"></span>'):'')+
+   fact('Henting',safe(pickupText(o)))+
+   fact('Telefon',phone?'<a href="tel:'+safe(phone)+'">'+safe(phone)+'</a>':'—')+
+   (mail?fact('E-post',safe(mail)):'')+
+   (o.acceptedAt?fact('Godkjent',fmtTime(o.acceptedAt)):'');
+  $('ordersPrint').hidden=!BOApprovalIntegrations.eligible(o);
+  $('ordersPrint').disabled=integrationPrinting.has(o.id);
+  $('ordersAcceptForm').hidden=!pending||sheetMode!=='accept';
+  $('ordersRejectForm').hidden=!pending||sheetMode!=='reject';
+  $('ordersAcceptPrepBlock').hidden=later;$('ordersAcceptScheduled').hidden=!later;
+  if(later){
+   const wish=scheduledPickupTimestamp(o.pickup);
+   text('ordersAcceptScheduledTime',wish?'kl. '+fmtTime(wish):String(o.pickup?.label||'—'));
+   text('ordersAcceptScheduledDay',wish?dayLabel(wish)||'i dag':'');
+  }
+  $('ordersActionBar').hidden=pending;
+  $('ordersActionBar').innerHTML=pending?'':working?
+   '<div class="sheet-ready"><span>Skal være klar'+(dayLabel(o.expectedReadyAt)?' '+safe(dayLabel(o.expectedReadyAt)):'')+'</span><strong>'+fmtTime(o.expectedReadyAt)+'</strong><b data-countdown-id="'+safe(o.id)+'"></b></div>'+integrationDetail(o)+
+   // Locked right after approval: a double tap on Godta must not also mark it ready.
+   '<button class="orders-primary" type="button" data-action="ready"'+(completedId===o.id?' disabled':'')+'>Klar til henting</button>':
+   '<div class="sheet-finished" data-status="'+safe(o.status)+'"><strong>'+finishedStatus(o)+'</strong>'+(o.rejectReason?'<span>'+safe(o.rejectReason)+'</span>':'')+'</div>'+integrationDetail(o)+
    '<button class="orders-secondary" type="button" data-action="close">Lukk</button>';
+  updateAcceptButton();
+ }
+ // Minutes are chosen by hand for every order; nothing is preselected.
+ function updateMinuteChoice(now=Date.now()){
+  const minutes=Number($('ordersPrep').value)||0;
+  text('ordersPrepText',minutes?minutes+' min\nKlar ca. '+fmtTime(now+minutes*60000):'Velg tid');
+ }
+ function updateAcceptButton(){
+  const ready=pickupKind(orders.get(activeId))==='SENERE'||Number($('ordersPrep').value)>0;
+  $('ordersConfirmAccept').disabled=localStatusWriteId===activeId||!ready;
+  text('ordersConfirmAccept',ready?'Godta':'Velg tid først');
+  $('ordersConfirmReject').disabled=localStatusWriteId===activeId||!$('ordersRejectReason').value.trim();
+ }
+ function setMinutes(value){
+  $('ordersPrep').value=value?String(Math.min(99,Math.max(1,value))):'';
+  for(const button of $('ordersPrepChoices').children)button.setAttribute('aria-pressed',String(button.value===$('ordersPrep').value));
+  updateMinuteChoice();updateAcceptButton();
+ }
+ function setRejectReason(value){
+  $('ordersRejectReason').value=value;markRejectReason();
+ }
+ function markRejectReason(){
+  for(const button of $('ordersRejectChoices').children)button.setAttribute('aria-pressed',String(button.textContent===$('ordersRejectReason').value));
+  updateAcceptButton();
+ }
+ function setSheetMode(mode){
+  sheetMode=mode;
+  if(activeId)renderDetails();
+  updateCountdowns();updateScrollHints();
  }
  function openSheet(id){
   if(!orders.has(id))return;
-  activeId=id;
-  $('ordersDetail').replaceChildren(); // Start every visit collapsed.
-  renderDetails();
+  activeId=id;sheetMode='accept';completedId=null;
+  setMinutes(0);setRejectReason('');
   show('ordersSheetOverlay',true);show('ordersSheet',true);
   document.body.classList.add('is-dialog-open');
+  renderDetails();
+  for(const area of ['ordersDetail','ordersSheetBody','ordersSheetSide'])$(area).scrollTop=0;
+  updateCountdowns();updateScrollHints();
+  $('ordersSheet').focus({preventScroll:true});
  }
  function closeSheet(){
-  activeId=null;show('ordersSheetOverlay',false);show('ordersSheet',false);
-  if($('ordersAcceptOverlay').hidden&&$('ordersRejectOverlay').hidden)document.body.classList.remove('is-dialog-open');
- }
- let dialogCloseTimer=null;
- function closeDialog(){
-  const overlays=[$('ordersAcceptOverlay'),$('ordersRejectOverlay')].filter(node=>!node.hidden);
-  if(!overlays.length){
-   if($('ordersSheet').hidden)document.body.classList.remove('is-dialog-open');
-   return;
-  }
-  overlays.forEach(node=>node.classList.remove('is-visible'));
-  if(dialogCloseTimer!==null)clearTimeout(dialogCloseTimer);
-  dialogCloseTimer=setTimeout(()=>{
-   overlays.forEach(node=>show(node.id,false));
-   dialogCloseTimer=null;
-   if($('ordersSheet').hidden)document.body.classList.remove('is-dialog-open');
-  },400);
- }
- function startDialog(type,id=activeId){
-  if(!id||!orders.has(id))return;
-  if(dialogCloseTimer!==null){clearTimeout(dialogCloseTimer);dialogCloseTimer=null}
-  activeId=id;
-  const accept=$('ordersAcceptOverlay'),reject=$('ordersRejectOverlay');
-  accept.classList.remove('is-visible');reject.classList.remove('is-visible');
-  show('ordersAcceptOverlay',type==='accept');show('ordersRejectOverlay',type==='reject');
-  document.body.classList.add('is-dialog-open');
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-   const target=type==='accept'?accept:reject;
-   if(!target.hidden)target.classList.add('is-visible');
-  }));
-  if(type==='accept'){
-   const order=orders.get(id);
-   const later=order?.pickup?.mode==='scheduled';
-   $('ordersPrep').value='';
-   $('ordersPrep').disabled=later;
-   $('ordersPrep').required=!later;
-   $('ordersAcceptPrepBlock').hidden=later;
-   $('ordersAcceptScheduled').hidden=!later;
-   $('ordersAcceptScheduledTime').textContent=later?(order.pickup.label||''):'';
-   if(!later)$('ordersPrep').focus();
-  }
-  if(type==='reject'){$('ordersRejectReason').value='';$('ordersRejectReason').focus()}
+  const id=activeId;
+  activeId=null;completedId=null;show('ordersSheetOverlay',false);show('ordersSheet',false);
+  document.body.classList.remove('is-dialog-open');
+  if(id)[...document.querySelectorAll('[data-order-open]')].find(node=>node.dataset.orderOpen===id)?.focus({preventScroll:true});
+  updateScrollHints();
  }
  // Conditional, per-order write. No full /ORDERS download/overwrite for state changes.
  let pendingActionDone=Promise.resolve();
@@ -1594,18 +1605,17 @@
    if(saved.status===412||(patchMode&&(saved.status===401||saved.status===403)))throw Error('Bestillingen ble endret samtidig eller statusreglene avviste endringen. Oppdater siden.');
    if(!saved.ok)throw Error('Kunne ikke lagre status ('+saved.status+').');
    mergeOrder(next);
+   if(!automatic&&activeId===id)completedId=id;
    render();
    if(adminSharing&&!adminLeader)void adminBroadcast({type:'saved',order:next});else broadcastAdminState();
-   if(!automatic)closeDialog();
    // Successful changes are already reflected in the row; show no success banner.
    // Errors still use feedback() from the calling handlers.
    if(status==='godkjent'){runApprovalIntegrations(next);void finalizeDueOrder();}
    if(status==='avvist'&&BOApprovalIntegrations.queued(next).length)void sendApprovalWebhook(next);
    // Leave the successful result visible briefly, then return to the order inbox.
    if(!automatic&&activeId===id&&!$('ordersSheet').hidden){
-    const completedId=id;
     window.setTimeout(()=>{
-     if(activeId===completedId){
+     if(completedId===id&&activeId===id){
       closeSheet();
       render();
      }
@@ -1613,6 +1623,7 @@
    }
   }finally{
    pendingAction=false;localStatusWriteId=null;finished();
+   if(activeId)updateAcceptButton();
    if(initialLoaded&&!activeStreamContains(id)&&activeStatus(orders.get(id)))void recheckDepartedActive(id);
   }
  }
@@ -1654,7 +1665,6 @@
  }
  // The page's own message line is hidden behind the order sheet and its dialogs.
  function statusError(error){feedback(error.message,true);popup('error','Bestillingen ble ikke endret',error.message,true)}
- let swipe=null;
  function events(){
   alarmEvents();integrationEvents();
   updateNetworkLight();
@@ -1682,88 +1692,51 @@
   },{passive:true});
   $('ordersLoginForm').addEventListener('submit',login);
   $('ordersSignOut').onclick=async()=>{closeAdminSharing();await clearHistoryCache();await auth.signOut();logoutView()};
-  let ignoreRowClicksUntil=0;
+  let ignoreReadyUntil=0;
   $('ordersList').addEventListener('click',async event=>{
    const ready=event.target.closest('[data-order-ready]');
    if(ready){
-    try{await changeStatus(ready.dataset.orderReady,'klar')}catch(error){statusError(error)}return;
+    // The next card moves up after a save; a double tap must not mark it too.
+    if(Date.now()<ignoreReadyUntil)return;
+    ready.disabled=true;
+    try{await changeStatus(ready.dataset.orderReady,'klar')}catch(error){statusError(error)}
+    finally{ignoreReadyUntil=Date.now()+700;ready.disabled=false}
+    return;
    }
-   if(Date.now()<ignoreRowClicksUntil)return;
    const row=event.target.closest('[data-order-row]');
    if(row)openSheet(row.dataset.orderRow);
   });
-  $('ordersList').addEventListener('keydown',event=>{
-   if(event.key!=='Enter'&&event.key!==' ')return;
-   if(event.target.closest('[data-order-ready],[data-order-open]'))return;
-   const row=event.target.closest('[data-order-row]');
-   if(!row)return;
-   event.preventDefault();
-   openSheet(row.dataset.orderRow);
-  });
-  $('ordersList').addEventListener('touchstart',event=>{
-   const row=event.target.closest('[data-order-row]');
-   if(!row||!orders.get(row.dataset.orderRow)||orders.get(row.dataset.orderRow).status!=='godkjent')return;
-   swipe={id:row.dataset.orderRow,x:event.changedTouches[0].clientX,y:event.changedTouches[0].clientY};
-  },{passive:true});
-  $('ordersList').addEventListener('touchend',event=>{
-   if(!swipe)return;
-   const start=swipe;swipe=null;
-   const dx=event.changedTouches[0].clientX-start.x,dy=event.changedTouches[0].clientY-start.y;
-   if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.4){
-    ignoreRowClicksUntil=Date.now()+500;
-    const row=$('ordersList').querySelector('[data-order-row="'+start.id+'"]');
-    if(row){
-     $('ordersList').querySelectorAll('.order-row.is-swiped').forEach(other=>{if(other!==row)other.classList.remove('is-swiped')});
-     row.classList.toggle('is-swiped',dx<0);
-    }
-   }
-  },{passive:true});
-  $('ordersBack').onclick=closeSheet;$('ordersClose').onclick=closeSheet;$('ordersSheetOverlay').onclick=closeSheet;
-  $('ordersDetail').addEventListener('click',event=>{
-   if(event.target.closest('[data-integration-copy]')){const order=orders.get(activeId);if(order)void printApprovedOrder(order,true);return;}
-   if(event.target.closest('[data-integration-check]')){if(activeId)void checkIntegrationStatus(activeId);return;}
-   if(event.target.closest('[data-integration-retry]')){const order=orders.get(activeId);if(order)void sendApprovalWebhook(order);return;}
-   const button=event.target.closest('[data-detail-accordion]');
-   if(!button)return;
-   const opened=button.getAttribute('aria-expanded')==='true';
-   button.setAttribute('aria-expanded',String(!opened));
-   const extra=$('detailExtraFacts');
-   if(extra)extra.hidden=opened;
-  });
+  $('ordersClose').onclick=closeSheet;$('ordersSheetOverlay').onclick=closeSheet;
+  for(const [id,area] of SCROLL_HINTS)$(id).onclick=()=>scrollDown(area());
+  for(const area of [window,$('ordersDetail'),$('ordersSheetBody')])area.addEventListener('scroll',updateScrollHints,{passive:true});
+  window.addEventListener('resize',updateScrollHints);
   $('ordersPrint').onclick=()=>{const order=orders.get(activeId);if(order)void printApprovedOrder(order,true)};
   $('ordersActionBar').addEventListener('click',async event=>{
+   const order=orders.get(activeId);
+   if(event.target.closest('[data-integration-copy]')){if(order)void printApprovedOrder(order,true);return;}
+   if(event.target.closest('[data-integration-check]')){if(order)void checkIntegrationStatus(activeId);return;}
+   if(event.target.closest('[data-integration-retry]')){if(order)void sendApprovalWebhook(order);return;}
    const button=event.target.closest('[data-action]');if(!button)return;
-   if(button.dataset.action==='accept'||button.dataset.action==='reject')startDialog(button.dataset.action);
-   else if(button.dataset.action==='close')closeSheet();
+   if(button.dataset.action==='close')closeSheet();
    else if(button.dataset.action==='ready'){
     try{await changeStatus(activeId,'klar')}catch(error){statusError(error)}
    }
   });
-  $('ordersCancelAccept').onclick=closeDialog;$('ordersCancelReject').onclick=closeDialog;
-  $('ordersRejectCancelSecondary').onclick=closeDialog;
-  $('ordersAcceptOverlay').addEventListener('click',event=>{if(event.target.id==='ordersAcceptOverlay')closeDialog()});
-  $('ordersRejectOverlay').addEventListener('click',event=>{if(event.target.id==='ordersRejectOverlay')closeDialog()});
-  $('ordersPrepMinus').onclick=()=>{
-   const field=$('ordersPrep');
-   field.value=String(Math.max(1,(Number(field.value)||1)-1));
-  };
-  $('ordersPrepPlus').onclick=()=>{
-   const field=$('ordersPrep');
-   field.value=String(Math.min(99,(Number(field.value)||0)+1));
-  };
+  $('ordersToReject').onclick=()=>setSheetMode('reject');
+  $('ordersCancelReject').onclick=()=>setSheetMode('accept');
+  $('ordersPrepChoices').addEventListener('click',event=>{if(event.target.value)setMinutes(Number(event.target.value))});
+  $('ordersPrepMinus').onclick=()=>setMinutes((Number($('ordersPrep').value)||21)-1);
+  $('ordersPrepPlus').onclick=()=>setMinutes((Number($('ordersPrep').value)||19)+1);
+  $('ordersRejectChoices').addEventListener('click',event=>{if(event.target.closest('button'))setRejectReason(event.target.textContent)});
+  $('ordersRejectReason').addEventListener('input',markRejectReason);
   $('ordersAcceptForm').addEventListener('submit',async event=>{
    event.preventDefault();
-   const order=orders.get(activeId);
-   const later=order?.pickup?.mode==='scheduled';
-   const raw=$('ordersPrep').value.trim();
-   const value=Number(raw);
-   if(!later&&(!raw||!Number.isInteger(value)||value<1||value>99)){
-    $('ordersPrep').reportValidity();return;
-   }
+   const later=orders.get(activeId)?.pickup?.mode==='scheduled',value=Number($('ordersPrep').value);
+   if(!later&&(!Number.isInteger(value)||value<1||value>99))return;
    $('ordersConfirmAccept').disabled=true;
    try{await changeStatus(activeId,'godkjent',later?{}:{prepMinutes:value})}
    catch(error){statusError(error)}
-   finally{$('ordersConfirmAccept').disabled=false}
+   finally{updateAcceptButton()}
   });
   $('ordersRejectForm').addEventListener('submit',async event=>{
    event.preventDefault();const reason=$('ordersRejectReason').value.trim();
@@ -1771,7 +1744,7 @@
    $('ordersConfirmReject').disabled=true;
    try{await changeStatus(activeId,'avvist',{rejectReason:reason.slice(0,180)})}
    catch(error){statusError(error)}
-   finally{$('ordersConfirmReject').disabled=false}
+   finally{updateAcceptButton()}
   });
   document.addEventListener('visibilitychange',()=>{
    if(document.hidden){
@@ -1796,7 +1769,6 @@
    if(popupCurrent)closePopup();
    else if(!$('ordersIntegrationPanel').hidden)closeSettings();
    else if(!$('ordersSoundPanel').hidden)closeOverlay($('ordersSoundPanel'));
-   else if(!$('ordersAcceptOverlay').hidden||!$('ordersRejectOverlay').hidden)closeDialog();
    else if(!$('ordersSheet').hidden)closeSheet();
   });
  }
