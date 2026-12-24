@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#062d25">
 <meta name="robots" content="noindex,nofollow">
 <title>BestillOnline · Bestillinger</title>
-<link rel="stylesheet" href="./admin/orders.min.css?v=7c3c9625f44ddc44">
+<link rel="stylesheet" href="./admin/orders.min.css?v=712b9c1c0a70739f">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
 <script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
 <script src="./admin/approval-integrations.min.js?v=aa99e670b7e53d99" defer></script>
-<script src="./admin/orders.min.js?v=f25c0dba11ed9701" defer></script>
+<script src="./admin/orders.min.js?v=5d7b5ba849c2a4ac" defer></script>
 </head>
 <body>
 <header class="orders-head">
@@ -26,10 +26,10 @@
   <div class="orders-top-actions orders-lightbar" aria-label="Bestillingssystem – status og kontroller">
    <button class="orders-light orders-light-net is-pending" id="ordersConnection" type="button" aria-label="Nett: kontrolleres" title="Nettverkstilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 8.7c5.7-5.1 13.5-5.1 19.2 0M5.7 12.2c3.7-3.3 8.9-3.3 12.6 0M9 15.7c1.8-1.5 4.2-1.5 6 0"/><circle cx="12" cy="19.2" r="1.05" fill="currentColor" stroke="none"/></svg><span class="orders-light-tooltip" id="ordersNetTooltip">Nett: kontrolleres</span></button>
    <button class="orders-light orders-light-firebase is-pending" id="ordersFirebaseStatus" type="button" aria-label="Firebase: kobler til" title="Firebase ordretilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4Z"/><path d="M12 2v20M4 6l8 4 8-4M4 18l8-4 8 4"/></svg><span class="orders-light-tooltip" id="ordersFirebaseTooltip">Firebase: kobler til</span></button>
-   <button class="orders-light is-pending" id="ordersPrinterStatus" type="button" disabled aria-label="Epson TM-T20II: ikke konfigurert" title="Epson TM-T20II: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/><path d="M17 11h2"/></svg><span class="orders-light-tooltip">Epson TM-T20II: ikke konfigurert</span></button>
-   <button class="orders-light is-pending" id="ordersSmsStatus" type="button" disabled aria-label="SMS: ikke konfigurert" title="SMS: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 10h8M8 13h5"/></svg><span class="orders-light-tooltip">SMS: ikke konfigurert</span></button>
-   <button class="orders-light is-pending" id="ordersEmailStatus" type="button" disabled aria-label="E-post: ikke konfigurert" title="E-post: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span class="orders-light-tooltip">E-post: ikke konfigurert</span></button>
-   <button class="orders-light is-upcoming" id="ordersPhoneStatus" type="button" disabled aria-label="Mobil – kommer senere" title="Mobil · kommer senere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.7" width="11" height="18.6" rx="2.2"/><path d="M11.2 18h1.6"/></svg><span class="orders-light-tooltip">Mobil · kommer senere</span></button>
+   <button class="orders-light is-pending" id="ordersPrinterStatus" type="button" disabled aria-label="Epson TM-T20II: ikke konfigurert" title="Epson TM-T20II: ikke konfigurert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/><path d="M17 11h2"/></svg><span class="orders-light-tooltip">Epson TM-T20II: ikke konfigurert</span></button>
+   <button class="orders-light is-pending" id="ordersSmsStatus" type="button" disabled aria-label="SMS: ikke konfigurert" title="SMS: ikke konfigurert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 10h8M8 13h5"/></svg><span class="orders-light-tooltip">SMS: ikke konfigurert</span></button>
+   <button class="orders-light is-pending" id="ordersEmailStatus" type="button" disabled aria-label="E-post: ikke konfigurert" title="E-post: ikke konfigurert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span class="orders-light-tooltip">E-post: ikke konfigurert</span></button>
+   <button class="orders-light orders-light-settings" id="btnOrdersSettings" type="button" disabled aria-label="Innstillinger" title="Innstillinger" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.8-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span class="orders-light-tooltip">Innstillinger</span></button>
    <button class="orders-light is-pending" id="btnOrderSound" type="button" disabled aria-label="Bestillingslyd: logg inn" title="Bestillingslyd" aria-expanded="false" aria-controls="ordersSoundPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span id="ordersSoundTooltip" class="orders-light-tooltip">Bestillingslyd: logg inn</span></button>
    <button class="orders-light orders-light-refresh" id="btnRefreshOrders" type="button" aria-label="Oppdater siden, nett og Firebase" title="Oppdater bestillinger, nett og Firebase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.8 9a7 7 0 0 1 11.7-2L20 12M4 12l2.5 5a7 7 0 0 0 11.7-2"/></svg><span class="orders-light-tooltip">Oppdater bestillinger, nett og Firebase</span></button>
    <details class="orders-menu"><summary aria-label="Meny" title="Meny">⋮</summary><div class="orders-menu-items"><a href="./admin.html">Menyadmin</a><button id="ordersSignOut" type="button" hidden>Logg ut</button></div></details>
@@ -42,30 +42,6 @@
   </div>
  </section>
  <div id="ordersApp" hidden>
-  <section id="ordersIntegrationPanel" class="orders-sound-panel orders-integration-panel" aria-label="Utskrift og varslinger" hidden>
-   <div class="orders-sound-heading"><strong>Utskrift og varslinger</strong><button id="ordersIntegrationClose" type="button" aria-label="Lukk innstillinger">×</button></div>
-   <section class="orders-integration-group" aria-labelledby="integrationSharedTitle">
-    <h3 id="integrationSharedTitle">Varslingsinnstillinger</h3>
-    <fieldset id="integrationSharedFields" disabled>
-     <label class="orders-sound-toggle"><input type="checkbox" id="integrationSms"> SMS ved godkjenning</label>
-     <label class="orders-sound-toggle"><input type="checkbox" id="integrationEmail"> E-post ved godkjenning</label>
-     <label for="integrationSmsWebhook">SMS Web App URL</label><input type="url" id="integrationSmsWebhook" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
-     <label for="integrationEmailWebhook">E-post Web App URL</label><input type="url" id="integrationEmailWebhook" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
-     <button id="integrationSharedSave" class="orders-integration-save" type="button">Lagre felles innstillinger</button>
-    </fieldset>
-    <p>Disse innstillingene gjelder for alle enheter.</p>
-   </section>
-   <section class="orders-integration-group" aria-labelledby="integrationEpsonTitle">
-    <h3 id="integrationEpsonTitle">Epson-utskrift</h3>
-    <label class="orders-sound-toggle"><input type="checkbox" id="integrationPrint"> Automatisk Epson-utskrift ved godkjenning</label>
-    <label for="integrationHost">Epson IP-adresse</label><input id="integrationHost" inputmode="decimal" placeholder="192.168.1.25">
-    <label for="integrationScheme">Tilkobling</label><select id="integrationScheme"><option value="https">HTTPS</option><option value="http">HTTP</option></select>
-    <label for="integrationDevice">Enhets-ID</label><input id="integrationDevice" value="local_printer">
-    <button id="integrationProbe" type="button">Kontroller lagret Epson (uten papir)</button>
-    <button id="integrationSave" class="orders-integration-save" type="button">Lagre på denne enheten</button>
-    <p>Disse innstillingene gjelder kun for denne enheten.</p>
-   </section>
-  </section>
   <section id="ordersSoundPanel" class="orders-sound-panel" aria-label="Bestillingslyd" hidden>
    <div class="orders-sound-heading"><strong>Bestillingslyd</strong><button id="ordersSoundClose" type="button" aria-label="Lukk lydinnstillinger">×</button></div>
    <label class="orders-sound-toggle"><input id="ordersSoundEnabled" type="checkbox" checked> Spill av lyd ved nye bestillinger</label>
@@ -130,6 +106,34 @@
   </div>
  </form>
 </div>
+<div id="ordersIntegrationPanel" class="orders-settings-overlay" hidden>
+  <div class="orders-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="ordersSettingsTitle">
+   <div class="orders-settings-heading"><h2 id="ordersSettingsTitle">Utskrift og varslinger</h2><button id="ordersIntegrationClose" type="button" aria-label="Lukk innstillinger">×</button></div>
+   <div class="orders-settings-columns">
+   <section class="orders-integration-group" aria-labelledby="integrationSharedTitle">
+    <h3 id="integrationSharedTitle">Varslingsinnstillinger</h3>
+    <fieldset id="integrationSharedFields" disabled>
+     <label class="orders-sound-toggle"><input type="checkbox" id="integrationSms"> SMS ved godkjenning</label>
+     <label class="orders-sound-toggle"><input type="checkbox" id="integrationEmail"> E-post ved godkjenning</label>
+     <label for="integrationSmsWebhook">SMS Web App URL</label><input type="url" id="integrationSmsWebhook" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+     <label for="integrationEmailWebhook">E-post Web App URL</label><input type="url" id="integrationEmailWebhook" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+     <button id="integrationSharedSave" class="orders-integration-save" type="button">Lagre felles innstillinger</button>
+    </fieldset>
+    <p>Disse innstillingene gjelder for alle enheter.</p>
+   </section>
+   <section class="orders-integration-group" aria-labelledby="integrationEpsonTitle">
+    <h3 id="integrationEpsonTitle">Epson-utskrift</h3>
+    <label class="orders-sound-toggle"><input type="checkbox" id="integrationPrint"> Automatisk Epson-utskrift ved godkjenning</label>
+    <label for="integrationHost">Epson IP-adresse</label><input id="integrationHost" inputmode="decimal" placeholder="192.168.1.25">
+    <label for="integrationScheme">Tilkobling</label><select id="integrationScheme"><option value="https">HTTPS</option><option value="http">HTTP</option></select>
+    <label for="integrationDevice">Enhets-ID</label><input id="integrationDevice" value="local_printer">
+    <button id="integrationProbe" type="button">Kontroller lagret Epson (uten papir)</button>
+    <button id="integrationSave" class="orders-integration-save" type="button">Lagre på denne enheten</button>
+    <p>Disse innstillingene gjelder kun for denne enheten.</p>
+   </section>
+   </div>
+  </div>
+ </div>
 <div id="ordersPopup" class="orders-popup" role="status" aria-live="polite" aria-labelledby="ordersPopupTitle" aria-describedby="ordersPopupMessage" hidden>
  <span class="orders-popup-icon" aria-hidden="true"><svg class="orders-popup-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><svg class="orders-popup-error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10M17 7 7 17"/></svg></span>
  <strong id="ordersPopupTitle"></strong>

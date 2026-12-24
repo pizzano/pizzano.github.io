@@ -49,7 +49,7 @@ body.is-dialog-open{overflow:hidden}
 .orders-light.is-active{color:#b8f1c7;background:#ffffff19}
 .orders-light.is-pending{color:#f5dca8}
 .orders-light.is-error{color:#ffc6c4}
-.orders-light.is-upcoming,.orders-light:disabled{
+.orders-light:disabled{
  opacity:.67;pointer-events:none;cursor:default;color:#c7ddcf;
 }
 .orders-light-refresh{color:#d8f4de;cursor:pointer}
@@ -568,7 +568,7 @@ body.is-dialog-open{overflow:hidden}
 @media(prefers-reduced-motion:no-preference){.orders-light.is-ringing{animation:orders-sound-pulse 1.3s ease-in-out infinite}}
 @keyframes orders-sound-pulse{50%{box-shadow:0 0 0 5px #f2c86b44}}
 
-.orders-integration-panel input:not([type=checkbox]),.orders-integration-panel select{width:100%;min-width:0;padding:9px;border:1px solid #91b9a1;border-radius:8px;background:#fff;color:#123b2b}
+.orders-settings-dialog input:not([type=checkbox]),.orders-settings-dialog select{width:100%;min-width:0;padding:9px;border:1px solid #91b9a1;border-radius:8px;background:#fff;color:#123b2b}
 .order-integration-receipts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px;margin-top:3px}
 .order-integration-receipt{padding:3px 6px;border-radius:6px;background:#e5e7eb;color:#485362;white-space:nowrap;font-size:11px}
 .order-integration-receipt[data-state=accepted]{background:#d4f4df;color:#176236}
@@ -578,12 +578,25 @@ body.is-dialog-open{overflow:hidden}
 .orders-integration-detail button{padding:9px 12px;border:1px solid #98b6a4;border-radius:8px;color:#123b2b;background:#fff;cursor:pointer;text-align:left}
 
 /* Shared (Firebase) and device-local settings are separate groups. */
-.orders-integration-group{display:grid;gap:10px;padding:14px;border:1px solid #c4d8cc;border-radius:10px;background:#fff}
+.orders-light.orders-light-settings{color:#d8f4de}
+.orders-light.orders-light-settings:hover{background:#ffffff2b}
+#ordersSmsStatus,#ordersEmailStatus{cursor:default}
+.orders-settings-overlay{position:fixed;z-index:50;inset:0;display:grid;place-items:center;padding:16px;background:#0b1e1bb3;overflow:auto}
+.orders-settings-dialog{
+ width:min(820px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;
+ padding:18px 20px 20px;border-radius:18px;background:#f4faf6;color:#123b2b;box-shadow:0 24px 70px #04150f73;font-size:13px;
+}
+.orders-settings-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.orders-settings-heading h2{margin:0;font-size:19px;font-weight:850;color:#123e2c}
+.orders-settings-heading button{display:grid;place-items:center;width:35px;height:35px;padding:0;border:1px solid #d7e5dc;border-radius:50%;background:#fff;color:#1b654a;font-size:20px}
+.orders-settings-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+.orders-settings-dialog .orders-integration-group button{padding:10px 12px;border:1px solid #91b9a1;border-radius:9px;background:#fff;color:#123b2b}
+.orders-settings-dialog .orders-integration-group .orders-integration-save{border-color:#087f59;background:#087f59;color:#fff;font-weight:750}
+.orders-integration-group{display:grid;gap:10px;align-content:start;padding:14px;border:1px solid #c4d8cc;border-radius:10px;background:#fff}
 .orders-integration-group h3{margin:0;font-size:15px;color:#123e2c}
-.orders-integration-group p{color:#57725f}
+.orders-integration-group p{margin:0;color:#57725f;font-size:12px}
 .orders-integration-group fieldset{display:grid;gap:10px;min-width:0;margin:0;padding:0;border:0}
 .orders-integration-group fieldset:disabled{opacity:.6}
-.orders-sound-panel .orders-integration-save{border-color:#087f59;background:#087f59;color:#fff;font-weight:750}
 
 /* Centered notice: fixed, so it never moves the page. */
 .orders-popup{
@@ -600,6 +613,6 @@ body.is-dialog-open{overflow:hidden}
 .orders-popup:not([data-kind=error]) .orders-popup-error,.orders-popup[data-kind=error] .orders-popup-ok{display:none}
 .orders-popup[data-kind=error] .orders-popup-icon{background:#fee2e2;color:#b3261e}
 .orders-popup[data-kind=error] button{background:#b3261e}
-@media print{.orders-popup{display:none!important}}
+@media print{.orders-popup,.orders-settings-overlay{display:none!important}}
 @media(prefers-reduced-motion:no-preference){.orders-popup:not([hidden]){animation:orders-popup-in .18s ease-out}}
 @keyframes orders-popup-in{from{opacity:0;transform:translate(-50%,-46%) scale(.97)}}

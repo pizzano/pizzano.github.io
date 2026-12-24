@@ -304,7 +304,7 @@
  }
  function logoutView(message=''){
   alarmSuspended=true;alarmGate.reset();stopAlarmAudio();++alarmLoadGeneration;
-  $('ordersIntegrationPanel').hidden=true;clearPopups();resetSharedSettings();
+  closeSettings();clearPopups();resetSharedSettings();
   $('ordersSoundPanel').hidden=true;$('btnOrderSound').setAttribute('aria-expanded','false');
   stopCountdowns();
   closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
@@ -496,8 +496,17 @@
   showNextPopup();
  }
  function clearPopups(){popupQueue.length=0;if(popupCurrent)closePopup()}
+ // The settings dialog covers the page; nothing behind it moves or takes focus.
+ let settingsEpsonDirty=false;
+ function closeSettings(){
+  const panel=$('ordersIntegrationPanel');if(panel.hidden)return;
+  panel.hidden=true;sharedFormDirty=settingsEpsonDirty=false;
+  for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=false;
+  $('btnOrdersSettings').focus({preventScroll:true});
+ }
  function updateIntegrationLights(){
   const signed=authReady(),config=integrationConfig();
+  $('btnOrdersSettings').disabled=!signed;
   const latest=[...orders.values()].filter(o=>o.integrations).sort((a,b)=>Number(b.integrations.acceptedAt)-Number(a.integrations.acceptedAt))[0];
   for(const [channel,id] of [['print','ordersPrinterStatus'],['sms','ordersSmsStatus'],['email','ordersEmailStatus']]){
    const node=$(id);if(!node)continue;
@@ -581,17 +590,23 @@
    if(!authReady())return;
    const c=BOApprovalIntegrations.settings();
    $('integrationHost').value=c.host;$('integrationScheme').value=c.scheme;$('integrationDevice').value=c.deviceId;$('integrationPrint').checked=c.print;
-   panel.hidden=false;fillSharedForm(true);
+   settingsEpsonDirty=false;panel.hidden=false;fillSharedForm(true);
+   for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=true;
+   $('ordersIntegrationClose').focus({preventScroll:true});
    if(!await ensureSharedSettings()&&!panel.hidden)popup('error','Felles innstillinger','SMS- og e-postinnstillingene kunne ikke hentes fra Firebase. '+(sharedError||'')+'.',true);
   }
-  for(const id of ['ordersPrinterStatus','ordersSmsStatus','ordersEmailStatus'])$(id).onclick=()=>void showSettings();
-  $('ordersIntegrationClose').onclick=()=>{panel.hidden=true;sharedFormDirty=false};
+  // SMS and e-post icons show status only. The Epson icon opens the settings.
+  for(const id of ['btnOrdersSettings','ordersPrinterStatus'])$(id).onclick=()=>void showSettings();
+  $('ordersIntegrationClose').onclick=closeSettings;
+  // A click beside the dialog closes it, unless something is unsaved.
+  panel.addEventListener('pointerdown',event=>{if(event.target===panel&&!sharedFormDirty&&!settingsEpsonDirty)closeSettings()});
+  for(const id of ['integrationPrint','integrationHost','integrationScheme','integrationDevice'])$(id).addEventListener('input',()=>{settingsEpsonDirty=true});
   $('integrationSharedFields').addEventListener('input',()=>{sharedFormDirty=true});
   $('integrationSharedSave').onclick=()=>void saveSharedSettings();
   $('ordersPopupOk').onclick=closePopup;
   $('integrationSave').onclick=()=>{
    if(!authReady())return;
-   try{BOApprovalIntegrations.saveSettings(current());integrationPrinterProbe='';integrationPrintResult='';updateIntegrationLights();popup('success','Innstillinger lagret','Innstillingene er lagret på denne enheten.',true);}
+   try{BOApprovalIntegrations.saveSettings(current());settingsEpsonDirty=false;integrationPrinterProbe='';integrationPrintResult='';updateIntegrationLights();popup('success','Innstillinger lagret','Innstillingene er lagret på denne enheten.',true);}
    catch(error){popup('error','Kunne ikke lagre',/^(Skriveren|Ugyldige)/.test(error.message)?error.message:'Nettleseren kunne ikke lagre innstillingene på denne enheten.',true)}
   };
   $('integrationProbe').onclick=async()=>{
@@ -1716,6 +1731,7 @@
   });
   document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;
    if(popupCurrent)closePopup();
+   else if(!$('ordersIntegrationPanel').hidden)closeSettings();
    else if(!$('ordersAcceptOverlay').hidden||!$('ordersRejectOverlay').hidden)closeDialog();
    else if(!$('ordersSheet').hidden)closeSheet();
   });
