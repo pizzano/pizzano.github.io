@@ -45,4 +45,4 @@ Automatisk sletting kan være uegnet for arkiv-, bokførings- og dokumentasjonsk
 5. Marker `Klar`; verifiser både admin og kunde.
 6. Test avvisning, to samtidige ordrebehandlere og 101 → 100 rydding i testdatabase.
 
-**Ikke implementert her:** SMS/e-post, automatisk utskrift, betaling, Cloud Functions eller andre utvidelser.
+**Godkjenningsintegrasjoner:** BETA har nå lokal Epson-utskrift, kopiutskrift og en separat Apps Script-kilde for SMS/e-post ved godkjenning. Alt er deaktivert inntil det konfigureres. Se [integrasjonsoppsett](integrations/google-apps-script/README.md). Ingen betalingsintegrasjon eller Cloud Functions er lagt til.

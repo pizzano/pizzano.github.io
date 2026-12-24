@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const pages={
  'index.html':['index/style.css','shared/firebase-io.js','shared/bonus.js','index/sepet.js','index/app.js','index/profil.js'],
  'admin.html':['admin/admin.css','shared/firebase-io.js','admin/admin.js'],
- 'orders.html':['admin/orders.css','shared/firebase-io.js','shared/bonus.js','admin/orders.js']
+ 'orders.html':['admin/orders.css','shared/firebase-io.js','shared/bonus.js','admin/epson.js','admin/approval-integrations.js','admin/orders.js']
 };
 const sources=[...new Set(Object.values(pages).flat())];
 const inputs=[...sources,...Object.keys(pages),'sw.js'];

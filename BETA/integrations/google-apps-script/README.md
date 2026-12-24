@@ -1,0 +1,21 @@
+# BETA – Epson, SMS and email on approval
+
+## Separate Apps Script web apps
+The two scripts are separate projects. **Do not replace the existing DEMO projects**: DEMO uses a different database and order schema.
+- SMS only: copy `Approval.gs` and the adjacent `appsscript.json` into a new SMS Apps Script project.
+- Email only: copy `email/Code.gs` and `email/appsscript.json` into a new email Apps Script project.
+- No minute triggers, health polling, expiry workers, or order collection scans are required. Do not copy the old triggers into BETA.
+- Both use BETA database `kol-grill-pizza-1-default-rtdb`, uppercase `ORDERS`, and the authoritative BETA approval event.
+
+## Firebase and private properties
+1. Back up live RTDB rules; review and merge the proposed `BETA/database.rules.json` without removing unrelated live rules. Install and verify using the Firebase console/emulator. GitHub Pages does not deploy Firebase rules.
+2. Create a dedicated Firebase Authentication email/password service user in BETA (not the restaurant admin). Set `integrationServices/<service UID>: true` as admin. Do not publish credentials in GitHub or browser settings. Revoke access by removing this allowlist entry.
+3. In **both** Apps Script projects, add private Script Properties: `BETA_API_KEY` (BETA Firebase web API key), `BETA_SERVICE_EMAIL`, `BETA_SERVICE_PASSWORD`, `BETA_SERVICE_UID`, `BETA_MODE=TEST`, `BETA_ACTIVE_SINCE` (current Unix epoch milliseconds). In SMS only: `TRACCAR_TOKEN` and `TEST_PHONE` (+47...). In email only: `TEST_EMAIL`. Do not copy credentials into source. TEST sends only to the configured test recipient; unmatched recipients are marked failed.
+4. Deploy each script as a separate Web App: Execute as Me, access Anyone (webhook). Each has a different /exec URL. Public endpoint abuse can consume quotas; monitor and consider authenticated ingress for production. The approval event nonce and authoritative Firebase order protect sends; endpoints do not accept arbitrary recipients or messages.
+5. Open BETA/orders.html as restaurant admin. Click the SMS or email icon; paste the two separate URLs, enable the two checkboxes, save. Settings are local to this browser. Any legacy combined webhook is disabled until configured again. Separate config is required on another approving device.
+6. Test using an isolated test project/order and your own recipients. Provider acceptance is **not** proof of handset/inbox delivery. Only switch BETA_MODE to LIVE after verifying results. The previous test orders are not retrospectively sent.
+
+## Runtime behavior
+Only successful Godta (approval) creates the pending delivery states in the existing atomic status/bonus write. Each independent webhook reads one approved order, verifies nonce and age, claims its pending channel via ETag and writes one result. No extra SSE connection or periodic Firebase reads. No SMS or email on Klar/Avvis. Green = provider accepted, red = definite failure, yellow = pending/uncertain. Lost request? Reopen the order and click Send ventende varsler på nytt. Attempted/uncertain sends are not automatically repeated, because they might already have reached the provider. Manual Kontroller varslingsstatus reads only the integration record. No guaranteed background dispatch if the approving tab closes before launch.
+
+Epson settings are device-local. Configure LAN IP (default 192.168.1.25), HTTPS and device ID local_printer; test connection without printing. Epson uses the 576-dot raster for 80 mm rolls. Skriv ut kopi is independent and prints a marked kitchen copy without sending messages or changing order status. Automatic print is attempted once; a missing response can mean paper already printed. Check printer before manual retry. No fiscal/POS receipt is generated.
