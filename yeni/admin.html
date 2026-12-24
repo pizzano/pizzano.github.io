@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#062d25">
+<title>BestillOnline · Menyadministrasjon</title>
+<link rel="stylesheet" href="./admin/admin.min.css?v=a6f039bf5d77afc5">
+<script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script><script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script><script src="./admin/admin.min.js?v=82aefcde8e409f12" defer></script>
+</head>
+<body>
+<header class="top">
+ <div class="admin-top-main">
+  <div class="brand">🔥 <span id="adminRestaurantName">BestillOnline</span><small>MENYADMIN</small></div>
+  <div class="admin-header-actions">
+   <span class="status" id="saveStatus" role="status" aria-live="polite">Innlogging kreves</span>
+   <button id="btnSave" class="btn gold admin-main-save" type="button" disabled>Lagre endringer</button>
+   <details class="admin-tools-menu" id="adminToolsMenu" hidden>
+    <summary aria-label="Åpne administrasjonsverktøy"><span class="admin-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a5.5 5.5 0 0 0-7 7L3 18l3 3 4.5-4.5a5.5 5.5 0 0 0 7-7l-3.5 3.5-3-3z"/></svg></span><span>Verktøy</span><span class="admin-tools-chevron"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#bo-admin-icon-chevron"/></svg></span></summary>
+    <div class="admin-tools-panel">
+     <p class="admin-tools-heading">Administrasjon</p>
+     <details class="admin-tools-accordion" open>
+      <summary><span class="admin-tool-section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h8"/></svg></span><span>Meny og endringer</span><span class="admin-tools-chevron"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#bo-admin-icon-chevron"/></svg></span></summary>
+      <div class="admin-tools-items">
+       <button id="btnReload" type="button"><span class="admin-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.2-5.5"/><path d="M20 4v6h-6"/></svg></span><span><strong>Hent siste meny</strong><small>Les siste versjon fra Firebase</small></span></button>
+       <button id="btnExportMenuBackup" type="button" title="Last ned siste hentede originale meny før opprydding"><span class="admin-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/></svg></span><span><strong>Last ned menybackup</strong><small>Eksporter lokalt uten ny databaselesing</small></span></button>
+       <button id="btnUndo" type="button"><span class="admin-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 4 12l4 4M4 12h9a6 6 0 0 1 0 12" transform="translate(0 -2)"/></svg></span><span><strong>Forkast lokale endringer</strong><small>Gå tilbake til siste hentede meny</small></span></button>
+      </div>
+     </details>
+     <details class="admin-tools-accordion" open>
+      <summary><span class="admin-tool-section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg></span><span>Visning og konto</span><span class="admin-tools-chevron"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#bo-admin-icon-chevron"/></svg></span></summary>
+      <div class="admin-tools-items">
+       <a href="./" target="_blank" rel="noopener noreferrer"><span class="admin-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h7v7m0-7-10 10"/><path d="M19 14v5H5V5h5"/></svg></span><span><strong>Se kundemenyen</strong><small>Åpne menyen i en ny fane</small></span></a>
+       <button id="btnSignOut" type="button" hidden><span class="admin-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9"/></svg></span><span><strong>Logg ut</strong><small>Avslutt administratorøkten</small></span></button>
+      </div>
+     </details>
+    </div>
+   </details>
+  </div>
+ </div>
+ <div class="admin-nav-shell" id="adminNav" hidden>
+  <nav id="adminNavTrack" class="admin-nav-track" aria-label="Administrasjonskategorier">
+   <button id="adminNavPrev" class="admin-nav-arrow" type="button" aria-label="Forrige administrasjonskategori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+   <button id="adminNavNext" class="admin-nav-arrow" type="button" aria-label="Neste administrasjonskategori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+   <div id="adminNavScroll" class="admin-nav-scroll" role="tablist" aria-label="Redigeringsområder">
+    <button id="adminTabProducts" class="admin-nav-tab active" type="button" role="tab" data-tab="products" aria-controls="productsPage" aria-selected="true"><span class="admin-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span>Kategorier og produkter</span></button>
+    <button id="adminTabGroups" class="admin-nav-tab" type="button" role="tab" data-tab="groups" aria-controls="groupsPage" aria-selected="false"><span class="admin-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11m4 0h1M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="17" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span><span>Valggrupper og tilvalg</span></button>
+    <button id="adminTabRestaurant" class="admin-nav-tab" type="button" role="tab" data-tab="restaurant" aria-controls="restaurantPage" aria-selected="false"><span class="admin-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10V4h14v6M5 10v11h14V10M9 21v-7h6v7"/></svg></span><span>Restaurantinnstillinger</span></button>
+   <a class="admin-nav-tab admin-nav-orders" href="./orders.html" aria-label="Åpne bestillinger"><span class="admin-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span>Bestillinger</span></a>
+</div>
+  </nav>
+ </div>
+</header>
+<section id="authScreen" class="auth-screen"><div class="auth-card"><h1>🔐 BestillOnline Admin</h1><p id="authHint">Skriv inn passordet for å fortsette.</p><form id="authForm"><label for="authPassword">Passord</label><input type="password" id="authPassword" autocomplete="current-password" required autofocus><button id="authSubmit" class="btn primary" type="submit">Logg inn</button><p id="authError" class="banner error" role="alert" hidden></p></form></div></section><main class="wrap" id="adminMain" hidden>
+ <section id="loadingCard" class="panel" style="max-width:540px;margin:6vh auto 0;padding:24px">
+  <h1 style="font-size:23px;margin:0 0 9px">Kobler til Firebase…</h1>
+  <p class="muted">Menyen lastes sikkert fra Firebase med administratorinnlogging.</p>
+  <p id="loadError" class="banner error" role="alert" hidden></p>
+  <button class="btn primary" id="btnRetry" type="button" style="margin-top:16px" disabled>Prøv på nytt</button>
+ </section>
+ <section id="adminRoot" hidden>
+  <div class="layout" id="productsPage" role="tabpanel" aria-labelledby="adminTabProducts">
+   <section class="panel"><div class="section-head"><h2>Kategorier</h2><button class="btn small" id="addCategory" type="button">+ Kategori</button></div><p class="reorder-hint">⠿ Dra kategoriene for å endre rekkefølgen</p><div class="stack scroll" id="categoryList"></div></section>
+   <section class="panel admin-products-panel">
+    <div class="section-head"><h2 id="productsTitle">Produkter</h2><button class="btn primary small" id="addProduct" type="button">+ Produkt</button></div>
+    <div class="admin-product-filters" id="productStatusFilters" role="group" aria-label="Filtrer produkter etter status">
+     <button class="admin-product-filter is-active" type="button" data-product-filter="all" aria-pressed="true">Alle</button>
+     <button class="admin-product-filter" type="button" data-product-filter="soldout" aria-pressed="false">Utsolgt <span class="admin-product-filter-count" data-product-filter-count="soldout">0</span></button>
+     <button class="admin-product-filter" type="button" data-product-filter="hidden" aria-pressed="false">Skjult fra kundemenyen <span class="admin-product-filter-count" data-product-filter-count="hidden">0</span></button>
+     <button class="admin-product-filter" type="button" data-product-filter="popular" aria-pressed="false">Mest solgt <span class="admin-product-filter-count" data-product-filter-count="popular">0</span></button>
+     <button class="admin-product-filter" type="button" data-product-filter="suggested" aria-pressed="false">Forslag i handlekurven <span class="admin-product-filter-count" data-product-filter-count="suggested">0</span></button>
+     <button class="admin-product-filter" type="button" data-product-filter="noimage" aria-pressed="false">Uten bilde <span class="admin-product-filter-count" data-product-filter-count="noimage">0</span></button>
+    </div>
+    <div class="admin-product-search-row">
+     <input id="productSearch" class="search" type="search" placeholder="Søk etter produkt i alle kategorier…" aria-label="Søk produkter">
+     <span id="productFilterResult" class="admin-product-filter-result" role="status" aria-live="polite"></span>
+    </div>
+    <p class="reorder-hint" id="productReorderHint">⠿ Dra produktene for å endre rekkefølgen</p>
+    <div class="stack scroll" id="productList"></div>
+   </section>
+  </div>
+  <div class="layout" id="groupsPage" role="tabpanel" aria-labelledby="adminTabGroups" hidden>
+   <section class="panel admin-groups-panel">
+    <div class="section-head admin-groups-head">
+     <div><h2>Valggrupper</h2><p class="admin-groups-subtitle">Administrer valg, alternativer og tilleggspriser</p></div>
+     <div class="admin-groups-controls">
+      <div class="admin-group-view-switch" role="group" aria-label="Vis valggrupper som rutenett eller liste">
+       <button id="groupsViewGrid" class="admin-group-view active" type="button" data-group-view="grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Rutenett</button>
+       <button id="groupsViewList" class="admin-group-view" type="button" data-group-view="list" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 6h2M3 12h2M3 18h2"/></svg>Liste</button>
+      </div>
+      <button class="btn primary small" id="addGroup" type="button">+ Gruppe</button>
+     </div>
+    </div>
+    <div class="admin-groups-search"><input id="groupSearch" class="search" type="search" placeholder="Søk etter valggruppe…" aria-label="Søk valggrupper"><span id="groupResultCount" class="admin-group-result-count" aria-live="polite"></span></div>
+    <div class="admin-group-results admin-group-grid" id="groupList"></div>
+   </section>
+  </div>
+  <section id="restaurantPage" class="restaurant-page" role="tabpanel" aria-labelledby="adminTabRestaurant" hidden>
+   <div class="restaurant-page-header">
+    <div><span class="restaurant-overline">RESTAURANT</span><h1>Restaurantinnstillinger</h1><p>Åpningstider og kontaktinformasjon på ett sted.</p></div>
+    <div class="restaurant-save-tools"><span id="restaurantSaveStatus" role="status" aria-live="polite">Åpne fanen for å hente innstillinger</span><button id="restaurantSave" class="restaurant-save" type="button" disabled>Lagre innstillinger</button></div>
+   </div>
+   <nav class="restaurant-subtabs" aria-label="Restaurantinnstillinger" role="tablist">
+    <button type="button" class="active" data-restaurant-tab="hours" role="tab" aria-selected="true">Åpen / stengt</button>
+    <button type="button" data-restaurant-tab="contact" role="tab" aria-selected="false">Kontakt</button>
+   </nav>
+   <section class="restaurant-view" id="restaurantHoursView">
+    <div class="restaurant-setting-card">
+     <header class="restaurant-card-head"><div class="restaurant-card-icon">◷</div><div><h2>Åpningstider</h2><p>Bestem hvilke dager og tider kundene kan bestille.</p></div>
+      <button type="button" id="restaurantTemporaryClose" class="restaurant-temporary-button" disabled>Steng midlertidig</button></header>
+     <div class="restaurant-state-bar"><span class="restaurant-state-dot"></span><span id="restaurantOpenStatus">Åpne fanen for å laste åpningstidene.</span></div>
+     <div class="restaurant-schedule" role="table" aria-label="Ukentlige åpningstider">
+      <div class="restaurant-schedule-head" role="row"><span>Dag</span><span>Åpen</span><span>Åpner (bestilling)</span><span>Stenger (bestilling)</span></div>
+      <div id="restaurantWeeklyRows"></div>
+     </div>
+     <div class="restaurant-closed-text"><label for="restaurantClosedMessage">Melding når det er stengt</label><input id="restaurantClosedMessage" type="text" maxlength="250" placeholder="Vi tar ikke imot bestillinger akkurat nå." disabled></div>
+    </div>
+   </section>
+   <section class="restaurant-view" id="restaurantContactView" hidden>
+    <div class="restaurant-setting-card">
+     <header class="restaurant-card-head"><div class="restaurant-card-icon">⌂</div><div><h2>Kontakt og henting</h2><p>Informasjon kundene trenger for å finne og kontakte restauranten.</p></div></header>
+     <div class="restaurant-contact-grid">
+      <label class="restaurant-field"><span>Restaurantnavn</span><input data-setting="restaurantName" maxlength="120" placeholder="KØL Grill & Pizza" disabled></label>
+      <label class="restaurant-field"><span>Logo-URL</span><input data-setting="restaurantLogo" type="url" placeholder="https://..." disabled></label>
+      <label class="restaurant-field is-wide"><span>Gateadresse</span><input data-setting="streetAddress" maxlength="200" placeholder="Gateadresse" disabled></label>
+      <label class="restaurant-field"><span>Postnummer</span><input data-setting="postalCode" maxlength="20" placeholder="2100" disabled></label>
+      <label class="restaurant-field"><span>Sted</span><input data-setting="city" maxlength="90" placeholder="Skarnes" disabled></label>
+      <label class="restaurant-field"><span>Telefon</span><input data-setting="phone" type="tel" maxlength="30" placeholder="41145353" disabled></label>
+      <label class="restaurant-field"><span>E-postadresse</span><input data-setting="email" type="email" maxlength="200" placeholder="restaurant@example.no" disabled></label>
+      <label class="restaurant-field"><span>Hentetekst</span><input data-setting="pickupInfo" maxlength="180" placeholder="Henting i restauranten" disabled></label>
+      <label class="restaurant-field"><span>Betalingstekst</span><input data-setting="paymentInfo" maxlength="180" placeholder="Betaling ved henting" disabled></label>
+     </div>
+    </div>
+   </section>
+   <p class="restaurant-form-message" id="restaurantFormMessage" role="status" aria-live="polite"></p>
+  </section>
+  <div class="admin-modal-backdrop" id="categoryModalBackdrop" hidden></div>
+  <section class="admin-modal admin-category-modal" id="categoryEditor" role="dialog" aria-modal="true" aria-labelledby="categoryEditorTitle" hidden>
+   <form id="categoryForm" class="admin-category-form">
+    <header class="admin-modal-header">
+     <div class="admin-modal-heading"><small>KATEGORIER</small><h2 id="categoryEditorTitle">Ny kategori</h2><p id="categoryEditorDescription">Rediger kategoriens informasjon.</p></div>
+     <button class="admin-modal-close" id="btnCloseCategoryModal" type="button" aria-label="Lukk kategoriredigering">×</button>
+    </header>
+    <div class="admin-modal-body">
+     <div class="admin-form-card">
+      <div class="field"><label for="categoryTitle">Kategorinavn</label><input id="categoryTitle" maxlength="120" placeholder="F.eks. Pizza" autocomplete="off" required></div>
+      <div class="field"><label for="categoryNote">Beskrivelse (note)</label><textarea id="categoryNote" maxlength="600" rows="3" placeholder="Informasjon om kategorien"></textarea></div>
+      <div class="field"><label for="categoryType">Type</label><input id="categoryType" maxlength="64" placeholder="F.eks. pizza, kebab, burger" autocomplete="off"><small>Valgfritt. Eksisterende type beholdes til du endrer den.</small></div>
+      <div class="admin-category-visibility">
+       <label class="checkbox" for="categoryHidden"><input id="categoryHidden" type="checkbox"> Skjul kategori fra kundemenyen</label>
+       <small>Alle produktene i kategorien blir usynlige for kunder. Kategorien og produktene kan fortsatt redigeres her.</small>
+      </div>
+      <p class="muted" id="categoryIdHint"></p>
+     </div>
+    </div>
+    <footer class="admin-modal-footer">
+     <button class="btn" id="btnCancelCategoryModal" type="button">Avbryt</button>
+     <button class="btn" id="btnCategorySaveAddProduct" type="button" hidden>Opprett + produkt</button>
+     <button class="btn primary" id="btnSaveCategoryModal" type="submit">Lagre kategori</button>
+    </footer>
+   </form>
+  </section>
+  <div class="admin-modal-backdrop" id="productModalBackdrop" hidden></div>
+  <section class="admin-modal" id="productEditor" role="dialog" aria-modal="true" aria-labelledby="productEditorTitle" hidden>
+   <header class="admin-modal-header">
+    <div class="admin-modal-heading"><small>PRODUKTREDAKTØR</small><h2 id="productEditorTitle">Rediger produkt</h2><p>Endre produktets opplysninger, størrelse og tilvalg.</p></div>
+    <button id="btnCloseProductModal" class="admin-modal-close" type="button" aria-label="Lukk produktredigering">×</button>
+   </header>
+   <nav class="admin-modal-tabs" role="tablist" aria-label="Produktseksjoner">
+    <button type="button" class="admin-modal-tab active" data-product-tab="produkt" role="tab" aria-selected="true">Produkt</button>
+    <button type="button" class="admin-modal-tab" data-product-tab="ingredienser" role="tab" aria-selected="false">Ingredienser</button>
+    <button type="button" class="admin-modal-tab" data-product-tab="storrelser" role="tab" aria-selected="false">Størrelser & priser</button>
+    <button type="button" class="admin-modal-tab" data-product-tab="allergener" role="tab" aria-selected="false">Allergener</button>
+    <button type="button" class="admin-modal-tab" data-product-tab="tilgjengelighet" role="tab" aria-selected="false">Tilgjengelighet</button>
+   </nav>
+   <div class="admin-modal-body" id="productFields">
+    <div class="admin-modal-pane" data-product-section="produkt">
+     <div class="admin-form-card"><h3>Produktinformasjon</h3>     <div class="field"><label for="pName">Produktnavn</label><input id="pName" maxlength="120" placeholder="Produktnavn" autocomplete="off"></div>
+     <div class="field"><label for="pDescription">Beskrivelse</label><textarea id="pDescription" maxlength="1500"></textarea></div>
+</div>
+     <div class="admin-form-card"><h3>Produktbilde</h3>     <div class="preview"><img id="pPreview" alt="" referrerpolicy="no-referrer"><div><strong id="pPreviewName">Produktbilde</strong><small>URL-en lagres i den delte bildelisten</small></div></div>
+     <div class="field"><label for="pImage">Bilde-URL</label><input id="pImage" type="url" placeholder="https://images.pexels.com/…"><small>Ved endring får produktet sin egen bilde-ID, uten å endre andre produkters bilder.</small></div>
+</div>
+    </div>
+    <div class="admin-modal-pane" data-product-section="ingredienser" hidden><div class="admin-form-card"><h3>Ingredienser og kjøkkenbeskjeder</h3>     <div class="field"><label for="pIngredientRules">Ingredienser kunden kan fjerne</label><textarea id="pIngredientRules" maxlength="1800" placeholder="Pepperoni, Biff, Paprika, Løk"></textarea><button type="button" class="btn small" id="pIngredientsFromDescription">Hent fra beskrivelse</button><small>Henter forslag fra produktets beskrivelse. Kontroller ingrediensene før du lagrer. Tomt felt skjuler «Tilpass ingredienser».</small></div>
+     <div class="field"><label for="pKitchenNotes">Raske kjøkkenbeskjeder (en per linje)</label><textarea id="pKitchenNotes" placeholder="Ekstra stekt&#10;Del i 8 biter"></textarea></div>
+</div></div>
+    <div class="admin-modal-pane" data-product-section="storrelser" hidden>
+     <div class="admin-form-card size-management">
+      <h3>Størrelser, priser og tilvalg</h3>
+      <p class="muted size-management-intro">Velg tilvalg for hver størrelse og bruk pilene for å styre rekkefølgen kunden ser.</p>
+      <details class="size-common-panel">
+       <summary><span class="size-common-summary">Felles valggrupper <small>Gjelder alle størrelser</small></span><span aria-hidden="true">⌄</span></summary>
+       <div class="size-common-list" id="commonGroupList"></div>
+      </details>
+      <div id="sizeRows" class="size-management-list"></div>
+      <button class="btn small size-add" id="addSize" type="button">+ Legg til størrelse</button>
+     </div>
+    </div>
+    <div class="admin-modal-pane" data-product-section="allergener" hidden><div class="admin-form-card">     <div class="rule"><h3>Allergener</h3><div id="allergenChoices" class="stack compact"></div></div>
+</div></div>
+    <div class="admin-modal-pane" data-product-section="tilgjengelighet" hidden><div class="admin-form-card">     <div class="rule"><h3>Øvrig</h3>
+      <label class="checkbox"><input type="checkbox" id="pSoldOut"> Utsolgt</label>
+      <label class="checkbox"><input type="checkbox" id="pHidden"> Skjult fra kundemenyen</label>
+      <label class="checkbox"><input type="checkbox" id="pPopular"> Mest solgt</label>
+     </div>
+</div>
+     <div class="admin-form-card">
+      <h3>Forslag i handlekurven</h3>
+      <label class="checkbox cart-suggestion-control" for="pCartSuggestion"><input type="checkbox" id="pCartSuggestion"> Vis produktet under «Vil du ha noe ved siden av?»</label>
+      <p class="muted" id="cartSuggestionLimit">Velg opptil 10 produkter. Kunden ser 4 tilfeldige forslag om gangen. Lagres i /menu/cartSuggestionRules.</p>
+     </div>
+</div>
+   </div>
+   <footer class="admin-modal-footer"><button id="btnCloseProductBottom" class="btn" type="button">Lukk</button><span class="admin-modal-footer-note">Ulagrede endringer beholdes som utkast.</span><button id="btnSaveProductModal" class="btn primary" type="button">Lagre endringer</button></footer>
+  </section>
+  <div class="admin-modal-backdrop" id="groupModalBackdrop" hidden></div>
+  <section class="admin-modal admin-group-modal" id="groupEditor" role="dialog" aria-modal="true" aria-labelledby="groupEditorTitle" hidden>
+   <header class="admin-modal-header"><div class="admin-modal-heading"><small>VALGGRUPPER & TILVALG</small><h2 id="groupEditorTitle">Rediger valggruppe</h2><p>Rediger alternativer, tilleggspriser og valgbegrensninger.</p></div><button id="btnCloseGroupModal" class="admin-modal-close" type="button" aria-label="Lukk valggruppe">×</button></header>
+   <nav class="admin-modal-tabs" role="tablist" aria-label="Valggruppeseksjoner">
+     <button class="admin-modal-tab active" data-group-tab="gruppe" type="button" aria-selected="true" role="tab">Valggruppe</button>
+     <button class="admin-modal-tab" data-group-tab="alternativer" type="button" aria-selected="false" role="tab">Alternativer og priser</button>
+   </nav>
+   <div class="admin-modal-body" id="groupFields">
+    <div class="admin-modal-pane" data-group-section="gruppe"><div class="admin-form-card"><h3>Oppsett og regler</h3>
+     <div class="cols"><div class="field"><label for="gTitle">Navn på gruppen</label><input id="gTitle" maxlength="140" placeholder="Navn på valggruppe" autocomplete="off"></div>
+     <div class="field"><label for="gMode">Valgtype</label><select id="gMode"><option value="single">Ett valg</option><option value="multiple">Flere valg</option></select></div>
+     <div class="field"><label for="gMax">Maks antall</label><input id="gMax" type="number" min="1" max="30"></div>
+     <div class="field"><label for="gRequired">Obligatorisk</label><label class="checkbox"><input id="gRequired" type="checkbox"> Kunden må velge</label></div></div>
+     <label class="checkbox"><input id="gQuantity" type="checkbox"> Tillat flere av samme alternativ (+/−)</label>
+    </div></div>
+    <div class="admin-modal-pane" data-group-section="alternativer" hidden><div class="admin-form-card"><div class="section-head"><h3>Alternativer og tilleggspriser</h3><button class="btn small" id="addOption" type="button">+ Alternativ</button></div>
+     <div id="optionRows"></div><p class="muted">Standardvalg velges med avkryssing; bruk pilene til å sortere.</p>
+    </div></div>
+   </div>
+   <footer class="admin-modal-footer"><button id="btnCloseGroupBottom" class="btn" type="button">Lukk</button><span class="admin-modal-footer-note">Ulagrede endringer beholdes som utkast.</span><button id="btnSaveGroupModal" class="btn primary" type="button">Lagre endringer</button></footer>
+  </section>
+  <div id="adminMessage" class="banner" role="status" aria-live="polite">Last inn menyen for å begynne.</div>
+ </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;overflow:hidden;pointer-events:none"><defs><g id="bo-admin-icon-chevron"><path d="m6 9 6 6 6-6"/></g></defs></svg>
+</body>
+</html>

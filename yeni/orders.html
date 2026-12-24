@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#062d25">
+<meta name="robots" content="noindex,nofollow">
+<title>BestillOnline · Bestillinger</title>
+<link rel="stylesheet" href="./admin/orders.min.css?v=64e040aa6810072d">
+<script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
+<script src="./shared/bonus.min.js?v=ca6a4811b908ee7c" defer></script>
+<script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
+<script src="./admin/approval-integrations.min.js?v=5eb1c9365ea89870" defer></script>
+<script src="./admin/orders.min.js?v=30b185740e0f74bc" defer></script>
+</head>
+<body>
+<header class="orders-head">
+  <div class="orders-headline"><h1>Ordrer</h1><small id="ordersBrand">KØL Grill & Pizza</small></div>
+  <nav id="ordersPickupFilters" class="orders-pickup-filters" aria-label="Filtrer bestillinger etter hentetype" hidden>
+   <button type="button" data-pickup-filter="ALLE" aria-pressed="true" aria-controls="ordersList"><span>Alle <b data-filter-count>(0)</b></span></button>
+   <button type="button" data-pickup-filter="SNAREST" aria-pressed="false" aria-controls="ordersList"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.7 1 5 13h6.4L10.3 23 20 10h-6.3L13.7 1Z"/></svg><span>Snarest <b data-filter-count>(0)</b></span></button>
+   <button type="button" data-pickup-filter="SENERE" aria-pressed="false" aria-controls="ordersList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><span>Senere <b data-filter-count>(0)</b></span></button>
+  </nav>
+  <div class="orders-top-actions orders-lightbar" aria-label="Bestillingssystem – status og kontroller">
+   <button class="orders-light orders-light-net is-pending" id="ordersConnection" type="button" aria-label="Nett: kontrolleres" title="Nettverkstilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 8.7c5.7-5.1 13.5-5.1 19.2 0M5.7 12.2c3.7-3.3 8.9-3.3 12.6 0M9 15.7c1.8-1.5 4.2-1.5 6 0"/><circle cx="12" cy="19.2" r="1.05" fill="currentColor" stroke="none"/></svg><span class="orders-light-tooltip" id="ordersNetTooltip">Nett: kontrolleres</span></button>
+   <button class="orders-light orders-light-firebase is-pending" id="ordersFirebaseStatus" type="button" aria-label="Firebase: kobler til" title="Firebase ordretilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4Z"/><path d="M12 2v20M4 6l8 4 8-4M4 18l8-4 8 4"/></svg><span class="orders-light-tooltip" id="ordersFirebaseTooltip">Firebase: kobler til</span></button>
+   <button class="orders-light is-pending" id="ordersPrinterStatus" type="button" disabled aria-label="Epson TM-T20II: ikke konfigurert" title="Epson TM-T20II: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/><path d="M17 11h2"/></svg><span class="orders-light-tooltip">Epson TM-T20II: ikke konfigurert</span></button>
+   <button class="orders-light is-pending" id="ordersSmsStatus" type="button" disabled aria-label="SMS: ikke konfigurert" title="SMS: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 10h8M8 13h5"/></svg><span class="orders-light-tooltip">SMS: ikke konfigurert</span></button>
+   <button class="orders-light is-pending" id="ordersEmailStatus" type="button" disabled aria-label="E-post: ikke konfigurert" title="E-post: ikke konfigurert" aria-controls="ordersIntegrationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span class="orders-light-tooltip">E-post: ikke konfigurert</span></button>
+   <button class="orders-light is-upcoming" id="ordersPhoneStatus" type="button" disabled aria-label="Mobil – kommer senere" title="Mobil · kommer senere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.7" width="11" height="18.6" rx="2.2"/><path d="M11.2 18h1.6"/></svg><span class="orders-light-tooltip">Mobil · kommer senere</span></button>
+   <button class="orders-light is-pending" id="btnOrderSound" type="button" disabled aria-label="Bestillingslyd: logg inn" title="Bestillingslyd" aria-expanded="false" aria-controls="ordersSoundPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span id="ordersSoundTooltip" class="orders-light-tooltip">Bestillingslyd: logg inn</span></button>
+   <button class="orders-light orders-light-refresh" id="btnRefreshOrders" type="button" aria-label="Oppdater siden, nett og Firebase" title="Oppdater bestillinger, nett og Firebase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.8 9a7 7 0 0 1 11.7-2L20 12M4 12l2.5 5a7 7 0 0 0 11.7-2"/></svg><span class="orders-light-tooltip">Oppdater bestillinger, nett og Firebase</span></button>
+   <details class="orders-menu"><summary aria-label="Meny" title="Meny">⋮</summary><div class="orders-menu-items"><a href="./admin.html">Menyadmin</a><button id="ordersSignOut" type="button" hidden>Logg ut</button></div></details>
+  </div>
+</header>
+<main class="orders-main">
+ <section id="ordersLogin" class="orders-login">
+  <div class="orders-login-card"><h2>Logg inn</h2><p>Skriv inn administratorpassordet for å ta imot bestillinger.</p>
+   <form id="ordersLoginForm"><label for="ordersPassword">Passord</label><input id="ordersPassword" type="password" autocomplete="current-password" required placeholder="Administratorpassord"><button type="submit" id="ordersLoginSubmit" class="orders-primary">Logg inn</button></form><p id="ordersLoginError" class="orders-error" role="alert" hidden></p>
+  </div>
+ </section>
+ <div id="ordersApp" hidden>
+  <section id="ordersIntegrationPanel" class="orders-sound-panel orders-integration-panel" aria-label="Utskrift og varslinger" hidden>
+   <div class="orders-sound-heading"><strong>Utskrift og varslinger</strong><button id="ordersIntegrationClose" type="button" aria-label="Lukk innstillinger">×</button></div>
+   <label class="orders-sound-toggle"><input type="checkbox" id="integrationPrint"> Automatisk Epson-utskrift ved godkjenning</label>
+   <label for="integrationHost">Epson IP-adresse</label><input id="integrationHost" inputmode="decimal" placeholder="192.168.1.25">
+   <label for="integrationScheme">Tilkobling</label><select id="integrationScheme"><option value="https">HTTPS</option><option value="http">HTTP</option></select>
+   <label for="integrationDevice">Enhets-ID</label><input id="integrationDevice" value="local_printer">
+   <button id="integrationProbe" type="button">Kontroller lagret Epson (uten papir)</button>
+   <label class="orders-sound-toggle"><input type="checkbox" id="integrationSms"> SMS ved godkjenning</label>
+   <label class="orders-sound-toggle"><input type="checkbox" id="integrationEmail"> E-post ved godkjenning</label>
+   <label for="integrationSmsWebhook">BETA SMS Web App URL</label><input type="url" id="integrationSmsWebhook" placeholder="https://script.google.com/macros/s/…/exec">
+   <label for="integrationEmailWebhook">BETA e-post Web App URL</label><input type="url" id="integrationEmailWebhook" placeholder="https://script.google.com/macros/s/…/exec">
+   <button id="integrationSave" type="button">Lagre på denne enheten</button>
+   <p id="integrationMessage" role="status" aria-live="polite">Ingen periodiske sjekker. Varsler sendes kun etter godkjenning.</p>
+  </section>
+  <section id="ordersSoundPanel" class="orders-sound-panel" aria-label="Bestillingslyd" hidden>
+   <div class="orders-sound-heading"><strong>Bestillingslyd</strong><button id="ordersSoundClose" type="button" aria-label="Lukk lydinnstillinger">×</button></div>
+   <label class="orders-sound-toggle"><input id="ordersSoundEnabled" type="checkbox" checked> Spill av lyd ved nye bestillinger</label>
+   <label for="ordersSoundFile">Endre alarmlyd (MP3, WAV, OGG, M4A – maks 5 MB)</label>
+   <input id="ordersSoundFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a">
+   <p id="ordersSoundName">Standardlyd</p>
+   <div class="orders-sound-actions"><button id="ordersSoundPreview" type="button">Test lyd</button><button id="ordersSoundReset" type="button">Bruk standardlyd</button></div>
+   <p id="ordersSoundMessage" role="status" aria-live="polite">Trykk Test lyd for å aktivere lyd i nettleseren.</p>
+  </section>
+  <p id="ordersSoundAlert" class="orders-sound-alert" role="status" aria-live="polite" hidden></p>
+  <p id="ordersFeedback" class="orders-feedback" role="status" aria-live="polite" hidden></p>
+  <div id="ordersEmpty" class="orders-empty"><strong>Ingen bestillinger</strong><small>Nye bestillinger vises automatisk.</small></div>
+  <div id="ordersList" class="orders-list" aria-label="Bestillingsliste"></div>
+  <button type="button" id="ordersLoadMore" class="orders-load-more" hidden>Hent 10 til</button>
+ </div>
+</main>
+<div id="ordersSheetOverlay" class="orders-sheet-overlay" hidden></div>
+<aside id="ordersSheet" class="orders-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden>
+ <div class="orders-sheet-header">
+  <button class="orders-icon-button orders-back" type="button" id="ordersBack" aria-label="Tilbake"><span aria-hidden="true">←</span> Tilbake</button>
+  <h2 id="detailTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v9a3 3 0 0 0 3 3V22M7 2v10M10 2v9a3 3 0 0 1-3 3M17 2v20M17 2c-3 2-4 6-4 11h4"/></svg>Bestillingsdetaljer</h2>
+  <div class="orders-sheet-header-controls">
+   <button id="ordersPrint" type="button" class="orders-icon-button orders-sheet-print" title="Skriv ut kjøkkenkvittering på nytt" aria-label="Skriv ut kopi av kjøkkenkvittering"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg></button>
+   <button id="ordersClose" class="orders-icon-button orders-sheet-close" type="button" aria-label="Lukk">×</button>
+  </div>
+ </div>
+ <div id="ordersDetail" class="orders-detail"></div>
+ <div id="ordersActionBar" class="orders-action-bar"></div>
+</aside>
+<div id="ordersAcceptOverlay" class="orders-dialog-overlay" hidden>
+ <form id="ordersAcceptForm" class="orders-dialog">
+  <button type="button" id="ordersCancelAccept" class="orders-dialog-close" aria-label="Tilbake">←</button>
+  <h3>Godta bestilling</h3>
+  <div id="ordersAcceptPrepBlock"><p>Forventet hentetid</p>
+  <label for="ordersPrep">Klar om</label>
+  <div class="orders-minute-field"><button type="button" id="ordersPrepMinus" aria-label="Færre minutter">−</button><input id="ordersPrep" type="number" min="1" max="99" placeholder="Skriv inn minutter" inputmode="numeric" required aria-label="Skriv inn minutter"><span class="orders-minute-unit">min</span><button type="button" id="ordersPrepPlus" aria-label="Flere minutter">+</button></div></div>
+  <div id="ordersAcceptScheduled" class="orders-scheduled-accept" hidden>
+   <strong>SENERE · Velg tid</strong>
+   <p>Hentetiden er valgt av kunden. Ingen tilberedningsminutter skal angis.</p>
+   <span id="ordersAcceptScheduledTime"></span>
+  </div>
+  <button id="ordersConfirmAccept" class="orders-primary" type="submit">GODTA</button>
+ </form>
+</div>
+<div id="ordersRejectOverlay" class="orders-dialog-overlay" hidden>
+ <form id="ordersRejectForm" class="orders-dialog orders-reject-dialog">
+  <div class="orders-reject-header">
+   <button type="button" id="ordersCancelReject" class="orders-dialog-close" aria-label="Tilbake">←</button>
+   <div class="orders-reject-heading">
+    <span class="orders-reject-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span>
+    <div><h3>Avvis bestilling</h3><p>Oppgi hvorfor bestillingen ikke kan godtas.</p></div>
+   </div>
+  </div>
+  <div class="orders-reject-field">
+   <label for="ordersRejectReason">Grunn til avvisning</label>
+   <textarea id="ordersRejectReason" maxlength="180" rows="4" required placeholder="Skriv en kort forklaring til kunden…"></textarea>
+   <small>Kunden får se denne begrunnelsen.</small>
+  </div>
+  <div class="orders-reject-actions">
+   <button type="button" class="orders-reject-cancel" id="ordersRejectCancelSecondary">Tilbake</button>
+   <button id="ordersConfirmReject" class="orders-danger" type="submit">Avvis bestilling</button>
+  </div>
+ </form>
+</div>
+</body>
+</html>
