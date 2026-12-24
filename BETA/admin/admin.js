@@ -353,21 +353,16 @@ function refreshHeader(){
   if(preferCache){
    const saved=readAdminMenuCache();
    if(saved){
-    // HEAD requests only the current /menu ETag, not its JSON body. If the
-    // endpoint/browser does not support HEAD+ETag, use the safe full GET.
-    try{
-     const head=await fetch(url,{method:'HEAD',headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
-     const remoteETag=head.ok?head.headers.get('ETag'):null;
-     if(remoteETag&&remoteETag===saved.etag){
-      applyAdminMenu(saved.menu,remoteETag);
-      return true;
-     }
-    }catch(error){
-     console.warn('BestillOnline ETag-only check unavailable; loading full menu:',error);
+    // Only the current /menu ETag, not its JSON body. Without a matching
+    // ETag, use the safe full GET.
+    const remoteETag=await adminRootETag(url);
+    if(remoteETag&&remoteETag===saved.etag){
+     applyAdminMenu(saved.menu,remoteETag);
+     return true;
     }
    }
   }
-  // A first login, changed ETag, unsupported HEAD, or a manual reload reads
+  // A first login, changed ETag, or a manual reload reads
   // the actual menu and obtains a fresh ETag from the same response.
   const response=await fetch(url,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
   if(!response.ok)throw Error('Firebase avviste menylesing ('+response.status+'). Kontroller database Rules.');
@@ -461,15 +456,17 @@ function refreshHeader(){
   const {day,minute}=restaurantDateOslo();
   const current=week[day],prior=week[(day+6)%7];
   const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m};
+  // Same rule as the customer page: the hours after midnight belong to yesterday.
   const active=entry=>{
    const from=minutes(entry.open),to=minutes(entry.close);
-   return entry.enabled&&(to>from?minute>=from&&minute<to:minute>=from||minute<to);
+   return entry.enabled&&minute>=from&&(to<=from||minute<to);
   };
   const effectiveClose=s.manualClosed===true&&(!Number(s.manualClosedUntil)||Number(s.manualClosedUntil)>Date.now());
   const open=(active(current)||(prior.enabled&&minutes(prior.close)<=minutes(prior.open)&&minute<minutes(prior.close)))&&!effectiveClose;
   const badge=$('restaurantOpenStatus');
+  const preorder=!open&&!effectiveClose&&current.enabled&&minute<minutes(current.open);
   badge.textContent=effectiveClose?'Midlertidig stengt for bestilling':
-   open?'Åpent for bestilling':'Stengt nå · følger ukeplanen';
+   open?'Åpent for bestilling':preorder?'Åpent for forhåndsbestilling · åpner kl. '+current.open:'Stengt nå · følger ukeplanen';
   badge.parentElement.classList.toggle('is-open',open);
   $('restaurantTemporaryClose').textContent=effectiveClose?'Åpne igjen':'Steng midlertidig';
   $('restaurantTemporaryClose').classList.toggle('is-closed',effectiveClose);
@@ -514,22 +511,31 @@ function refreshHeader(){
   updates['menu/changeFeed/settingsRevision']=revision;
   const user=auth?.currentUser;
   if(!user||user.uid!==ADMIN_UID)throw Error('Ingen administratortilgang.');
-  const url=DB+'/.json?auth='+encodeURIComponent(await user.getIdToken())+'&print=silent';
-  // Settings also change the menu ETag. Never attach a new ETag to an
+  const url=DB+'/.json?auth='+encodeURIComponent(await user.getIdToken())+'&print=silent',menuURL=await menuAuthURL();
+   // Settings also change the menu ETag. Never attach a new ETag to an
    // unverified old menu; invalidate it before the write, even on lost response.
    if(state.saving||restaurantPatchPending)throw Error('En annen lagring pågår. Prøv igjen.');
    restaurantPatchPending=true;
    cancelScheduledSave();
+   const loadedETag=state.etag;let menuETag=null;
    state.etag=null;clearAdminMenuCache();syncSaveStatus();
    try{
+    // The loaded menu may only get a new ETag if it was current before the write.
+    const menuCurrent=Boolean(loadedETag)&&await adminRootETag(menuURL)===loadedETag;
     const response=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(updates),cache:'no-store'});
     if(!response.ok)throw Error('Firebase avviste lagring (HTTP '+response.status+').');
+    if(menuCurrent){
+     for(const menu of [state.original,state.menu])menu.changeFeed={...menu.changeFeed,settingsRevision:revision};
+     menuETag=await adminRootETag(menuURL);
+    }
     try{adminSettingsSnapshot=await readAdminSettings(true);}
     catch{adminSettingsSnapshot=null;try{localStorage.removeItem(SETTINGS_CACHE_KEY)}catch{}}
     return {...values,_liveRevision:revision};
    }finally{
     restaurantPatchPending=false;
-    state.etag=null;clearAdminMenuCache();syncSaveStatus();
+    state.etag=menuETag;
+    if(menuETag)storeAdminMenuCache(state.original,menuETag);
+    if(syncSaveStatus()&&menuETag)scheduleAutoSave();
    }
   }
   async function saveRestaurantSettings(){
@@ -1347,11 +1353,23 @@ function refreshHeader(){
   walk(oldValue,newValue,'',0);
   return {changes:full?[]:list,requiresRefresh:full};
  }
+ // Earlier changes let a returning customer catch up without the full menu.
+ // Kept small, because every customer reads this feed on each visit.
+ function recentChangeHistory(latest,version){
+  const entries=[],own=latest&&latest.requiresRefresh!==true&&arr(latest.changes).length?
+   [{version:latest.version,previousVersion:latest.previousVersion,changes:latest.changes}]:[];
+  let expected=version;
+  for(const entry of [...own,...arr(latest?.history)]){
+   if(Number(entry?.version)!==expected||!arr(entry.changes).length)break;
+   if(entries.length>=9||JSON.stringify([...entries,entry]).length>1500)break;
+   entries.push(entry);expected=Number(entry.previousVersion);
+  }
+  return entries;
+ }
  // The RTDB REST API does not support if-match for PATCH.
  // Use a conditional PUT on a small, unchanged leaf/subtree, then publish
  // a compact change-feed notification. Structural/multi-object edits retain
  // the original atomic conditional PUT on /menu.
- let adminEtagHeadAvailable=true;
  const conflicts=detail=>Object.assign(new Error(
   detail||'Menyen ble endret et annet sted. Hent siste meny før du lagrer igjen.'
  ),{code:'MENU_CONFLICT'});
@@ -1373,8 +1391,7 @@ function refreshHeader(){
  function narrowWritePlan(original,next,delta){
   if(delta.requiresRefresh||!arr(delta.changes).length||arr(delta.changes).length>18)return null;
   const paths=delta.changes.map(change=>{
-   if(!change||typeof change.path!=='string'||!change.path.startsWith('menu/')||
-      change.value===null||change.value===undefined)return null;
+   if(!change||typeof change.path!=='string'||!change.path.startsWith('menu/')||change.value===undefined)return null;
    const path=change.path.split('/').slice(1);
    if(path.some(part=>!part||part==='__proto__'||part==='constructor'||part==='prototype'))return null;
    return path;
@@ -1382,7 +1399,8 @@ function refreshHeader(){
   if(paths.some(path=>!path))return null;
   let target=paths[0];
   // A single changed scalar is the cheapest safe operation (e.g. one price).
-  if(paths.length!==1||typeof menuPathValue(next,target)==='object'){
+  // Removing a field is written as part of its product or group.
+  if(paths.length!==1||delta.changes[0].value===null||typeof menuPathValue(next,target)==='object'){
    // Several edits to one product/group can use one conditional subtree PUT.
    const item=paths[0][0]==='sections'&&paths[0][2]==='items'
     &&/^\d+$/.test(paths[0][1])&&/^\d+$/.test(paths[0][3])
@@ -1392,37 +1410,30 @@ function refreshHeader(){
    target=item||group;
    if(!target||paths.some(path=>target.some((part,i)=>path[i]!==part)))return null;
   }
-  const previous=menuPathValue(original,target),value=menuPathValue(next,target);
-  if(previous===undefined||value===undefined||value===null)return null;
+  // A field that did not exist yet is null in Firebase.
+  const previous=menuPathValue(original,target)??null,value=menuPathValue(next,target);
+  if(value===undefined||value===null)return null;
   const smallBytes=JSON.stringify(value).length,wholeBytes=JSON.stringify(next).length;
   if(smallBytes>=wholeBytes*.65||smallBytes>14000)return null;
   return {path:target,previous,value,bytes:smallBytes};
  }
  async function adminRootETag(url){
-  if(!adminEtagHeadAvailable)return null;
+  // Firebase rejects HEAD (405). A silent GET returns the same ETag and no body.
   try{
-   const res=await fetch(url,{method:'HEAD',headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
-   const tag=res.ok?res.headers.get('ETag'):null;
-   if(!tag){
-    if(res.status===400||res.status===405||res.status===501||res.ok)adminEtagHeadAvailable=false;
-    return null;
-   }
-   return tag;
+   const res=await fetch(silentFirebaseURL(url),{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
+   return res.ok?res.headers.get('ETag'):null;
   }catch(error){
-   console.warn('BestillOnline ETag HEAD unavailable:',error);
+   console.warn('BestillOnline ETag check unavailable:',error);
    return null;
   }
  }
  function silentFirebaseURL(url){return url+(url.includes('?')?'&':'?')+'print=silent'}
  async function fullConditionalMenuWrite(url,next){
-  // Avoid Firebase echoing the entire menu back after a successful PUT.
+  // Firebase rejects print=silent together with if-match (HTTP 400).
   const options={method:'PUT',
    headers:{'Content-Type':'application/json','if-match':state.etag},
    body:JSON.stringify(next),cache:'no-store'};
-  let response=await fetch(silentFirebaseURL(url),options);
-  // Older proxies can reject the print=silent query parameter. HTTP 400
-  // means it was not written, so retry the SAME conditional PUT normally.
-  if(response.status===400)response=await fetch(url,options);
+  const response=await fetch(url,options);
   if(response.status===412)throw conflicts();
   if(response.status===401||response.status===403)
    throw Error('Firebase avviste skriving. Kontroller admin UID og Database Rules.');
@@ -1431,7 +1442,7 @@ function refreshHeader(){
  }
  async function narrowConditionalMenuWrite(url,plan,next){
   // Verify the whole menu has not changed since the admin loaded it.
-  // If HEAD is unavailable, fall back to the original root-level ETag PUT.
+  // If the ETag is unavailable, fall back to the original root-level ETag PUT.
   const rootETag=await adminRootETag(url);
   if(!rootETag)return {supported:false};
   if(rootETag!==state.etag)throw conflicts();
@@ -1446,8 +1457,7 @@ function refreshHeader(){
   const writeOptions={method:'PUT',
    headers:{'Content-Type':'application/json','if-match':leafETag},
    body:JSON.stringify(plan.value),cache:'no-store'};
-  let write=await fetch(silentFirebaseURL(leafURL),writeOptions);
-  if(write.status===400)write=await fetch(leafURL,writeOptions);
+  const write=await fetch(leafURL,writeOptions);
   if(write.status===412)throw conflicts();
   if(!write.ok)throw Error('Firebase avviste feltlagring (HTTP '+write.status+').');
   // The leaf is now saved. A failed notification must NOT cause a retry of the
@@ -1475,9 +1485,9 @@ function refreshHeader(){
   return {supported:true};
  }
  async function currentMenuETag(url){
-  const head=await adminRootETag(url);
-  if(head)return {etag:head};
-  // HEAD may be disabled by a proxy/browser; only then read the full
+  const silent=await adminRootETag(url);
+  if(silent)return {etag:silent};
+  // Only when the ETag check fails, read the full
   // snapshot. Never assume a guessed ETag or allow an unguarded next save.
   const res=await fetch(url,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
   if(!res.ok)return {etag:null};
@@ -1510,10 +1520,18 @@ function refreshHeader(){
   const version=Math.max(Date.now(),Number(state.original.updatedAt||0)+1);
   const delta=buildDelta(state.original,prepared);
   const previousVersion=Number(state.original.updatedAt)||0;
+  if(!delta.changes.length&&!delta.requiresRefresh){
+   // Only the key order differs. Publishing it would make every customer
+   // download the whole menu again for nothing.
+   state.original={...clone(prepared),updatedAt:state.original.updatedAt,changeFeed:state.original.changeFeed};
+   syncSaveStatus();
+   return;
+  }
   const next=prepared;
   next.updatedAt=version;
   next.changeFeed=next.changeFeed&&typeof next.changeFeed==='object'?next.changeFeed:{};
-  next.changeFeed.latest={version,previousVersion,changes:delta.changes,requiresRefresh:delta.requiresRefresh};
+  next.changeFeed.latest={version,previousVersion,changes:delta.changes,requiresRefresh:delta.requiresRefresh,
+   history:recentChangeHistory(state.original.changeFeed?.latest,previousVersion)};
   state.saving=true;$('btnSave').disabled=true;
   $('saveStatus').className='status dirty';$('saveStatus').textContent='Lagrer…';
   try{

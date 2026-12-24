@@ -506,6 +506,7 @@ html,body{min-height:100%;overflow-x:clip}
  padding:12px;border:1px solid #adcabc;border-radius:15px;background:#fff;color:#173a31;cursor:pointer;
 }
 .checkout-pickup-option.is-selected{border-color:#087b57;background:#daf3e7}
+.checkout-pickup-option:has(input:disabled){opacity:.6;cursor:not-allowed}
 .checkout-pickup-option input{position:absolute;opacity:0;width:1px;height:1px}
 .checkout-pickup-option:focus-within{outline:2px solid #12865f;outline-offset:2px}
 .checkout-pickup-option strong{font-size:var(--text-md);font-weight:850}

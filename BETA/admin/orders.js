@@ -255,7 +255,7 @@
  }
  const BONUS_MENU_CACHE_KEY='bestillonline-order-bonus-menu-v1:'+encodeURIComponent(DB)+':'+ADMIN_UID;
  const ADMIN_MENU_CACHE_KEY='bestillonline-admin-menu-v1:'+encodeURIComponent(DB)+':'+ADMIN_UID;
- let bonusMenuCache=null,bonusMenuHeadAvailable=true;
+ let bonusMenuCache=null;
  function bonusMenuProjection(menu){
   const arr=v=>Array.isArray(v)?v:Object.values(v||{});
   if(!menu||!menu.sections||typeof menu.sections!=='object')throw Error('Ugyldig meny for pizzabonus.');
@@ -275,14 +275,14 @@
  async function getBonusMenu(){
   const url=await authorizedURL('menu');
   const candidates=[bonusMenuCache,readBonusMenuCache(BONUS_MENU_CACHE_KEY),readBonusMenuCache(ADMIN_MENU_CACHE_KEY)].filter(Boolean);
-  if(candidates.length&&bonusMenuHeadAvailable){
+  if(candidates.length){
+   // Firebase rejects HEAD (405). A silent GET returns the same ETag and no body.
    try{
-    const head=await fetch(url,{method:'HEAD',headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
-    const etag=head.ok?head.headers.get('ETag'):null;
+    const check=await fetch(url+'&print=silent',{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
+    const etag=check.ok?check.headers.get('ETag'):null;
     const cached=etag&&candidates.find(x=>x.etag===etag);
     if(cached){bonusMenuCache=cached;return cached.menu;}
-    if(!etag&&(head.ok||[400,405,501].includes(head.status)))bonusMenuHeadAvailable=false;
-   }catch(error){console.warn('BestillOnline menu HEAD unavailable:',error)}
+   }catch(error){console.warn('BestillOnline menu ETag check unavailable:',error)}
   }
   // One atomic snapshot of sections, labels and ETag, never two independent versions.
   const response=await fetch(url,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'});
@@ -1252,9 +1252,9 @@
   const matchesFilter=(order,filter)=>{
    if(filter==='ALLE')return true;
    const active=order.status==='mottatt'||order.status==='godkjent';
-   return active&&(filter==='SNAREST'||(filter==='SENERE'&&pickupKind(order)==='SENERE'));
+   return active&&pickupKind(order)===filter;
   };
-  const counts={ALLE:Math.min(all.length,visibleLimit),SNAREST:all.filter(order=>matchesFilter(order,'SNAREST')).length,SENERE:all.filter(order=>matchesFilter(order,'SENERE')).length};
+  const counts={ALLE:knownCount(),SNAREST:all.filter(order=>matchesFilter(order,'SNAREST')).length,SENERE:all.filter(order=>matchesFilter(order,'SENERE')).length};
   for(const button of $('ordersPickupFilters').querySelectorAll('[data-pickup-filter]')){
    const key=button.dataset.pickupFilter;
    button.setAttribute('aria-pressed',String(key===pickupFilter));
@@ -1266,7 +1266,7 @@
   const more=$('ordersLoadMore');
   if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&knownCount()<=visibleLimit);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':'Hent 10 til';}
   $('ordersEmpty').hidden=filtered.length>0;
-  $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger':'Ingen aktive bestillinger til senere';
+  $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger for snarest henting':'Ingen aktive bestillinger til senere';
   const clockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg>';
   $('ordersList').innerHTML=filtered.map((order,index)=>{
    const id=safe(String(order.id).slice(-6).toUpperCase());
@@ -1478,14 +1478,21 @@
   if(type==='reject'){$('ordersRejectReason').value='';$('ordersRejectReason').focus()}
  }
  // Conditional, per-order write. No full /ORDERS download/overwrite for state changes.
+ let pendingActionDone=Promise.resolve();
  async function changeStatus(id,status,extra={},automatic=false){
-  if(pendingAction)return;
+  // An automatic write must not swallow the button press; wait for it to finish.
+  while(pendingAction&&automaticReadyBusy&&!automatic)await pendingActionDone;
+  if(pendingAction){
+   if(automatic||localStatusWriteId===id)return;
+   throw Error('En annen bestilling lagres. Prøv igjen.');
+  }
   const old=orders.get(id);
   if(!old)throw Error('Bestillingen finnes ikke lenger.');
   if(status==='godkjent'&&old.status!=='mottatt')throw Error('Bestillingen er allerede behandlet.');
   if(status==='godkjent'&&approvalDeadline(old)>0&&Date.now()>=approvalDeadline(old))throw Error('Bekreftelsesfristen er utløpt.');
   if(status==='klar'&&old.status!=='godkjent')throw Error('Bare godkjente bestillinger kan markeres klare.');
   if(status==='avvist'&&old.status!=='mottatt')throw Error('Bare nye bestillinger kan avvises.');
+  let finished;pendingActionDone=new Promise(resolve=>{finished=resolve});
   pendingAction=true;localStatusWriteId=id;feedback('');
   try{
    const url=await authorizedURL('ORDERS/'+encodeURIComponent(id));
@@ -1573,8 +1580,9 @@
      options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(multi),cache:'no-store'};
     }else options={method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes),cache:'no-store'};
    }else options={method:'PUT',headers:{'Content-Type':'application/json','if-match':etag},body:JSON.stringify(next),cache:'no-store'};
-   let saved=await fetch(writeURL+'&print=silent',options);
-   if(saved.status===400)saved=await fetch(writeURL,options);
+   // Firebase rejects print=silent together with if-match (HTTP 400).
+   let saved=await fetch(options.headers['if-match']?writeURL:writeURL+'&print=silent',options);
+   if(saved.status===400&&!options.headers['if-match'])saved=await fetch(writeURL,options);
    if(bonusMode&&(saved.status===400||saved.status===401||saved.status===403||saved.status===412))throw Error('Pizzabonus kunne ikke lagres (Firebase HTTP '+saved.status+'). Bestillingen er ikke godkjent. Kontroller Firebase-regler og oppdater siden.');
    if(saved.status===412||(patchMode&&(saved.status===401||saved.status===403)))throw Error('Bestillingen ble endret samtidig eller statusreglene avviste endringen. Oppdater siden.');
    if(!saved.ok)throw Error('Kunne ikke lagre status ('+saved.status+').');
@@ -1596,7 +1604,7 @@
     },1000);
    }
   }finally{
-   pendingAction=false;localStatusWriteId=null;
+   pendingAction=false;localStatusWriteId=null;finished();
    if(initialLoaded&&!activeStreamContains(id)&&activeStatus(orders.get(id)))void recheckDepartedActive(id);
   }
  }
@@ -1620,7 +1628,8 @@
     if(epoch!==streamEpoch||!authReady())return;
     if(current===null){knownKeys.delete(id);orders.delete(id);removeHistoryRecord(id);continue;}
     if(!isOrder(current,id)||activeStatus(current)||!etag){if(isOrder(current,id))mergeOrder(current);continue;}
-    const deleted=await fetch(url+'&print=silent',{method:'DELETE',headers:{'if-match':etag},cache:'no-store'});
+    // No print=silent: Firebase rejects it on conditional requests.
+    const deleted=await fetch(url,{method:'DELETE',headers:{'if-match':etag},cache:'no-store'});
     if(deleted.status===412)continue;
     if(!deleted.ok)throw Error('Firebase HTTP '+deleted.status);
     if(epoch!==streamEpoch)return;
@@ -1635,6 +1644,8 @@
    if(again&&epoch===streamEpoch&&knownKeys.size>100)void requestPrune();
   }
  }
+ // The page's own message line is hidden behind the order sheet and its dialogs.
+ function statusError(error){feedback(error.message,true);popup('error','Bestillingen ble ikke endret',error.message,true)}
  let swipe=null;
  function events(){
   alarmEvents();integrationEvents();
@@ -1667,7 +1678,7 @@
   $('ordersList').addEventListener('click',async event=>{
    const ready=event.target.closest('[data-order-ready]');
    if(ready){
-    try{await changeStatus(ready.dataset.orderReady,'klar')}catch(error){feedback(error.message,true)}return;
+    try{await changeStatus(ready.dataset.orderReady,'klar')}catch(error){statusError(error)}return;
    }
    if(Date.now()<ignoreRowClicksUntil)return;
    const row=event.target.closest('[data-order-row]');
@@ -1717,7 +1728,7 @@
    if(button.dataset.action==='accept'||button.dataset.action==='reject')startDialog(button.dataset.action);
    else if(button.dataset.action==='close')closeSheet();
    else if(button.dataset.action==='ready'){
-    try{await changeStatus(activeId,'klar')}catch(error){feedback(error.message,true)}
+    try{await changeStatus(activeId,'klar')}catch(error){statusError(error)}
    }
   });
   $('ordersCancelAccept').onclick=closeDialog;$('ordersCancelReject').onclick=closeDialog;
@@ -1743,7 +1754,7 @@
    }
    $('ordersConfirmAccept').disabled=true;
    try{await changeStatus(activeId,'godkjent',later?{}:{prepMinutes:value})}
-   catch(error){feedback(error.message,true)}
+   catch(error){statusError(error)}
    finally{$('ordersConfirmAccept').disabled=false}
   });
   $('ordersRejectForm').addEventListener('submit',async event=>{
@@ -1751,7 +1762,7 @@
    if(!reason)return;
    $('ordersConfirmReject').disabled=true;
    try{await changeStatus(activeId,'avvist',{rejectReason:reason.slice(0,180)})}
-   catch(error){feedback(error.message,true)}
+   catch(error){statusError(error)}
    finally{$('ordersConfirmReject').disabled=false}
   });
   document.addEventListener('visibilitychange',()=>{
