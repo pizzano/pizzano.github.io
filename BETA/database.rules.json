@@ -57,10 +57,10 @@
         "statusPublic": {
           ".read": "$orderId.matches(/^ord_[0-9]{13}_[a-f0-9]{12}$/)"
         },
-        ".read": "auth != null && root.child('integrationServices').child(auth.uid).val() === true && (data.child('status').val() === 'godkjent' || data.child('status').val() === 'klar') && data.child('integrations/eventId').isString()",
+        ".read": "auth != null && root.child('integrationServices').child(auth.uid).val() === true && (data.child('status').val() === 'godkjent' || data.child('status').val() === 'klar' || data.child('status').val() === 'avvist') && data.child('integrations/eventId').isString()",
         "integrations": {
           "$channel": {
-            ".write": "auth != null && root.child('integrationServices').child(auth.uid).val() === true && ($channel === 'sms' || $channel === 'email') && newData.exists() && (root.child('ORDERS').child($orderId).child('status').val() === 'godkjent' || root.child('ORDERS').child($orderId).child('status').val() === 'klar') && ((data.child('state').val() === 'queued' && newData.child('state').val() === 'attempted') || (data.child('state').val() === 'attempted' && (newData.child('state').val() === 'accepted' || newData.child('state').val() === 'failed' || newData.child('state').val() === 'uncertain'))) && newData.child('provider').val() === ($channel === 'sms' ? 'Traccar' : 'MailApp') && newData.hasChildren(['state','at','provider']) && newData.child('at').isNumber() && newData.child('at').val() > 0 && newData.child('at').val() <= now + 300000"
+            ".write": "auth != null && root.child('integrationServices').child(auth.uid).val() === true && ($channel === 'sms' || $channel === 'email') && newData.exists() && (root.child('ORDERS').child($orderId).child('status').val() === 'godkjent' || root.child('ORDERS').child($orderId).child('status').val() === 'klar' || root.child('ORDERS').child($orderId).child('status').val() === 'avvist') && ((data.child('state').val() === 'queued' && newData.child('state').val() === 'attempted') || (data.child('state').val() === 'attempted' && (newData.child('state').val() === 'accepted' || newData.child('state').val() === 'failed' || newData.child('state').val() === 'uncertain'))) && newData.child('provider').val() === ($channel === 'sms' ? 'Traccar' : 'MailApp') && newData.hasChildren(['state','at','provider']) && newData.child('at').isNumber() && newData.child('at').val() > 0 && newData.child('at').val() <= now + 300000"
           }
         }
       }

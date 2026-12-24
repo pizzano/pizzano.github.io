@@ -371,11 +371,11 @@
   }).join('')+'</div>';
  }
  function integrationDetail(order){
-  if(!BOApprovalIntegrations.eligible(order))return '';
+  if(!BOApprovalIntegrations.notifiable(order)||order.status==='avvist'&&!order.integrations)return '';
   const busy=integrationPrinting.has(order.id),dispatching=integrationDispatching.has(order.id);
   return '<section class="orders-integration-detail" aria-label="Utskrift og varslinger">'+
    integrationReceipts(order)+
-   '<button type="button" data-integration-copy'+(busy?' disabled':'')+'>'+(busy?'Skriver ut…':'Skriv ut kopi (Epson)')+'</button>'+
+   (BOApprovalIntegrations.eligible(order)?'<button type="button" data-integration-copy'+(busy?' disabled':'')+'>'+(busy?'Skriver ut…':'Skriv ut kopi (Epson)')+'</button>':'')+
    (BOApprovalIntegrations.queued(order).length?'<button type="button" data-integration-retry'+(dispatching?' disabled':'')+'>Send ventende varsler på nytt</button>':'')+
    (order.integrations?'<button type="button" data-integration-check>Kontroller varslingsstatus</button>':'')+
    '</section>';
@@ -556,10 +556,11 @@
  function updateIntegrationLights(){
   const signed=authReady(),config=integrationConfig();
   $('btnOrdersSettings').disabled=!signed;
-  const latest=[...orders.values()].filter(o=>o.integrations).sort((a,b)=>Number(b.integrations.acceptedAt)-Number(a.integrations.acceptedAt))[0];
+  const eventAt=o=>Number(o.integrations.acceptedAt||o.integrations.rejectedAt)||0;
+  const events=[...orders.values()].filter(o=>o.integrations).sort((a,b)=>eventAt(b)-eventAt(a));
   for(const [channel,id] of [['print','ordersPrinterStatus'],['sms','ordersSmsStatus'],['email','ordersEmailStatus']]){
    const node=$(id);if(!node)continue;
-   const state=latest?.integrations?.[channel]?.state;
+   const state=events.find(o=>o.integrations[channel])?.integrations[channel].state;
    const hasConfig=config[channel]&&(channel==='print'||config[channel+'Webhook']);
    const unknown=channel!=='print'&&config.sharedUnknown;
    let status=!signed?'Logg inn':unknown?sharedError||'Henter felles innstillinger…':!hasConfig?'Av / ikke konfigurert':state?INTEGRATION_STATES[state]||'Klar':'Klar – ikke testet';
@@ -571,12 +572,14 @@
   }
  }
  async function sendApprovalWebhook(order){
-  if(!authReady()||!BOApprovalIntegrations.eligible(order)||integrationDispatching.has(order.id)||!BOApprovalIntegrations.queued(order).length)return;
+  if(!authReady()||!BOApprovalIntegrations.notifiable(order)||integrationDispatching.has(order.id)||!BOApprovalIntegrations.queued(order).length)return;
   integrationDispatching.add(order.id);render();
   try{
    if(!await ensureSharedSettings())throw Error('Felles innstillinger ikke tilgjengelig.');
    if(!await BOApprovalIntegrations.dispatch(order,integrationConfig()))throw Error('BETA Apps Script URL mangler.');
    popup('success','Varslingsforespørsel sendt','Venter på bekreftelse fra tjenesten.');
+   // A rejected order has left the live streams, so read its small receipt once.
+   if(order.status==='avvist')await checkIntegrationStatus(order.id,true);
   }catch(error){
    // The receipt may already have arrived on the order stream despite a slow reply.
    const latest=orders.get(order.id);
@@ -622,7 +625,7 @@
   if(order.integrations?.print?.state==='attempted')void printApprovedOrder(order,false);
   if(BOApprovalIntegrations.queued(order).length)void sendApprovalWebhook(order);
  }
- async function checkIntegrationStatus(id){
+ async function checkIntegrationStatus(id,quiet=false){
   if(!authReady())return;
   try{
    const url=await authorizedURL('ORDERS/'+encodeURIComponent(id)+'/integrations');
@@ -630,8 +633,8 @@
    if(!response.ok)throw Error('HTTP '+response.status);
    const result=await response.json(),order=orders.get(id);
    if(order?.integrations?.eventId!==result?.eventId)throw Error('Ukjent hendelse.');
-   mergeOrder({...order,integrations:result});render();popup('success','Varslingsstatus oppdatert','Siste status er hentet fra Firebase.');
-  }catch(error){popup('error','Varslingsstatus','Kunne ikke kontrollere varslingsstatus. Prøv igjen.');}
+   mergeOrder({...order,integrations:result});render();if(!quiet)popup('success','Varslingsstatus oppdatert','Siste status er hentet fra Firebase.');
+  }catch(error){if(!quiet)popup('error','Varslingsstatus','Kunne ikke kontrollere varslingsstatus. Prøv igjen.');}
  }
  function integrationEvents(){
   const panel=$('ordersIntegrationPanel');
@@ -1497,6 +1500,7 @@
   try{
    const url=await authorizedURL('ORDERS/'+encodeURIComponent(id));
    if(status==='godkjent')await Promise.all([detectBonusRules(),ensureSharedSettings()]);
+   else if(status==='avvist')await ensureSharedSettings();
    const bonusMode=status==='godkjent'&&bonusRulesEnabled;
    if(status==='godkjent'&&!bonusMode)throw Error('Pizzabonus kunne ikke aktiveres. Kontroller at nye Firebase-regler er publisert (pizzaBonusV1), og prøv igjen. Bestillingen er ikke godkjent.');
    const patchMode=(statusPatchEnabled||bonusMode)&&Number.isFinite(old.statusPublic?.updatedAt)&&typeof crypto.randomUUID==='function';
@@ -1534,7 +1538,10 @@
     }
    }
    if(status==='klar')next.readyAt=changedAt;
-   if(status==='avvist')next.rejectedAt=changedAt;
+   if(status==='avvist'){
+    next.rejectedAt=changedAt;
+    next.integrations=BOApprovalIntegrations.prepare(next,integrationConfig(),crypto.randomUUID(),changedAt);
+   }
    // Update the customer's non-personal status at the same time and under
    // the same ETag as the private order; no additional Firebase write.
    next.statusPublic={status,updatedAt:changedAt,
@@ -1593,6 +1600,7 @@
    // Successful changes are already reflected in the row; show no success banner.
    // Errors still use feedback() from the calling handlers.
    if(status==='godkjent'){runApprovalIntegrations(next);void finalizeDueOrder();}
+   if(status==='avvist'&&BOApprovalIntegrations.queued(next).length)void sendApprovalWebhook(next);
    // Leave the successful result visible briefly, then return to the order inbox.
    if(!automatic&&activeId===id&&!$('ordersSheet').hidden){
     const completedId=id;

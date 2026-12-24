@@ -37,17 +37,18 @@ test('Epson adapter preserves BETA order qty, extras, removal, notes, real total
  assert.throws(()=>epson.adaptBetaOrder({...order,status:'mottatt'}));
 });
 const gas=Object.fromEntries([['sms','Approval.gs'],['email','email/Code.gs']].map(([ch,file])=>[ch,fs.readFileSync(path.join(__dirname,'../integrations/google-apps-script',file),'utf8')]));
-function gateway(){
- const events=integration.prepare(order,config,eventId,order.acceptedAt),record=JSON.parse(JSON.stringify({...order,integrations:events}));
- const values={BETA_MODE:'TEST',BETA_ACTIVE_SINCE:String(order.acceptedAt-1),TEST_PHONE:order.phone,TEST_EMAIL:order.email,TRACCAR_TOKEN:'fake'};
- const calls=[];let version=0,failSMS=false,loseReceipt=false;
+function gateway(source=order){
+ const order=source,at=order.acceptedAt||order.rejectedAt,kind=order.status==='avvist'?'rejected':'accepted';
+ const events=integration.prepare(order,config,eventId,at),record=JSON.parse(JSON.stringify({...order,integrations:events}));
+ const values={BETA_MODE:'TEST',BETA_ACTIVE_SINCE:String(at-1),TEST_PHONE:order.phone,TEST_EMAIL:order.email,TRACCAR_TOKEN:'fake'};
+ const calls=[],texts=[];let version=0,failSMS=false,loseReceipt=false;
  const response=(code,body,headers={})=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(body),getAllHeaders:()=>headers});
- const context={console,Date:class extends Date{static now(){return order.acceptedAt+1000}},PropertiesService:{getScriptProperties:()=>({getProperty:key=>values[key]||''})},
+ const context={console,Date:class extends Date{static now(){return at+1000}},PropertiesService:{getScriptProperties:()=>({getProperty:key=>values[key]||''})},
  CacheService:{getScriptCache:()=>({get:()=> 'dummy-token'})},Utilities:{formatDate:()=> '24.12.2026 16:20'},
  ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})},
- MailApp:{getRemainingDailyQuota:()=>10,sendEmail:()=>calls.push('email')},
+ MailApp:{getRemainingDailyQuota:()=>10,sendEmail:mail=>{calls.push('email');texts.push(mail.subject+'\n'+mail.body)}},
  UrlFetchApp:{fetch:(url,options)=>{
-  if(url==='https://www.traccar.org/sms/'){calls.push('sms');if(failSMS)throw Error('timeout after submit');return response(200,{successCount:1,failureCount:0})}
+  if(url==='https://www.traccar.org/sms/'){calls.push('sms');texts.push(JSON.parse(options.payload).message);if(failSMS)throw Error('timeout after submit');return response(200,{successCount:1,failureCount:0})}
   const match=url.match(/ORDERS\/[^/]+\/integrations\/(sms|email)\.json/);
   if(!match)return response(200,record);
   const channel=match[1];
@@ -60,9 +61,9 @@ function gateway(){
   record.integrations[channel]=value;version++;return response(204,null);
  }}};
  const api=Object.fromEntries(['sms','email'].map(ch=>[ch,vm.runInNewContext(gas[ch]+';({doPost})',{...context})]));
- const send=(channel,nonce=eventId,declaredChannel=channel)=>api[channel].doPost({postData:{contents:JSON.stringify({orderId:order.id,eventId:nonce,kind:'accepted',channel:declaredChannel})}});
+ const send=(channel,nonce=eventId,declaredChannel=channel)=>api[channel].doPost({postData:{contents:JSON.stringify({orderId:order.id,eventId:nonce,kind,channel:declaredChannel})}});
  const fire=(nonce=eventId)=>{const a=send('sms',nonce),b=send('email',nonce);return {state:a.state,sms:a,email:b}};
- return {send,fire,record,calls,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
+ return {send,fire,record,calls,texts,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
 }
 test('Apps Script verifies capability and accepts each channel once even on duplicate webhook',()=>{
  const g=gateway();assert.equal(g.fire('11234567-89ab-4def-8abc-0123456789ab').state,'not_eligible');
@@ -142,4 +143,25 @@ test('shared settings follow SSE put and patch, write only changes, and never lo
  const unknown=integration.prepare(order,{...off,sharedUnknown:true},eventId,1);
  assert.equal(unknown.sms.state,'queued');assert.equal(unknown.email.state,'queued');
  assert.throws(()=>integration.normalizeShared({smsEnabled:true}));
+});
+
+const rejectedOrder={...order,status:'avvist',acceptedAt:undefined,expectedReadyAt:undefined,createdAt:1798110000000,rejectedAt:1798110300000,rejectReason:'Ikke bekreftet innen 5 minutter'};
+test('rejection notifies once by SMS and e-mail, without printing, and separates timeout from staff reasons',async()=>{
+ const g=gateway(rejectedOrder);g.fire();g.fire();assert.deepEqual(g.calls,['sms','email']);
+ assert.equal(g.record.integrations.print,undefined);assert.equal(g.record.integrations.sms.state,'accepted');
+ for(const text of g.texts)assert.match(text,/rakk ikke å bekrefte bestillingen din\. Den er kansellert\. Ring oss gjerne\./);
+ assert.match(g.texts[1],/^Bestillingen er kansellert/);
+ const staff=gateway({...rejectedOrder,rejectReason:'Utsolgt for\nkebab.'});staff.fire();
+ for(const text of staff.texts){assert.match(text,/Årsak: Utsolgt for kebab\. Ring oss gjerne\./);assert.doesNotMatch(text,/rakk ikke/)}
+ const calls=[];await integration.dispatch({...rejectedOrder,integrations:integration.prepare(rejectedOrder,config,eventId,rejectedOrder.rejectedAt)},config,async(url,o)=>{calls.push(JSON.parse(o.body))});
+ assert.deepEqual(calls.map(c=>Object.keys(c).sort().join()+':'+c.kind),Array(2).fill('channel,eventId,kind,orderId:rejected'));
+ assert.equal(integration.eligible(rejectedOrder),false);
+});
+test('a wrong kind is refused, and a long overdue timeout sends nothing',()=>{
+ const g=gateway();const body=channel=>({postData:{contents:JSON.stringify({orderId:order.id,eventId,kind:'rejected',channel})}});
+ assert.equal(g.api.sms.doPost(body('sms')).state,'not_eligible');assert.equal(g.calls.length,0);
+ const late=integration.prepare({...rejectedOrder,createdAt:rejectedOrder.rejectedAt-13*3600000},config,eventId,rejectedOrder.rejectedAt);
+ assert.equal(late.sms.state,'skipped');assert.equal(late.email.state,'skipped');
+ const staff=integration.prepare({...rejectedOrder,rejectReason:'Utsolgt',createdAt:rejectedOrder.rejectedAt-13*3600000},config,eventId,rejectedOrder.rejectedAt);
+ assert.equal(staff.sms.state,'queued');
 });

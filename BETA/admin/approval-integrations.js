@@ -53,20 +53,31 @@ function applySharedEvent(saved,payload,patch=false){
  for(const [key,value] of Object.entries(changes)){if(value===null)delete next[key];else next[key]=value}
  return Object.keys(next).length?next:null;
 }
+const TIMEOUT_REASON='Ikke bekreftet innen 5 minutter';
+// A page opened the next day must not send cancellations for long forgotten orders.
+const TIMEOUT_NOTICE_AGE=12*60*60*1000;
 function prepare(order,config,eventId,at){
- if(order.status!=='godkjent'||!at||!eventId)throw Error('Godkjenning kreves.');
+ const rejected=order.status==='avvist';
+ if(order.status!=='godkjent'&&!rejected||!at||!eventId)throw Error('Godkjenning eller avvisning kreves.');
  const receipt=state=>({state,at});
  // Unknown shared settings must not look switched off: keep the job queued so
  // it can be sent with "Send ventende varsler på nytt". Queued is never sent twice.
  const waiting=channel=>config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled';
+ if(rejected){
+  const late=order.rejectReason===TIMEOUT_REASON&&at-Number(order.createdAt)>TIMEOUT_NOTICE_AGE;
+  return {eventId,rejectedAt:at,sms:receipt(late?'skipped':waiting('sms')),
+   email:receipt(late||!order.email?'skipped':waiting('email'))};
+ }
  return {eventId,acceptedAt:at,print:receipt(config.print?'attempted':'disabled'),
   sms:receipt(waiting('sms')),
   email:receipt(!order.email?'skipped':waiting('email'))};
 }
 function queued(order){return ['sms','email'].filter(channel=>order.integrations?.[channel]?.state==='queued')}
 function eligible(order){return ['godkjent','klar'].includes(order?.status)&&Number(order.acceptedAt)>0}
+// Printing needs an approved order; the customer is also told about a rejection.
+function notifiable(order){return eligible(order)||order?.status==='avvist'&&Number(order.rejectedAt)>0}
 async function dispatch(order,config,fetcher=root.fetch){
- if(!eligible(order)||!order.integrations?.eventId)return false;
+ if(!notifiable(order)||!order.integrations?.eventId)return false;
  const channels=queued(order);
  if(!channels.length)return false;
  // Independent endpoints; a transport failure on one cannot prevent the other.
@@ -74,12 +85,12 @@ async function dispatch(order,config,fetcher=root.fetch){
   const endpoint=webhookURL(config[channel+'Webhook']);
   if(!endpoint)throw Error('URL mangler: '+channel);
   await fetcher(endpoint,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},
-   body:JSON.stringify({orderId:order.id,eventId:order.integrations.eventId,kind:'accepted',channel}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+   body:JSON.stringify({orderId:order.id,eventId:order.integrations.eventId,kind:order.status==='avvist'?'rejected':'accepted',channel}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
  }));
  if(results.some(r=>r.status==='rejected'))throw Error('En eller flere varslingsforespørsler ble ikke bekreftet.');
  return true;
 }
 
-const api={settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,queued,eligible,dispatch};
+const api={settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,queued,eligible,notifiable,dispatch};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BOApprovalIntegrations=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

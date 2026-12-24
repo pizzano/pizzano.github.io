@@ -25,14 +25,24 @@ function betaDb_(token,path,method,value,headers){
 }
 function betaAllowed_(order,req,props,now){
  const mode=props.getProperty('BETA_MODE'),since=Number(props.getProperty('BETA_ACTIVE_SINCE'));
- return ['TEST','LIVE'].includes(mode)&&since>0&&order&&order.id===req.orderId&&['godkjent','klar'].includes(order.status)&&
-  order.integrations?.eventId===req.eventId&&order.integrations.acceptedAt===order.acceptedAt&&
-  Number.isFinite(order.acceptedAt)&&order.acceptedAt>=since&&order.acceptedAt<=now+10000&&now-order.acceptedAt<=BETA_EVENT_AGE&&
-  Number.isFinite(order.expectedReadyAt)&&order.expectedReadyAt>0;
+ const rejected=req.kind==='rejected',field=rejected?'rejectedAt':'acceptedAt',at=order?.[field];
+ return ['TEST','LIVE'].includes(mode)&&since>0&&order&&order.id===req.orderId&&(rejected?order.status==='avvist':['godkjent','klar'].includes(order.status))&&
+  order.integrations?.eventId===req.eventId&&order.integrations[field]===at&&
+  Number.isFinite(at)&&at>=since&&at<=now+10000&&now-at<=BETA_EVENT_AGE&&
+  (rejected||Number.isFinite(order.expectedReadyAt)&&order.expectedReadyAt>0);
 }
 function betaPhone_(raw){const number=String(raw||'').replace(/[\s().+-]/g,'').replace(/^0047(?=\d{8}$)/,'').replace(/^47(?=\d{8}$)/,'');return /^[49]\d{7}$/.test(number)?'+47'+number:'';}
 function betaTime_(order){return Utilities.formatDate(new Date(order.expectedReadyAt),'Europe/Oslo','dd.MM.yyyy HH:mm');}
-function betaSMS_(order){return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er bekreftet. Forventet hentetid: '+betaTime_(order)+'. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';}
+// The page never supplies text. The reason is the one the restaurant stored on the order.
+function betaRejection_(order){
+ const reason=String(order.rejectReason||'').replace(/\s+/g,' ').trim().slice(0,180);
+ if(reason==='Ikke bekreftet innen 5 minutter')return 'Beklager, restauranten rakk ikke å bekrefte bestillingen din. Den er kansellert. Ring oss gjerne.';
+ return 'Beklager, restauranten kan dessverre ikke ta imot bestillingen din. Den er kansellert.'+(reason?' Årsak: '+reason.replace(/[.!?]+$/,'')+'.':'')+' Ring oss gjerne.';
+}
+function betaSMS_(order){
+ if(order.status==='avvist')return betaRejection_(order)+' Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
+ return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er bekreftet. Forventet hentetid: '+betaTime_(order)+'. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
+}
 function betaProvider_(order,props){
  const mode=props.getProperty('BETA_MODE');
   const to=betaPhone_(order.phone),token=props.getProperty('TRACCAR_TOKEN');
@@ -69,7 +79,7 @@ function doPost(e){
  const result=state=>ContentService.createTextOutput(JSON.stringify({state})).setMimeType(ContentService.MimeType.JSON);
  let req;
  try{req=JSON.parse(String(e?.postData?.contents||'{}'))}catch{return result('invalid')}
- if(req?.kind!=='accepted'||req.channel!==BETA_CHANNEL||!BETA_ORDER_ID.test(String(req.orderId||''))||!BETA_EVENT_ID.test(String(req.eventId||'')))return result('invalid');
+ if(!['accepted','rejected'].includes(req?.kind)||req.channel!==BETA_CHANNEL||!BETA_ORDER_ID.test(String(req.orderId||''))||!BETA_EVENT_ID.test(String(req.eventId||'')))return result('invalid');
  try{
   const props=betaProps_();
   if(!['TEST','LIVE'].includes(props.getProperty('BETA_MODE'))||!Number(props.getProperty('BETA_ACTIVE_SINCE')))return result('off');
