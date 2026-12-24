@@ -7,9 +7,9 @@ Project: `kol-grill-pizza-1`; database: `kol-grill-pizza-1-default-rtdb`.
 ## Intended access model
 
 - The single authorized Firebase Authentication admin UID may read/write protected database data using a Firebase ID token. The admin UI authenticates for `/menu` updates, including an ETag/If-Match conflict check.
-- Anonymous customers may read `/menu`, `/settings`, and `/publicPickupLoad` as specified by repository Rules. **Do not put secrets in publicly readable `/settings`.**
+- Anonymous customers may read `/menu` and `/settings` as specified by repository Rules. **Do not put secrets in publicly readable `/settings`.**
 - Anonymous clients may write only `/customers/{8-digit-phone}/name` and `/email` in the sample Rules, and read `/customers/{8-digit-phone}/bonusCount`. The parent `/customers` collection remains unreadable to them. Phone-number knowledge is not customer authentication; a caller who knows a number may read its bonus count and change the allowed fields. Review this risk before production use.
-- The repository Rules allow anonymous **create-only** writes to `/orders/{ord_...}` with basic validation. They do not verify menu prices or prevent order spam. **BETA checkout currently saves a local demonstration order; it does not send it to the restaurant.** The public create rule should not be mistaken for an implemented order pipeline.
+- The repository Rules allow anonymous **create-only** writes to `/ORDERS/{ord_...}` with basic validation. They do not verify menu prices or prevent order spam. The old lowercase `/orders` node and `/publicPickupLoad` are not used by BETA and are closed; `demo/` uses a different database.
 - Anonymous reads of `/orders`, `/notifications`, and other protected paths are not granted in the repository rules. Trusted SMS/admin services must use their own credentials rather than a public frontend token.
 
 ## Cleanup sequence: preserve data and test before deletion

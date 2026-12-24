@@ -95,8 +95,8 @@ test('transport failure on SMS does not block email endpoint',async()=>{
 test('Firebase rule reference restricts integration service and disallows anonymous preseed',()=>{
  const r=JSON.parse(fs.readFileSync(path.join(__dirname,'../database.rules.json'),'utf8')).rules;
  const o=r.ORDERS.$orderId;
- assert.match(o['.validate'],/!newData.child\('integrations'\).exists/);
- assert.match(o.integrations.$channel['.write'],/\$channel === 'sms' \|\| \$channel === 'email'/);
+ assert.equal(o.integrations['.validate'],'data.parent().exists()');
+ assert.ok(o.integrations.$channel['.write'].includes('$channel.matches(/^(sms|email)$/)'));
  assert.match(o['.read'],/integrationServices/);assert.equal(r.ORDERS['.read'],undefined);
 });
 test('Epson copy uses one ePOS SOAP request, 576-dot image and copy label; no webhook/DB writes',async()=>{
