@@ -305,7 +305,7 @@
  function logoutView(message=''){
   alarmSuspended=true;alarmGate.reset();stopAlarmAudio();++alarmLoadGeneration;
   closeSettings();clearPopups();resetSharedSettings();
-  $('ordersSoundPanel').hidden=true;$('btnOrderSound').setAttribute('aria-expanded','false');
+  closeOverlay($('ordersSoundPanel'));
   stopCountdowns();
   closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
   show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);
@@ -535,13 +535,23 @@
   return epsonProbe;
  }
  function clearPopups(){popupQueue.length=0;if(popupCurrent)closePopup()}
- // The settings dialog covers the page; nothing behind it moves or takes focus.
+ // Dialogs cover the page; nothing behind them moves or takes focus.
+ let overlayReturnFocus=null;
+ function openOverlay(panel){
+  overlayReturnFocus=document.activeElement;panel.hidden=false;
+  for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=true;
+  panel.querySelector('.orders-settings-heading button').focus({preventScroll:true});
+ }
+ function closeOverlay(panel){
+  if(panel.hidden)return;
+  panel.hidden=true;
+  for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=false;
+  if(overlayReturnFocus?.isConnected)overlayReturnFocus.focus({preventScroll:true});
+  overlayReturnFocus=null;
+ }
  let settingsEpsonDirty=false;
  function closeSettings(){
-  const panel=$('ordersIntegrationPanel');if(panel.hidden)return;
-  panel.hidden=true;sharedFormDirty=settingsEpsonDirty=false;
-  for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=false;
-  $('btnOrdersSettings').focus({preventScroll:true});
+  sharedFormDirty=settingsEpsonDirty=false;closeOverlay($('ordersIntegrationPanel'));
  }
  function updateIntegrationLights(){
   const signed=authReady(),config=integrationConfig();
@@ -631,9 +641,7 @@
    if(!authReady())return;
    const c=BOApprovalIntegrations.settings();
    $('integrationHost').value=c.host;$('integrationScheme').value=c.scheme;$('integrationDevice').value=c.deviceId;$('integrationPrint').checked=c.print;
-   settingsEpsonDirty=false;panel.hidden=false;fillSharedForm(true);
-   for(const part of document.querySelectorAll('.orders-head,.orders-main'))part.inert=true;
-   $('ordersIntegrationClose').focus({preventScroll:true});
+   settingsEpsonDirty=false;openOverlay(panel);fillSharedForm(true);
    if(!await ensureSharedSettings()&&!panel.hidden)popup('error','Felles innstillinger','SMS- og e-postinnstillingene kunne ikke hentes fra Firebase. '+(sharedError||'')+'.',true);
   }
   // SMS and e-post icons show status only. The Epson icon opens the settings.
@@ -788,10 +796,10 @@
  function alarmEvents(){
   $('btnOrderSound').onclick=()=>{
    if(!authReady())return;
-   const panel=$('ordersSoundPanel');panel.hidden=!panel.hidden;
-   $('btnOrderSound').setAttribute('aria-expanded',String(!panel.hidden));
+   openOverlay($('ordersSoundPanel'));
   };
-  $('ordersSoundClose').onclick=()=>{$('ordersSoundPanel').hidden=true;$('btnOrderSound').setAttribute('aria-expanded','false');};
+  $('ordersSoundClose').onclick=()=>closeOverlay($('ordersSoundPanel'));
+  $('ordersSoundPanel').addEventListener('pointerdown',event=>{if(event.target===event.currentTarget)closeOverlay(event.currentTarget)});
   $('ordersSoundEnabled').onchange=event=>{
    alarmEnabled=event.target.checked;alarmBlocked=false;
    try{sessionStorage.setItem(ALARM_LOCK+':enabled',alarmEnabled?'on':'off')}catch{}
@@ -1768,6 +1776,7 @@
   document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;
    if(popupCurrent)closePopup();
    else if(!$('ordersIntegrationPanel').hidden)closeSettings();
+   else if(!$('ordersSoundPanel').hidden)closeOverlay($('ordersSoundPanel'));
    else if(!$('ordersAcceptOverlay').hidden||!$('ordersRejectOverlay').hidden)closeDialog();
    else if(!$('ordersSheet').hidden)closeSheet();
   });
