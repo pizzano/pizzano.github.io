@@ -66,7 +66,11 @@ function betaProcessChannel_(token,order,props){
  if(!etag||receipt?.state!=='queued')return 'already_processed';
  const provider=BETA_PROVIDER;
  const claimed=betaDb_(token,path,'put',{state:'attempted',at:Date.now(),provider},{'if-match':headers[etag]});
- if(![200,204].includes(claimed.getResponseCode()))return 'claim_failed';
+ if(![200,204].includes(claimed.getResponseCode())){
+  console.log('CLAIM HTTP: '+claimed.getResponseCode());
+  console.log('CLAIM RESPONSE: '+claimed.getContentText());
+  return 'claim_failed';
+ }
  let state='uncertain';
  try{state=betaProvider_(order,props)}catch(error){/* No retry: provider may have accepted. */}
  try{
@@ -75,19 +79,98 @@ function betaProcessChannel_(token,order,props){
  }catch(error){return 'receipt_not_saved'}
  return state;
 }
-function doPost(e){
- const result=state=>ContentService.createTextOutput(JSON.stringify({state})).setMimeType(ContentService.MimeType.JSON);
- let req;
- try{req=JSON.parse(String(e?.postData?.contents||'{}'))}catch{return result('invalid')}
- if(!['accepted','rejected'].includes(req?.kind)||req.channel!==BETA_CHANNEL||!BETA_ORDER_ID.test(String(req.orderId||''))||!BETA_EVENT_ID.test(String(req.eventId||'')))return result('invalid');
- try{
-  const props=betaProps_();
-  if(!['TEST','LIVE'].includes(props.getProperty('BETA_MODE'))||!Number(props.getProperty('BETA_ACTIVE_SINCE')))return result('off');
-  const token=betaToken_(props);
-  const read=betaDb_(token,'ORDERS/'+req.orderId,'get');
-  if(read.getResponseCode()!==200)return result('not_eligible');
-  const order=JSON.parse(read.getContentText()||'null');
-  if(!betaAllowed_(order,req,props,Date.now()))return result('not_eligible');
-  return result(betaProcessChannel_(token,order,props));
- }catch(error){return result('error')}
+
+function doPost(e) {
+  const result = (state, detail = '') => {
+    console.log(JSON.stringify({
+      channel: BETA_CHANNEL,
+      state,
+      detail
+    }));
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ state }))
+      .setMimeType(ContentService.MimeType.JSON);
+  };
+
+  let req;
+
+  try {
+    req = JSON.parse(String(e?.postData?.contents || '{}'));
+  } catch {
+    return result('invalid', 'Invalid JSON');
+  }
+
+  if (!['accepted', 'rejected'].includes(req?.kind))
+    return result('invalid', 'Invalid kind');
+
+  if (req.channel !== BETA_CHANNEL)
+    return result('invalid', 'Invalid channel');
+
+  if (!BETA_ORDER_ID.test(String(req.orderId || '')))
+    return result('invalid', 'Invalid order ID format');
+
+  if (!BETA_EVENT_ID.test(String(req.eventId || '')))
+    return result('invalid', 'Invalid event ID format');
+
+  try {
+    const props = betaProps_();
+    const mode = props.getProperty('BETA_MODE');
+    const since = Number(props.getProperty('BETA_ACTIVE_SINCE'));
+
+    if (!['TEST', 'LIVE'].includes(mode) || !since)
+      return result('off', 'Service configuration invalid');
+
+    const token = betaToken_(props);
+
+    console.log('Firebase authentication OK');
+
+    const read = betaDb_(
+      token,
+      'ORDERS/' + req.orderId,
+      'get'
+    );
+
+    console.log('Firebase HTTP: ' + read.getResponseCode());
+
+    if (read.getResponseCode() !== 200)
+      return result('not_eligible', 'Firebase read rejected');
+
+    const order = JSON.parse(read.getContentText() || 'null');
+
+    if (!order)
+      return result('not_eligible', 'Order not found');
+
+    console.log(JSON.stringify({
+      idMatch: order.id === req.orderId,
+      kind: req.kind,
+      status: order.status,
+      eventMatch: order.integrations?.eventId === req.eventId,
+      acceptedAt: order.acceptedAt,
+      integrationAcceptedAt: order.integrations?.acceptedAt,
+      rejectedAt: order.rejectedAt,
+      integrationRejectedAt: order.integrations?.rejectedAt,
+      expectedReadyAt: order.expectedReadyAt,
+      activeSince: since,
+      channelState: order.integrations?.[BETA_CHANNEL]?.state
+    }));
+
+    if (!betaAllowed_(order, req, props, Date.now()))
+      return result('not_eligible', 'Order validation failed');
+
+    return result(betaProcessChannel_(token, order, props));
+
+  } catch (error) {
+    const message = String(error?.message || '');
+    const safeErrors = [
+      'Service authentication not configured',
+      'Service authentication failed',
+      'Unexpected service account'
+    ];
+
+    return result(
+      'error',
+      safeErrors.includes(message) ? message : 'Internal service error'
+    );
+  }
 }
