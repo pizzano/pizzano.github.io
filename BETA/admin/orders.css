@@ -609,10 +609,14 @@ body.is-dialog-open{overflow:hidden}
 .orders-popup-icon svg{width:26px;height:26px}
 .orders-popup strong{font-size:17px}
 .orders-popup p{margin:0;color:#4d6a5b;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
-.orders-popup button{min-width:110px;margin-top:6px;padding:9px 18px;border:0;border-radius:10px;background:#087f59;color:#fff;font-weight:750}
+.orders-popup .orders-popup-detail{padding:8px 10px;border-radius:9px;background:#fff6e3;color:#714b00;font-size:12px}
+.orders-popup-actions{display:flex;justify-content:center;gap:8px;margin-top:6px}
+.orders-popup :is(button,a){min-width:110px;padding:9px 18px;border:1px solid transparent;border-radius:10px;background:#087f59;color:#fff;font-weight:750;font-size:14px;text-align:center;text-decoration:none}
+.orders-popup[data-epson]{width:min(430px,calc(100vw - 32px))}
 .orders-popup:not([data-kind=error]) .orders-popup-error,.orders-popup[data-kind=error] .orders-popup-ok{display:none}
 .orders-popup[data-kind=error] .orders-popup-icon{background:#fee2e2;color:#b3261e}
-.orders-popup[data-kind=error] button{background:#b3261e}
+.orders-popup[data-kind=error] #ordersPopupOk{background:#b3261e}
+.orders-popup[data-epson] :is(#ordersPopupRetry,#ordersPopupOk){border-color:#91b9a1;background:#fff;color:#123b2b}
 @media print{.orders-popup,.orders-settings-overlay{display:none!important}}
 @media(prefers-reduced-motion:no-preference){.orders-popup:not([hidden]){animation:orders-popup-in .18s ease-out}}
 @keyframes orders-popup-in{from{opacity:0;transform:translate(-50%,-46%) scale(.97)}}

@@ -471,8 +471,8 @@
  // Centered notice outside the page flow. Success closes after two seconds;
  // an error stays until it is closed. Notices are shown one at a time.
  const popupQueue=[];let popupCurrent=null,popupTimer=null,popupReturnFocus=null;
- function popup(kind,title,message,focus=false){
-  const notice={kind,title,message,focus};
+ function popup(kind,title,message,focus=false,epson=null){
+  const notice={kind,title,message,focus,epson};
   if([popupCurrent,...popupQueue].some(x=>x&&x.kind===kind&&x.title===title&&x.message===message))return;
   if(kind==='error'&&popupCurrent?.kind==='success'){popupQueue.unshift(notice);closePopup();return;}
   popupQueue.push(notice);
@@ -484,6 +484,12 @@
   if(!popupCurrent)return;
   const failed=popupCurrent.kind==='error';
   node.dataset.kind=popupCurrent.kind;
+  const epson=popupCurrent.epson;
+  node.toggleAttribute('data-epson',Boolean(epson));
+  $('ordersPopupOpenEpson').hidden=$('ordersPopupRetry').hidden=!epson;
+  if(epson)$('ordersPopupOpenEpson').href=epson.address;else $('ordersPopupOpenEpson').removeAttribute('href');
+  text('ordersPopupDetail',epson?.detail||'');$('ordersPopupDetail').hidden=!epson?.detail;
+  text('ordersPopupOk',epson?'Lukk':'OK');
   node.setAttribute('role',failed?'alertdialog':'status');
   text('ordersPopupTitle',popupCurrent.title);text('ordersPopupMessage',popupCurrent.message);
   if(popupCurrent.focus){popupReturnFocus=document.activeElement;$('ordersPopupOk').focus({preventScroll:true});}
@@ -492,8 +498,41 @@
  function closePopup(){
   clearTimeout(popupTimer);popupTimer=null;popupCurrent=null;
   const back=popupReturnFocus;popupReturnFocus=null;
-  if(back?.isConnected&&document.activeElement===$('ordersPopupOk'))back.focus({preventScroll:true});
+  if(back?.isConnected&&$('ordersPopup').contains(document.activeElement))back.focus({preventScroll:true});
   showNextPopup();
+ }
+ // Shown only after a failed print or a check the user started. Never opens the
+ // printer page by itself, never prints and never repeats an earlier order.
+ const EPSON_FAILED='Tilkobling til Epson mislyktes';
+ let epsonProbe=null;
+ function epsonAddress(){let saved;try{saved=BOBetaEpson.printerSettings()}catch{saved=BOApprovalIntegrations.settings()}const {scheme,host}=saved;return scheme+'://'+host}
+ async function epsonFailurePopup(detail,focus=false){
+  // The browser's own permission is only read here, never requested or bypassed.
+  let denied=false;
+  try{denied=(await navigator.permissions.query({name:'local-network'})).state==='denied'}catch{}
+  if(!authReady())return;
+  if(denied)detail+=' Nettleseren blokkerer lokalt nettverk for denne siden. Tillat «Lokalt nettverk» i nettstedinnstillingene.';
+  const epson={address:epsonAddress(),detail};
+  if(popupCurrent?.epson){popupCurrent.epson=epson;text('ordersPopupDetail',detail);$('ordersPopupDetail').hidden=false;$('ordersPopupOpenEpson').href=epson.address;return;}
+  popup('error',EPSON_FAILED,'Kontroller at du er koblet til restaurantens nettverk, og åpne skriverens administrasjonsside for å godkjenne tilkoblingen.',focus,epson);
+ }
+ function probeEpson(retry=null){
+  if(epsonProbe||!authReady())return epsonProbe;
+  const buttons=[$('integrationProbe'),$('ordersPopupRetry')],labels=buttons.map(b=>b.textContent);
+  for(const b of buttons){b.disabled=true;b.textContent='Kontrollerer…'}
+  epsonProbe=(async()=>{
+   let failure='';
+   try{await BOBetaEpson.checkEpsonConnection()}
+   catch(error){failure=error.name==='AbortError'?'Epson svarte ikke i tide.':error instanceof TypeError?'Ingen kontakt med '+epsonAddress()+'.':String(error.message||'Skriveren svarte ikke.').slice(0,160)}
+   finally{epsonProbe=null;buttons.forEach((b,i)=>{b.disabled=false;b.textContent=labels[i]})}
+   if(!authReady())return;
+   integrationPrinterProbe=failure?'Tilkobling ikke bekreftet':'Tilkobling bekreftet';integrationPrintResult='';updateIntegrationLights();
+   const open=popupCurrent===retry;
+   if(failure){if(!retry||open)await epsonFailurePopup(failure,true);return;}
+   if(retry&&open)closePopup();
+   popup('success','Epson tilkoblet','Skriveren svarte. Ingen kvittering ble skrevet ut.',true);
+  })();
+  return epsonProbe;
  }
  function clearPopups(){popupQueue.length=0;if(popupCurrent)closePopup()}
  // The settings dialog covers the page; nothing behind it moves or takes focus.
@@ -516,7 +555,7 @@
    let status=!signed?'Logg inn':unknown?sharedError||'Henter felles innstillinger…':!hasConfig?'Av / ikke konfigurert':state?INTEGRATION_STATES[state]||'Klar':'Klar – ikke testet';
    if(signed&&channel==='print'&&integrationPrintResult)status=integrationPrintResult;
    else if(signed&&channel==='print'&&integrationPrinterProbe)status=integrationPrinterProbe;
-   const color=signed&&unknown&&sharedError?'is-error':!signed||!hasConfig?'is-pending':channel==='print'&&integrationPrintResult?(/bekreftet av Epson/.test(status)?'is-active':status.startsWith('Sender')?'is-pending':'is-error'):channel==='print'&&integrationPrinterProbe?(/Tilkobling bekreftet/.test(status)?'is-active':'is-error'):state==='accepted'?'is-active':state==='failed'?'is-error':'is-pending';
+   const color=signed&&unknown&&sharedError?'is-error':!signed||!hasConfig&&!(channel==='print'&&(integrationPrintResult||integrationPrinterProbe))?'is-pending':channel==='print'&&integrationPrintResult?(/bekreftet av Epson/.test(status)?'is-active':status.startsWith('Sender')?'is-pending':'is-error'):channel==='print'&&integrationPrinterProbe?(/Tilkobling bekreftet/.test(status)?'is-active':'is-error'):state==='accepted'?'is-active':state==='failed'?'is-error':'is-pending';
    const label=INTEGRATION_LABELS[channel]+': '+status;
    node.disabled=!signed;node.className='orders-light '+color;node.title=label;node.setAttribute('aria-label',label);node.querySelector('.orders-light-tooltip').textContent=label;
   }
@@ -547,7 +586,9 @@
   }catch(error){
    // Even after network timeout Epson may already have printed. Never auto retry.
    state='uncertain';integrationPrintResult='Utskrift ikke bekreftet – kontroller skriveren';
-   popup('error','Utskrift ikke bekreftet','Kontroller papiret før du skriver ut kopi. '+String(error.message||'').slice(0,120));
+   const reason=String(error.message||'').slice(0,120);
+   if(/^(Ingen kontakt|Tidsavbrudd|HTTP 40[13])/.test(reason))void epsonFailurePopup('Utskriften er ikke bekreftet. Kontroller papiret før du skriver ut kopi.');
+   else popup('error','Utskrift ikke bekreftet','Kontroller papiret før du skriver ut kopi. '+reason);
   }finally{
    if(!reprint&&authReady()){
     try{
@@ -609,13 +650,8 @@
    try{BOApprovalIntegrations.saveSettings(current());settingsEpsonDirty=false;integrationPrinterProbe='';integrationPrintResult='';updateIntegrationLights();popup('success','Innstillinger lagret','Innstillingene er lagret på denne enheten.',true);}
    catch(error){popup('error','Kunne ikke lagre',/^(Skriveren|Ugyldige)/.test(error.message)?error.message:'Nettleseren kunne ikke lagre innstillingene på denne enheten.',true)}
   };
-  $('integrationProbe').onclick=async()=>{
-   if(!authReady())return;
-   const button=$('integrationProbe'),label=button.textContent;button.disabled=true;button.textContent='Kontrollerer Epson…';
-   try{await BOBetaEpson.checkEpsonConnection();integrationPrinterProbe='Tilkobling bekreftet';integrationPrintResult='';popup('success','Epson svarte','Ingen kvittering ble skrevet ut.',true);}
-   catch(error){integrationPrinterProbe='Tilkobling ikke bekreftet';popup('error','Epson ikke bekreftet',String(error.message||'Skriveren svarte ikke.'),true);}
-   finally{button.disabled=false;button.textContent=label;updateIntegrationLights();}
-  };
+  $('integrationProbe').onclick=()=>void probeEpson();
+  $('ordersPopupRetry').onclick=()=>void probeEpson(popupCurrent);
   updateIntegrationLights();
  }
  // END APPROVAL INTEGRATIONS
