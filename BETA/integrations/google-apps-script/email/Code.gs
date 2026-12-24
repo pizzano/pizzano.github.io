@@ -17,10 +17,11 @@ function betaToken_(props){
  if(data.localId!==uid||!data.idToken)throw Error('Unexpected service account');
  cached.put(key,data.idToken,Math.max(60,Math.min(3000,Number(data.expiresIn)-120||3000)));return data.idToken;
 }
+// Firebase rejects silent output on conditional (if-match) writes with HTTP 400.
 function betaDb_(token,path,method,value,headers){
  const options={method,headers:headers||{},muteHttpExceptions:true};
  if(method==='put'){options.contentType='application/json';options.payload=JSON.stringify(value);}
- return UrlFetchApp.fetch(BETA_DB+'/'+path+'.json?auth='+encodeURIComponent(token)+(method==='put'?'&print=silent':''),options);
+ return UrlFetchApp.fetch(BETA_DB+'/'+path+'.json?auth='+encodeURIComponent(token),options);
 }
 function betaAllowed_(order,req,props,now){
  const mode=props.getProperty('BETA_MODE'),since=Number(props.getProperty('BETA_ACTIVE_SINCE'));

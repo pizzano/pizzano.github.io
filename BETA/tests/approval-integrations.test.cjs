@@ -4,7 +4,8 @@ const endpoint='https://script.google.com/macros/s/test_sms/exec',emailEndpoint=
 const order={id:'ord_1798110000000_aabbccddeeff',status:'godkjent',acceptedAt:1798110000000,expectedReadyAt:1798111200000,
  name:'Testkunde',phone:'+4740000000',email:'test@example.invalid',pickup:{mode:'asap'},prepMinutes:20,total:458,
  pizzaBonus:{index:0,discount:250},items:[{name:'Pizza',qty:2,unitPrice:354,size:{label:'Stor'},choices:[{group:'Saus',options:[{label:'Hvitløkssaus',count:2,price:30}]}],removedIngredients:['Løk'],quickNotes:['Uten salt'],comment:'Ekstra sprø'}]};
-const config=integration.normalizeConfig({host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:true,sms:true,email:true,smsWebhook:endpoint,emailWebhook:emailEndpoint});
+const shared={smsEnabled:true,emailEnabled:true,smsWebAppUrl:endpoint,emailWebAppUrl:emailEndpoint};
+const config={...integration.normalizeConfig({host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:true}),...integration.sharedConfig(shared)};
 test('approval job includes independent channels; no email is skipped; disabled channels stay disabled',()=>{
  assert.deepEqual(Object.keys(integration.prepare(order,config,eventId,order.acceptedAt)).sort(),['acceptedAt','email','eventId','print','sms']);
  const event=integration.prepare(order,config,eventId,order.acceptedAt);
@@ -15,8 +16,8 @@ test('approval job includes independent channels; no email is skipped; disabled 
 });
 test('only private LAN printer and known Apps Script HTTPS endpoints accepted',()=>{
  assert.throws(()=>integration.normalizeConfig({...config,host:'8.8.8.8'}));
- assert.throws(()=>integration.normalizeConfig({...config,smsWebhook:'https://example.com/exec'}));
- assert.throws(()=>integration.normalizeConfig({...config,emailWebhook:'https://script.google.com/macros/s/test/exec?x=1'}));
+ assert.throws(()=>integration.normalizeShared({...shared,smsWebAppUrl:'https://example.com/exec'}));
+ assert.throws(()=>integration.normalizeShared({...shared,emailWebAppUrl:'https://script.google.com/macros/s/test/exec?x=1'}));
 });
 test('webhook sends only ID and approval nonce after approval, never personal data or print job',async()=>{
  const events=integration.prepare(order,config,eventId,order.acceptedAt),calls=[];
@@ -51,6 +52,8 @@ function gateway(){
   if(!match)return response(200,record);
   const channel=match[1];
   if(options.method==='get')return response(200,record.integrations[channel],{ETag:'"'+version+'"'});
+  // Firebase rejects print=silent combined with a conditional (if-match) write.
+  if(options.headers['if-match']&&/[?&]print=silent/.test(url))return response(400,{error:'print=silent with if-match'});
   const value=JSON.parse(options.payload);
   if(value.state==='attempted'&&(options.headers['if-match']!=='"'+version+'"'||record.integrations[channel].state!=='queued'))return response(412,null);
   if(loseReceipt&&value.state!=='attempted')return response(500,null);
@@ -86,7 +89,7 @@ test('transport failure on SMS does not block email endpoint',async()=>{
  const calls=[],events=integration.prepare(order,config,eventId,order.acceptedAt);
  await assert.rejects(integration.dispatch({...order,integrations:events},config,async url=>{calls.push(url);if(url===endpoint)throw Error('offline');}));
  assert.deepEqual(calls,[endpoint,emailEndpoint]);
- assert.throws(()=>integration.normalizeConfig({...config,emailWebhook:endpoint}));
+ assert.throws(()=>integration.normalizeShared({...shared,emailWebAppUrl:endpoint}));
 });
 test('Firebase rule reference restricts integration service and disallows anonymous preseed',()=>{
  const r=JSON.parse(fs.readFileSync(path.join(__dirname,'../database.rules.json'),'utf8')).rules;
@@ -113,4 +116,30 @@ test('Epson copy uses one ePOS SOAP request, 576-dot image and copy label; no we
   assert.match(requests[0].options.body,/<cut type="feed"\/>/);
   assert.ok(texts.includes('KOPI / NY UTSKRIFT'));
  }finally{for(const [k,v] of Object.entries(restore)){if(v===undefined)delete global[k];else global[k]=v;}}
+});
+
+test('SMS and e-post settings are never read from or saved to localStorage; Epson values survive',()=>{
+ const before=global.localStorage,store={'bestillonline-beta-integration-v1':JSON.stringify({host:'10.0.0.7',scheme:'http',deviceId:'kitchen',print:true,sms:true,email:true,smsWebhook:endpoint,emailWebhook:emailEndpoint})};
+ global.localStorage={getItem:key=>store[key]??null,setItem:(key,value)=>{store[key]=value}};
+ try{
+  const epsonOnly={host:'10.0.0.7',scheme:'http',deviceId:'kitchen',print:true};
+  assert.deepEqual(integration.settings(),epsonOnly);
+  assert.equal(integration.dropLegacySettings(),true);assert.equal(integration.dropLegacySettings(),false);
+  assert.deepEqual(JSON.parse(Object.values(store)[0]),epsonOnly);
+  integration.saveSettings({...epsonOnly,host:'10.0.0.8',sms:true,smsWebhook:endpoint});
+  assert.deepEqual(JSON.parse(Object.values(store)[0]),{...epsonOnly,host:'10.0.0.8'});
+ }finally{if(before===undefined)delete global.localStorage;else global.localStorage=before}
+});
+test('shared settings follow SSE put and patch, write only changes, and never look off while unknown',()=>{
+ let value=integration.applySharedEvent(null,{path:'/',data:shared});assert.deepEqual(value,shared);
+ value=integration.applySharedEvent(value,{path:'/smsEnabled',data:false});assert.equal(value.smsEnabled,false);assert.equal(value.smsWebAppUrl,endpoint);
+ value=integration.applySharedEvent(value,{path:'/',data:{smsEnabled:true,emailEnabled:false}},true);assert.equal(value.smsEnabled,true);assert.equal(value.emailWebAppUrl,emailEndpoint);
+ assert.deepEqual(integration.sharedChanges(value,{...shared,emailEnabled:true}),{emailEnabled:true});
+ assert.deepEqual(integration.sharedChanges(shared,shared),{});
+ assert.equal(integration.applySharedEvent(value,{path:'/',data:null}),null);
+ const off={print:false,...integration.sharedConfig(null)};
+ assert.equal(integration.prepare(order,off,eventId,1).sms.state,'disabled');
+ const unknown=integration.prepare(order,{...off,sharedUnknown:true},eventId,1);
+ assert.equal(unknown.sms.state,'queued');assert.equal(unknown.email.state,'queued');
+ assert.throws(()=>integration.normalizeShared({smsEnabled:true}));
 });

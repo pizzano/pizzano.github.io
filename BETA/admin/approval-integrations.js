@@ -1,8 +1,9 @@
-/* Local settings, approval job preparation and safe webhook dispatch. No polling. */
+/* Epson settings (this device), shared SMS/e-post settings (Firebase), approval job preparation and safe webhook dispatch. No polling. */
 (function(root){
 'use strict';
 const KEY='bestillonline-beta-integration-v1';
-const defaults={host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:false,sms:false,email:false,smsWebhook:'',emailWebhook:''};
+const LEGACY_FIELDS=['sms','email','smsWebhook','emailWebhook','webhook'];
+const defaults={host:'192.168.1.25',scheme:'https',deviceId:'local_printer',print:false};
 function webhookURL(raw){
  if(!raw)return '';
  try{const u=new URL(String(raw));return u.protocol==='https:'&&u.hostname==='script.google.com'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(u.pathname)?u.href:''}catch{return ''}
@@ -12,20 +13,55 @@ function normalizeConfig(input={}){
  if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)||ip.some(n=>n>255)||!(ip[0]===10||ip[0]===192&&ip[1]===168||ip[0]===172&&ip[1]>=16&&ip[1]<=31))throw Error('Skriveren må ha en privat LAN-IP.');
  const scheme=String(input.scheme||defaults.scheme),deviceId=String(input.deviceId||defaults.deviceId);
  if(!['https','http'].includes(scheme)||!/^\w[\w-]{0,47}$/.test(deviceId))throw Error('Ugyldige skriverinnstillinger.');
- const smsWebhook=webhookURL(input.smsWebhook),emailWebhook=webhookURL(input.emailWebhook);
- if((input.smsWebhook||input.sms)&&!smsWebhook)throw Error('Legg inn gyldig BETA SMS Web App URL.');
- if((input.emailWebhook||input.email)&&!emailWebhook)throw Error('Legg inn gyldig BETA e-post Web App URL.');
- if(smsWebhook&&smsWebhook===emailWebhook)throw Error('SMS og e-post må bruke separate Web App URL-er.');
- return {host,scheme,deviceId,smsWebhook,emailWebhook,print:input.print===true,sms:input.sms===true,email:input.email===true};
+ return {host,scheme,deviceId,print:input.print===true};
 }
-function settings(){try{const c=JSON.parse(localStorage.getItem(KEY)||'{}');if(c.webhook&&!c.smsWebhook&&!c.emailWebhook){c.sms=false;c.email=false}return normalizeConfig(c)}catch{return {...defaults}}}
+// Epson only. SMS and e-post settings are shared through Firebase /notificationSettings.
+function settings(){try{return normalizeConfig(JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{return {...defaults}}}
 function saveSettings(config){const normalized=normalizeConfig(config);localStorage.setItem(KEY,JSON.stringify(normalized));return normalized;}
+// Remove the retired per-device SMS/e-post values without touching the printer values.
+function dropLegacySettings(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(!saved||typeof saved!=='object'||!LEGACY_FIELDS.some(key=>key in saved))return false;
+  for(const key of LEGACY_FIELDS)delete saved[key];
+  localStorage.setItem(KEY,JSON.stringify(saved));return true;
+ }catch{return false}
+}
+// Shared record as stored in Firebase; validated before saving.
+function normalizeShared(input={}){
+ const smsWebAppUrl=webhookURL(input.smsWebAppUrl),emailWebAppUrl=webhookURL(input.emailWebAppUrl);
+ if((input.smsWebAppUrl||input.smsEnabled)&&!smsWebAppUrl)throw Error('Legg inn en gyldig SMS Web App URL (https://script.google.com/macros/s/…/exec).');
+ if((input.emailWebAppUrl||input.emailEnabled)&&!emailWebAppUrl)throw Error('Legg inn en gyldig e-post Web App URL (https://script.google.com/macros/s/…/exec).');
+ if(smsWebAppUrl&&smsWebAppUrl===emailWebAppUrl)throw Error('SMS og e-post må bruke separate Web App URL-er.');
+ return {smsEnabled:input.smsEnabled===true,emailEnabled:input.emailEnabled===true,smsWebAppUrl,emailWebAppUrl};
+}
+// Only changed fields are written, so an unrelated change from another device survives.
+function sharedChanges(saved,next){
+ return Object.fromEntries(Object.entries(next).filter(([key,value])=>saved?.[key]!==value));
+}
+function sharedConfig(saved){
+ const value=saved&&typeof saved==='object'?saved:{};
+ return {sms:value.smsEnabled===true,email:value.emailEnabled===true,smsWebhook:webhookURL(value.smsWebAppUrl),emailWebhook:webhookURL(value.emailWebAppUrl)};
+}
+// Apply one Firebase REST SSE put/patch payload to the shared record.
+function applySharedEvent(saved,payload,patch=false){
+ const field=String(payload?.path||'/').split('/').filter(Boolean),data=payload?.data??null;
+ if(!field.length&&!patch)return data;
+ const next={...(saved&&typeof saved==='object'?saved:{})};
+ if(field.length>1)return next;
+ const changes=field.length?{[field[0]]:data}:data||{};
+ for(const [key,value] of Object.entries(changes)){if(value===null)delete next[key];else next[key]=value}
+ return Object.keys(next).length?next:null;
+}
 function prepare(order,config,eventId,at){
  if(order.status!=='godkjent'||!at||!eventId)throw Error('Godkjenning kreves.');
  const receipt=state=>({state,at});
+ // Unknown shared settings must not look switched off: keep the job queued so
+ // it can be sent with "Send ventende varsler på nytt". Queued is never sent twice.
+ const waiting=channel=>config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled';
  return {eventId,acceptedAt:at,print:receipt(config.print?'attempted':'disabled'),
-  sms:receipt(config.sms&&config.smsWebhook?'queued':'disabled'),
-  email:receipt(!order.email?'skipped':config.email&&config.emailWebhook?'queued':'disabled')};
+  sms:receipt(waiting('sms')),
+  email:receipt(!order.email?'skipped':waiting('email'))};
 }
 function queued(order){return ['sms','email'].filter(channel=>order.integrations?.[channel]?.state==='queued')}
 function eligible(order){return ['godkjent','klar'].includes(order?.status)&&Number(order.acceptedAt)>0}
@@ -44,6 +80,6 @@ async function dispatch(order,config,fetcher=root.fetch){
  return true;
 }
 
-const api={settings,saveSettings,normalizeConfig,webhookURL,prepare,queued,eligible,dispatch};
+const api={settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,queued,eligible,dispatch};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BOApprovalIntegrations=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
