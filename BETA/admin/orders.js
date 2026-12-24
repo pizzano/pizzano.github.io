@@ -98,6 +98,7 @@
   countdownTicker=setInterval(()=>{
    if((document.hidden&&!adminLeader)||!authReady()||!initialLoaded)return;
    updateCountdowns();
+   syncOrderAlarm();
    void finalizeDueOrder();
    void finalizeOverduePending();
   },1000);
@@ -244,6 +245,7 @@
   node.title=message;
   $('ordersFirebaseTooltip').textContent=message;
   updateNetworkLight();
+  syncOrderAlarm();
  }
  function authReady(){return auth?.currentUser?.uid===ADMIN_UID}
  async function authorizedURL(path){
@@ -301,12 +303,15 @@
   await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
  }
  function logoutView(message=''){
+  alarmSuspended=true;alarmGate.reset();stopAlarmAudio();++alarmLoadGeneration;
+  $('ordersSoundPanel').hidden=true;$('btnOrderSound').setAttribute('aria-expanded','false');
   stopCountdowns();
   closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
   show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);
   pickupFilter='ALLE';
   closeSheet();closeDialog();
   connection('Logg inn',false,true);
+  updateAlarmUI();
   $('ordersLoginError').hidden=!message;
   $('ordersLoginError').textContent=message;
  }
@@ -340,6 +345,7 @@
   }catch(error){logoutView(error.message)}
  }
  async function enterOrders(){
+  alarmSuspended=false;void loadAlarmFile();
   show('ordersLogin',false);show('ordersApp',true);show('ordersSignOut',true);show('ordersPickupFilters',true);
   connection('Kobler til…');
   try{historyForceRefresh=sessionStorage.getItem(HISTORY_DB+':refresh')==='1';sessionStorage.removeItem(HISTORY_DB+':refresh')}catch{}
@@ -349,6 +355,169 @@
   await startAdminSharing();
   startCountdowns();
  }
+ // BEGIN ORDER ALARM
+ // Use the existing DEMO alarm asset; custom sound files stay in this browser.
+ const DEFAULT_ALARM_URL='../demo/soundreality-police-operation-siren-144229.mp3';
+ const ALARM_LOCK='bestillonline-order-alarm-v1:'+ADMIN_UID;
+ function pendingAlarmCount(records,now=Date.now()){
+  return [...records].filter(order=>order?.status==='mottatt'&&(!approvalDeadline(order)||approvalDeadline(order)>now)).length;
+ }
+ // Local gate: hold exactly one audio lock while the alarm is playing.
+ // Cancellation releases both an acquired lock and a queued lock request.
+ function createAlarmGate({locks,scope,play,stop,onError,canFallback}){
+  let wanted=false,controller=null,release=null,generation=0;
+  function reset(){
+   wanted=false;++generation;
+   controller?.abort();controller=null;
+   release?.();release=null;stop();
+  }
+  function update(next){
+   if(!next){if(wanted)reset();return;}
+   if(wanted)return;
+   wanted=true;const run=++generation;
+   const current=()=>wanted&&run===generation;
+   const begin=async()=>{
+    if(!current())return;
+    let resolveHold;
+    const hold=new Promise(resolve=>{resolveHold=resolve;release=resolve});
+    try{await play();if(current())await hold;}
+    catch(error){if(current()){reset();onError(error)}}
+    finally{resolveHold();if(current())reset();}
+   };
+   if(locks?.request){
+    controller=new AbortController();
+    try{void locks.request(scope,{mode:'exclusive',signal:controller.signal},begin).catch(error=>{
+     if(current()&&error?.name!=='AbortError'){reset();onError(error)}
+    });}catch(error){if(current()){reset();onError(error)}}
+   }else if(canFallback())void begin();
+   else reset();
+  }
+  return {update,reset};
+ }
+ let alarmEnabled=true,alarmBlocked=false,alarmPlaying=false,alarmPreview=false,alarmPreviewTimer=null,alarmSuspended=false;
+ let alarmAudio=null,alarmObjectURL=null,alarmSoundName='Standardlyd',alarmLoadGeneration=0;
+ try{alarmEnabled=sessionStorage.getItem(ALARM_LOCK+':enabled')!=='off'}catch{}
+ function getAlarmAudio(){
+  if(!alarmAudio){
+   alarmAudio=new Audio(DEFAULT_ALARM_URL);alarmAudio.preload='none';alarmAudio.volume=.65;
+   alarmAudio.addEventListener('error',()=>{if(alarmPlaying||alarmPreview){alarmGate.reset();alarmBlocked=true;alarmMessage('Lydfilen kunne ikke spilles av. Velg en annen lyd.');updateAlarmUI();}});
+  }
+  return alarmAudio;
+ }
+ function stopAlarmAudio(){
+  if(alarmPreviewTimer!==null){clearTimeout(alarmPreviewTimer);alarmPreviewTimer=null}
+  alarmPreview=false;alarmPlaying=false;
+  if(alarmAudio){alarmAudio.pause();try{alarmAudio.currentTime=0}catch{}}
+ }
+ const alarmGate=createAlarmGate({
+  locks:navigator.locks,scope:ALARM_LOCK,
+  canFallback:()=>ownsAdminStreams(),
+  play:async()=>{const audio=getAlarmAudio();audio.loop=true;await audio.play();alarmPlaying=!audio.paused&&audio.loop;updateAlarmUI()},
+  stop:()=>{stopAlarmAudio();updateAlarmUI()},
+  onError:()=>{alarmBlocked=true;updateAlarmUI()}
+ });
+ function currentPendingAlarmCount(){
+  if(alarmSuspended||!authReady()||!initialLoaded)return 0;
+  // Use authoritative stream membership; do not ring for old paged history
+  // or a stale order while a departure is being rechecked.
+  const snapshot=sourceSnapshots.get(indexedMode===false?'fallback':'mottatt');
+  if(!snapshot)return 0;
+  return pendingAlarmCount([...snapshot.values()].map(order=>orders.get(order.id)||order));
+ }
+ function updateAlarmUI(){
+  const button=$('btnOrderSound'),alert=$('ordersSoundAlert');
+  if(!button||!alert)return;
+  const logged=authReady(),count=currentPendingAlarmCount();
+  button.disabled=!logged;
+  const label=!logged?'Bestillingslyd: logg inn':!alarmEnabled?'Bestillingslyd: av':alarmBlocked?'Bestillingslyd: trykk Test lyd':alarmPlaying?'Bestillingslyd: ny bestilling':'Bestillingslyd: på';
+  button.className='orders-light '+(!logged?'is-pending':count?'is-ringing':alarmEnabled&&!alarmBlocked?'is-active':'is-pending');
+  button.title=label;button.setAttribute('aria-label',label);$('ordersSoundTooltip').textContent=label;
+  $('ordersSoundEnabled').checked=alarmEnabled;
+  alert.hidden=!count;
+  const message=count?(count===1?'1 ubekreftet bestilling':count+' ubekreftede bestillinger')+(alarmBlocked?' · Trykk på lydikonet og Test lyd.':!alarmEnabled?' · Lyd er av.':''):'';
+  if(alert.textContent!==message)alert.textContent=message;
+ }
+ function syncOrderAlarm(){
+  alarmGate.update(Boolean(currentPendingAlarmCount()&&alarmEnabled&&!alarmBlocked&&!alarmPreview));
+  updateAlarmUI();
+ }
+ function openAlarmDB(){
+  return new Promise((resolve,reject)=>{
+   if(typeof indexedDB==='undefined'){reject(Error('Lokal lagring er ikke tilgjengelig'));return}
+   const request=indexedDB.open('bestillonline-order-alarm-local-v1',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('settings');
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('Lokal lagring er blokkert'));
+  });
+ }
+ async function alarmFileStorage(mode,record){
+  const db=await openAlarmDB();
+  try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('settings',mode==='read'?'readonly':'readwrite');
+   const store=tx.objectStore('settings');
+   const req=mode==='read'?store.get('sound'):mode==='delete'?store.delete('sound'):store.put(record,'sound');
+   tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Lagring avbrutt'));
+  });}finally{db.close()}
+ }
+ function applyAlarmFile(record){
+  alarmGate.reset();stopAlarmAudio();
+  if(alarmObjectURL)URL.revokeObjectURL(alarmObjectURL);
+  alarmObjectURL=record?.blob?URL.createObjectURL(record.blob):null;
+  alarmSoundName=record?.name||'Standardlyd';
+  const audio=getAlarmAudio();audio.src=alarmObjectURL||DEFAULT_ALARM_URL;
+  $('ordersSoundName').textContent=alarmSoundName;alarmBlocked=false;syncOrderAlarm();
+ }
+ async function loadAlarmFile(){
+  const version=++alarmLoadGeneration;
+  try{const record=await alarmFileStorage('read');if(version===alarmLoadGeneration&&record?.blob&&authReady())applyAlarmFile(record)}catch{}
+ }
+ function alarmMessage(message){$('ordersSoundMessage').textContent=message}
+ function previewAlarm(){
+  if(!authReady())return;
+  alarmGate.reset();stopAlarmAudio();alarmPreview=true;
+  const audio=getAlarmAudio();audio.loop=false;
+  const done=()=>{stopAlarmAudio();syncOrderAlarm()};
+  // play() is called directly from the user's click, satisfying autoplay policy.
+  try{Promise.resolve(audio.play()).then(()=>{
+   if(!alarmPreview)return;
+   alarmBlocked=false;alarmMessage('Lyd virker.');updateAlarmUI();
+   alarmPreviewTimer=setTimeout(done,2500);
+  }).catch(()=>{stopAlarmAudio();alarmBlocked=true;alarmMessage('Kunne ikke spille av lyd. Sjekk lydfilen og nettleserens lydinnstillinger.');updateAlarmUI()});}
+  catch{stopAlarmAudio();alarmBlocked=true;alarmMessage('Kunne ikke spille av lyd.');updateAlarmUI()}
+ }
+ function alarmEvents(){
+  $('btnOrderSound').onclick=()=>{
+   if(!authReady())return;
+   const panel=$('ordersSoundPanel');panel.hidden=!panel.hidden;
+   $('btnOrderSound').setAttribute('aria-expanded',String(!panel.hidden));
+  };
+  $('ordersSoundClose').onclick=()=>{$('ordersSoundPanel').hidden=true;$('btnOrderSound').setAttribute('aria-expanded','false');};
+  $('ordersSoundEnabled').onchange=event=>{
+   alarmEnabled=event.target.checked;alarmBlocked=false;
+   try{sessionStorage.setItem(ALARM_LOCK+':enabled',alarmEnabled?'on':'off')}catch{}
+   if(!alarmEnabled){alarmGate.reset();stopAlarmAudio();alarmMessage('Bestillingslyd er slått av.')}
+   else alarmMessage('Lyd er på. Trykk Test lyd ved behov.');
+   syncOrderAlarm();
+  };
+  $('ordersSoundPreview').onclick=previewAlarm;
+  $('ordersSoundFile').onchange=async event=>{
+   const file=event.target.files?.[0];event.target.value='';
+   if(!file||!authReady())return;
+   if(file.size<1||file.size>5*1024*1024||!(/^(audio\/)/i.test(file.type)||/\.(mp3|wav|ogg|m4a)$/i.test(file.name))){
+    alarmMessage('Velg en lydfil på maks 5 MB.');return;
+   }
+   const version=++alarmLoadGeneration,record={blob:file,name:file.name};
+   try{await alarmFileStorage('write',record);if(version!==alarmLoadGeneration||!authReady())return;applyAlarmFile(record);alarmMessage('Lyd lagret på denne enheten. Trykk Test lyd.')}
+   catch{if(version===alarmLoadGeneration&&authReady()){applyAlarmFile(record);alarmMessage('Lyd valgt, men kunne ikke lagres. Den gjelder til siden lukkes.');}}
+  };
+  $('ordersSoundReset').onclick=async()=>{
+   const version=++alarmLoadGeneration;
+   try{await alarmFileStorage('delete');if(version===alarmLoadGeneration&&authReady()){applyAlarmFile(null);alarmMessage('Standardlyd valgt.')}}
+   catch{if(version===alarmLoadGeneration&&authReady()){applyAlarmFile(null);alarmMessage('Standardlyd valgt for økten. Lokal lagring kunne ikke slettes.');}}
+  };
+  updateAlarmUI();
+ }
+ // END ORDER ALARM
  const ADMIN_STREAM_LOCK='bestillonline-admin-orders-v1:'+ADMIN_UID;
  let adminChannel=null,adminChannelKey=null,adminLockController=null,adminLockRelease=null;
  let adminLeader=false,adminSharing=false,adminShareGeneration=0,adminMessageQueue=Promise.resolve(),adminSendQueue=Promise.resolve();
@@ -456,7 +625,7 @@
   ++streamEpoch;
   for(const source of sourceStreams.values())source.close();
   sourceStreams.clear();sourceSnapshots.clear();readySources.clear();rechecking.clear();
-  initialLoaded=false;keysRequest=null;keysWanted=false;observedKeys=null;loadingHistory=false;
+  initialLoaded=false;syncOrderAlarm();keysRequest=null;keysWanted=false;observedKeys=null;loadingHistory=false;
   historySyncPending=false;++historySyncGeneration;
  }
  function isOrder(value,id){
@@ -766,6 +935,7 @@
  }
  const pickupIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14l-1 11H6L5 9Z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/><path d="M4 9h16"/></svg>';
  function render(){
+  syncOrderAlarm();
   const all=newest();
   const matchesFilter=(order,filter)=>{
    if(filter==='ALLE')return true;
@@ -1153,6 +1323,7 @@
  }
  let swipe=null;
  function events(){
+  alarmEvents();
   updateNetworkLight();
   window.addEventListener('online',updateNetworkLight);
   window.addEventListener('offline',updateNetworkLight);
@@ -1272,6 +1443,7 @@
     if(!adminLeader)stopCountdowns();
    }else{
     startCountdowns();
+    syncOrderAlarm();
     if(authReady()){
      const connections=[...sourceStreams.values()];
      if(adminSharing&&!adminLeader)void adminBroadcast({type:'request'});
@@ -1288,8 +1460,8 @@
    else if(!$('ordersSheet').hidden)closeSheet();
   });
  }
- window.addEventListener('pagehide',()=>closeAdminSharing());
- window.addEventListener('pageshow',event=>{if(event.persisted&&authReady()){void startAdminSharing();startCountdowns();}});
+ window.addEventListener('pagehide',()=>{alarmSuspended=true;alarmGate.reset();stopAlarmAudio();closeAdminSharing()});
+ window.addEventListener('pageshow',event=>{if(event.persisted&&authReady()){alarmSuspended=false;void startAdminSharing();startCountdowns();}});
  events();
  void boot();
 })();

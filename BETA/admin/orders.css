@@ -553,3 +553,17 @@ body.is-dialog-open{overflow:hidden}
 /* Accessible fallback for screens where ten rows do not require scrolling. */
 .orders-load-more{display:block;margin:16px auto 0;padding:9px 20px;border:1px solid #cfddd4;border-radius:9px;background:#fff;color:#12553e;font-size:12px;font-weight:750}
 .orders-load-more:hover{background:#eaf5ee}
+
+
+/* Order alarm: local controls, independent of the Firebase stream. */
+.orders-sound-panel{max-width:560px;margin:12px auto;padding:16px;border:1px solid #91b9a1;border-radius:12px;background:#f4faf6;color:#123b2b;display:grid;gap:12px;}
+.orders-sound-panel[hidden],.orders-sound-alert[hidden]{display:none!important}
+.orders-sound-heading,.orders-sound-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.orders-sound-panel button{border:1px solid #91b9a1;border-radius:8px;padding:8px 12px;background:#fff;color:#123b2b;cursor:pointer}
+.orders-sound-toggle{display:flex;align-items:center;gap:8px}
+.orders-sound-panel input[type=file]{max-width:100%;font:inherit}
+.orders-sound-panel p{margin:0;font-size:13px}
+.orders-sound-alert{margin:8px auto;padding:10px 14px;background:#fff1cf;color:#593800;border:1px solid #e6b95d;border-radius:10px;font-weight:650}
+.orders-light.is-ringing{background:#f2c86b;color:#3a2400;box-shadow:0 0 0 2px #fff3b5}
+@media(prefers-reduced-motion:no-preference){.orders-light.is-ringing{animation:orders-sound-pulse 1.3s ease-in-out infinite}}
+@keyframes orders-sound-pulse{50%{box-shadow:0 0 0 5px #f2c86b44}}
