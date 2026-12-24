@@ -64,7 +64,13 @@ function addToCart(){
  });
  showFatih1Toast(entry.name+(edited?' oppdatert i handlekurven':' lagt i handlekurven'));
 }
-function renderCartIndicators(){const n=cart.reduce((sum,x)=>sum+(Number(x.qty)||0),0);$('cartCount').hidden=!n;$('cartCount').textContent=n}
+function renderCartIndicators(){const n=cart.reduce((sum,x)=>sum+(Number(x.qty)||0),0);$('cartCount').hidden=!n;$('cartCount').textContent=n;
+ const bar=$('cartBar');if(!bar)return;
+ bar.hidden=!n;
+ if(!n)return;
+ $('cartBarCount').textContent=n;
+ $('cartBarTotal').textContent=money(calculateCartTotal(cart)-cartBonusPlan().discount);
+}
 // Cart-specific menu data and screen integration live in sepet.js.
 function normalizeCartSuggestionRules(value){
  return list(value).map(x=>typeof x==='object'?(x.id??x.value):x).filter(Boolean);
@@ -358,7 +364,7 @@ function restoreCartLineForEdit(line,index){
  const raw=String(line.comment||'');
  $('comment').value=raw.split('\n').filter(x=>!selectedKitchenNotes.has(x)).join('\n');
  renderOptions();
- $('add').firstChild.textContent='Oppdater kurven ';
+ $('addLabel').textContent='Oppdater';
 }
 
 function closeProductSheet(onClosed=null){
@@ -398,7 +404,7 @@ function cartQuantityForProduct(id){
 }
 function initCartEvents(){
 $('plus').onclick=()=>{qty++;$('quantity').textContent=qty;updatePrice();showFatih1Toast('Antall økt til '+qty)};$('minus').onclick=()=>{if(qty<=1)return;qty--;$('quantity').textContent=qty;updatePrice();showFatih1Toast('Antall redusert til '+qty)};
-$('add').onclick=addToCart;$('cartOpen').onclick=showCart;$('cartItems').addEventListener('click',e=>{
+$('add').onclick=addToCart;$('cartOpen').onclick=showCart;$('cartBar').onclick=showCart;$('cartItems').addEventListener('click',e=>{
  const edit=e.target.closest('[data-edit]');
  if(edit){
   const index=Number(edit.dataset.edit);
@@ -692,12 +698,10 @@ function orderOverviewMarkup(order,mode='history'){
    (item.comment?'<small>'+esc(item.comment)+'</small>':'')+
    (order.pizzaBonus?.index===index?'<small>Pizzabonus · 1 stor pizza gratis</small>':'')+'</span><b>'+money(count*(Number(item.unitPrice)||0)-(order.pizzaBonus?.index===index?Number(order.pizzaBonus.discount)||0:0))+'</b></div>';
  }).join('');
- // Green "Klar" is only visual when the estimated pickup time has passed.
- // Firebase status remains "godkjent" until the restaurant confirms "klar".
- const estimatedReady=approved&&pickup>0&&pickup<=Date.now();
- const visualReady=ready||estimatedReady;
+ // Only the restaurant's own status can complete the "Klar" step.
+ const visualReady=ready;
  const part=(n,stepLabel)=>'<div class="draft-status-step '+(n===0||n===1&&(approved||ready)||n===2&&visualReady?'is-complete':'')+
-  (n===2&&approved&&!estimatedReady?' is-current':'')+(n===1&&(rejected||locallyOverdue)?' is-failed':'')+'"><i aria-hidden="true">'+
+  (n===2&&approved?' is-current':'')+(n===1&&(rejected||locallyOverdue)?' is-failed':'')+'"><i aria-hidden="true">'+
   (n===0||n===1&&(approved||ready)||n===2&&visualReady?'✓':n===1&&(rejected||locallyOverdue)?'×':'')+
   '</i><span>'+stepLabel+'</span></div>';
  return '<div class="draft-status-ui" data-visual-status="'+theme+'"'+(locallyOverdue?' data-local-timeout="true"':'')+'>'+
@@ -823,26 +827,23 @@ function visiblePickupAt(order){
 function approvedPickupMessage(order){
  const pickup=visiblePickupAt(order);
  if(pickup>0&&pickup<=Date.now())
-  return {note:'Klar for henting',description:'Maten er sannsynligvis klar'};
+  return {note:'Beregnet hentetid er nådd',description:'Vi gir beskjed her når maten er klar.'};
  if(pickup>0){
   const date=new Intl.DateTimeFormat('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'}).format(new Date(pickup));
-  return {note:'Klar om '+shortRemaining(pickup),description:'Henting '+date};
+  return {note:'Beregnet klar om '+shortRemaining(pickup),description:'Henting '+date};
  }
  return {note:'Bestillingen er godkjent',description:'Restauranten har bekreftet bestillingen.'};
 }
-// Sync the third step without rebuilding the card or losing expanded order details.
-function updateEstimatedPickupProgress(root,order){
+// The third step stays open until the restaurant itself confirms "klar".
+function updateEstimatedPickupProgress(root){
  const progress=root?.querySelector('.draft-status-progress');
  const step=progress?.querySelector('.draft-status-step:last-child');
  const line=progress?.querySelectorAll('.draft-status-line')[1];
  if(!step||!line)return;
- const pickup=visiblePickupAt(order);
- const reached=pickup>0&&pickup<=Date.now();
- step.classList.toggle('is-complete',reached);
- step.classList.toggle('is-current',!reached);
+ step.classList.remove('is-complete');step.classList.add('is-current');
  const indicator=step.querySelector('i');
- if(indicator)indicator.textContent=reached?'✓':'';
- line.classList.toggle('is-complete',reached);
+ if(indicator)indicator.textContent='';
+ line.classList.remove('is-complete');
 }
 function orderAutoHideAt(order){
  const day=osloOrderDateKey(order?.createdAt);
@@ -958,7 +959,7 @@ function updateCustomerCountdown(){
   const subtitle=message.querySelector('small');
   if(title)title.textContent=approved?approvedMessage.note:text||'Venter på bekreftelse';
   if(approved&&subtitle)subtitle.textContent=approvedMessage.description;
-  if(approved)updateEstimatedPickupProgress(message.closest('.draft-status-ui'),localOrder);
+  if(approved)updateEstimatedPickupProgress(message.closest('.draft-status-ui'));
  }
 
 }
@@ -1235,8 +1236,8 @@ function checkoutNavigate(step){
  });
  $('cartFooterTotal').hidden=step!=='cart';
  $('continue').hidden=step==='cart';
- $('continue').textContent=step==='pickup'?'Tilbake: Kontakt':'Tilbake: Kurv';
- $('cartNext').textContent=step==='cart'?'Neste: Kontakt':step==='contact'?'Neste: Hentetid':'Send bestilling';
+ $('continue').textContent='Tilbake';
+ $('cartNext').textContent=step==='cart'?'Gå videre':step==='contact'?'Velg hentetid':'Send bestilling';
  if(step==='cart'){
   const review=reconcileCartWithMenu();
   $('cartNext').disabled=!cart.length||!!review.issues.length;
@@ -1423,7 +1424,7 @@ async function checkoutNext(){
    $('cartNext').disabled=true;
    try{
     const syncResult=await syncFatih1Customer();
-    if(syncResult){checkoutNavigate('pickup');if(syncResult==='saved')showFatih1Toast('Kontaktinformasjonen er lagret i Firebase')}
+    if(syncResult){checkoutNavigate('pickup');if(syncResult==='saved')showFatih1Toast('Kontaktinformasjonen er lagret')}
     else{showCheckoutError('Kunne ikke lagre kontaktinformasjonen i Firebase. Kontroller tilgang og prøv igjen.');showFatih1Toast('Kunne ikke lagre kontaktinformasjonen','error')}
    }finally{syncCheckoutAvailability()}
   }

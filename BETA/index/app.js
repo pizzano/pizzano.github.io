@@ -921,7 +921,7 @@ function missingPhotoMarkup(){
  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
  '<path d="M3 11.5a14 14 0 0 1 16-8L21 21 3 16.5a16 16 0 0 1 0-5Z"/>'+
  '<path d="M3.4 16.6A19 19 0 0 1 19 3.5"/><circle cx="11.5" cy="12.5" r="1.3"/>'+
- '<circle cx="15.8" cy="16.7" r="1.3"/></svg><small>Bilde mangler</small></span>';
+ '<circle cx="15.8" cy="16.7" r="1.3"/></svg></span>';
 }
 function imgEl(url,alt,cls){
  if(!url)return missingPhotoMarkup();
@@ -1101,7 +1101,7 @@ function render(){
 function showSheet(id,editIndex=null){
  const item=productById(id);if(!item||item.soldOut)return;
  current=item;qty=1;selection={};removedIngredients=new Set();ingredientEditorExpanded=false;selectedKitchenNotes=new Set();resetCartEditState();
- $('add').textContent='Legg til';$('quantity').textContent=qty;$('comment').value='';
+ $('addLabel').textContent='Legg til';$('quantity').textContent=qty;$('comment').value='';
  $('sheetTitle').textContent=item.name;$('sheetDesc').textContent=item.description||'';
  const hero=$('sheetHero');hero.querySelectorAll('img').forEach(n=>n.remove());
  hero.classList.remove('has-image');

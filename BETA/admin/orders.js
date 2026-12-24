@@ -60,7 +60,6 @@
  let historySyncPending=false,historySyncGeneration=0;
  let countdownTicker=null,automaticReadyBusy=false;
  let authStreamRenewing=false;
- const autoReadyAttempts=new Map();
  const autoTimeoutAttempts=new Map();
  function remainingCountdown(time,now=Date.now()){
   const left=Math.max(0,Math.ceil((Number(time)-now)/1000));
@@ -99,7 +98,6 @@
    if((document.hidden&&!adminLeader)||!authReady()||!initialLoaded)return;
    updateCountdowns();
    syncOrderAlarm();
-   void finalizeDueOrder();
    void finalizeOverduePending();
   },1000);
  }
@@ -116,19 +114,7 @@
   catch(error){console.warn('BestillOnline: kunne ikke merke ordre som ubekreftet',error)}
   finally{automaticReadyBusy=false}
  }
- async function finalizeDueOrder(){
-  if(!ownsAdminStreams()||automaticReadyBusy||pendingAction||!authReady()||!initialLoaded)return;
-  const now=Date.now();
-  const due=[...orders.values()].filter(o=>!rechecking.has(o.id)&&o.status==='godkjent'&&Number.isFinite(Number(o.expectedReadyAt))&&Number(o.expectedReadyAt)>0&&Number(o.expectedReadyAt)<=now)
-   .sort((a,b)=>Number(a.expectedReadyAt)-Number(b.expectedReadyAt));
-  const order=due.find(o=>now-(autoReadyAttempts.get(o.id)||0)>60000);
-  if(!order)return;
-  autoReadyAttempts.set(order.id,now);
-  automaticReadyBusy=true;
-  try{await changeStatus(order.id,'klar',{},true)}
-  catch(error){console.warn('BestillOnline: automatisk klar feilet',error);feedback('Automatisk klar kunne ikke lagres. Prøv Klar manuelt.',true)}
-  finally{automaticReadyBusy=false}
- }
+ // The estimated time never marks an order as ready. Only staff can press Klar.
  const keyQuery='orderBy='+encodeURIComponent(JSON.stringify('$key'));
  const statusQuery=status=>'orderBy='+encodeURIComponent(JSON.stringify('status'))+'&equalTo='+encodeURIComponent(JSON.stringify(status));
  const activeStatus=order=>order?.status==='mottatt'||order?.status==='godkjent';
@@ -253,16 +239,18 @@
   const token=await auth.currentUser.getIdToken();
   return DB+'/'+path+'.json?auth='+encodeURIComponent(token);
  }
- const BONUS_MENU_CACHE_KEY='bestillonline-order-bonus-menu-v1:'+encodeURIComponent(DB)+':'+ADMIN_UID;
+ const BONUS_MENU_CACHE_KEY='bestillonline-order-price-menu-v2:'+encodeURIComponent(DB)+':'+ADMIN_UID;
  const ADMIN_MENU_CACHE_KEY='bestillonline-admin-menu-v1:'+encodeURIComponent(DB)+':'+ADMIN_UID;
  let bonusMenuCache=null,bonusMenuHeadAvailable=true;
  function bonusMenuProjection(menu){
   const arr=v=>Array.isArray(v)?v:Object.values(v||{});
   if(!menu||!menu.sections||typeof menu.sections!=='object')throw Error('Ugyldig meny for pizzabonus.');
-  return {sections:arr(menu.sections).map(section=>({
+  if(!menu.optionGroups||typeof menu.optionGroups!=='object')throw Error('Ugyldige tilvalg i menyen.');
+  return {optionGroups:arr(menu.optionGroups).map(group=>({id:group.id,options:arr(group.options).map(option=>({id:option.id,price:option.price}))})),
+   sections:arr(menu.sections).map(section=>({
    type:section.type,title:section.title,name:section.name,
-   items:arr(section.items).map(product=>({id:product.id,price:product.price,
-    sizes:arr(product.sizes).map(size=>({id:size.id,labelId:size.labelId,label:size.label,name:size.name,price:size.price}))}))
+   items:arr(section.items).map(product=>({id:product.id,price:product.price,optionGroupIds:product.optionGroupIds||[],
+    sizes:arr(product.sizes).map(size=>({id:size.id,labelId:size.labelId,label:size.label,name:size.name,price:size.price,optionGroupIds:size.optionGroupIds||[]}))}))
   })),sizeLabels:menu.sizeLabels||[]};
  }
  function readBonusMenuCache(key){
@@ -482,8 +470,8 @@
  }
  // END APPROVAL INTEGRATIONS
  // BEGIN ORDER ALARM
- // Use the existing DEMO alarm asset; custom sound files stay in this browser.
- const DEFAULT_ALARM_URL='../demo/soundreality-police-operation-siren-144229.mp3';
+ // The default sound is part of BETA; custom sound files stay in this browser.
+ const DEFAULT_ALARM_URL='./admin/alarm.mp3';
  const ALARM_LOCK='bestillonline-order-alarm-v1:'+ADMIN_UID;
  function pendingAlarmCount(records,now=Date.now()){
   return [...records].filter(order=>order?.status==='mottatt'&&(!approvalDeadline(order)||approvalDeadline(order)>now)).length;
@@ -827,7 +815,6 @@
   if(becameReady){
    if(indexedMode===false)void syncKnownKeys();
    else void hydrateRecentHistory();
-   void finalizeDueOrder();
    void finalizeOverduePending();
   }
  }
@@ -860,7 +847,7 @@
    if(label==='fallback'&&membershipChanged&&initialLoaded)void syncKnownKeys();
    // New active orders already supply their IDs. No extra key-list download per order.
    if(indexedMode!==false&&newOrderSeen&&initialLoaded&&keysReady&&knownKeys.size>100)void requestPrune();
-   if(initialLoaded){void finalizeDueOrder();void finalizeOverduePending();}
+   if(initialLoaded){void finalizeOverduePending();}
    if(activeId&&!orders.has(activeId)&&!rechecking.has(activeId))closeSheet();
    broadcastAdminState();
   }catch(error){console.warn('BestillOnline: ugyldig ordreoppdatering',error)}
@@ -1368,6 +1355,9 @@
      const [v2,menu]=await Promise.all([detectBonusV2(),getBonusMenu()]);
      const customer=await readApprovalBonus(phone,v2),{sections,sizeLabels}=menu;
      const balance=bonusBalance(customer.bonusCount,customer.lastOrderAt,changedAt),plan=bonusPlan(current.items||[],sections,sizeLabels);
+     // The browser of the customer is not trusted: verify each price before approval.
+     const priceIssue=orderPriceIssue(current.items,menu);
+     if(priceIssue)throw Error('Prisen stemmer ikke med menyen. '+priceIssue+' Bestillingen er ikke godkjent. Kontakt kunden eller avvis.');
      const reward=current.pizzaBonus;
      if(reward&&(!bonusCanRedeem(balance,plan.count)||plan.index!==reward.index||plan.discount!==reward.discount))throw Error('Pizzabonus er endret eller ugyldig. Be kunden sende en ny bestilling.');
      const gross=(current.items||[]).reduce((sum,x)=>sum+Number(x.qty)*Number(x.unitPrice),0);
@@ -1398,7 +1388,7 @@
    if(!automatic)closeDialog();
    // Successful changes are already reflected in the row; show no success banner.
    // Errors still use feedback() from the calling handlers.
-   if(status==='godkjent'){runApprovalIntegrations(next);void finalizeDueOrder();}
+   if(status==='godkjent')runApprovalIntegrations(next);
    // Leave the successful result visible briefly, then return to the order inbox.
    if(!automatic&&activeId===id&&!$('ordersSheet').hidden){
     const completedId=id;
@@ -1582,7 +1572,6 @@
      else if(!initialLoaded||connections.some(source=>source.readyState===EventSource.CONNECTING))connection('Kobler til igjen…');
      else connection('Tilkoblet',true);
     }
-    void finalizeDueOrder();
     void finalizeOverduePending();
    }
   });
