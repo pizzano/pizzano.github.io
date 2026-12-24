@@ -20,7 +20,8 @@ function betaToken_(props){
 function betaDb_(token,path,method,value,headers){
  const options={method,headers:headers||{},muteHttpExceptions:true};
  if(method==='put'){options.contentType='application/json';options.payload=JSON.stringify(value);}
- return UrlFetchApp.fetch(BETA_DB+'/'+path+'.json?auth='+encodeURIComponent(token)+(method==='put'?'&print=silent':''),options);
+ // Conditional (if-match) writes are sent without print=silent: some responses reject that combination.
+ return UrlFetchApp.fetch(BETA_DB+'/'+path+'.json?auth='+encodeURIComponent(token)+(method==='put'&&!options.headers['if-match']?'&print=silent':''),options);
 }
 function betaAllowed_(order,req,props,now){
  const mode=props.getProperty('BETA_MODE'),since=Number(props.getProperty('BETA_ACTIVE_SINCE'));
