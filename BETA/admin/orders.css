@@ -567,3 +567,12 @@ body.is-dialog-open{overflow:hidden}
 .orders-light.is-ringing{background:#f2c86b;color:#3a2400;box-shadow:0 0 0 2px #fff3b5}
 @media(prefers-reduced-motion:no-preference){.orders-light.is-ringing{animation:orders-sound-pulse 1.3s ease-in-out infinite}}
 @keyframes orders-sound-pulse{50%{box-shadow:0 0 0 5px #f2c86b44}}
+
+.orders-integration-panel input:not([type=checkbox]),.orders-integration-panel select{width:100%;min-width:0;padding:9px;border:1px solid #91b9a1;border-radius:8px;background:#fff;color:#123b2b}
+.order-integration-receipts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px;margin-top:3px}
+.order-integration-receipt{padding:3px 6px;border-radius:6px;background:#e5e7eb;color:#485362;white-space:nowrap;font-size:11px}
+.order-integration-receipt[data-state=accepted]{background:#d4f4df;color:#176236}
+.order-integration-receipt[data-state=failed]{background:#fee2e2;color:#991b1b}
+.order-integration-receipt[data-state=queued],.order-integration-receipt[data-state=attempted],.order-integration-receipt[data-state=uncertain]{background:#fff1cf;color:#714b00}
+.orders-integration-detail{display:grid;gap:8px;padding:12px;border:1px solid #c4d8cc;border-radius:10px}
+.orders-integration-detail button{padding:9px 12px;border:1px solid #98b6a4;border-radius:8px;color:#123b2b;background:#fff;cursor:pointer;text-align:left}
