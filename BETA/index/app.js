@@ -838,10 +838,10 @@ function calculateHoursStatus(settings,now){
   if(!next.enabled||minute===null||offset*1440+minute<=t)continue;
   upcoming={offset,day:(now.day+offset)%7,time:next.open};break;
  }
- const title=open?'Åpent nå':preOpen?'Forhåndsbestilling':!today.enabled?'Stengt i dag':'Stengt nå';
+ const title=open?'Åpent nå':!today.enabled?'Stengt i dag':'Stengt nå';
  const closedDefault='Vi tar ikke imot bestillinger akkurat nå',closedMessage=String(settings?.closedMessage||'').trim();
  const ownMessage=closedMessage.replace(/\.$/,'')!==closedDefault?closedMessage:'';
- let subtitle=open?'Vi tar imot bestillinger nå':preOpen?'Bestill nå · hent etter åpning':
+ let subtitle=open?'Vi tar imot bestillinger nå':preOpen?'Forhåndsbestilling er mulig':
   ownMessage||(!manuallyClosed&&!today.enabled?'Stengt hele '+WEEKDAY_NAMES[now.day]:closedDefault);
  if(!open&&!preOpen&&!manuallyClosed&&!ownMessage&&upcoming?.offset>1&&days[(now.day+1)%7].enabled===false)
   subtitle=WEEKDAY_NAMES[(now.day+1)%7].replace(/^./,c=>c.toUpperCase())+' er stengt';
