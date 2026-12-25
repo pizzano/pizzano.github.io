@@ -62,7 +62,7 @@
  const autoReadyAttempts=new Map();
  // When the time is up the button blinks. If nobody presses it, the order leaves
  // the work list by itself after this long, without a message to the customer.
- const AUTO_READY_AFTER=10*60000;
+ const AUTO_READY_AFTER=15*60000;
  const autoTimeoutAttempts=new Map();
  function remainingCountdown(time,now=Date.now()){
   const left=Math.max(0,Math.ceil((Number(time)-now)/1000));
@@ -177,7 +177,8 @@
  // Left the work list by itself (AUTO_READY_AFTER): the customer was never told that the
  // food is ready, so the order window keeps the button until someone has pressed it.
  const canStillNotify=o=>o?.status==='klar'&&Number(o.acceptedAt)>0&&!o.integrations?.readyAt;
- // Someone pressed Klar: the button stays in the list, inactive, to show that it was sent.
+ // Klar stays in the list, inactive: with a tick when it was pressed and sent, without one
+ // when nobody pressed it in time.
  const pressedReady=o=>o?.status==='klar'&&Boolean(o.integrations?.readyAt);
  const terminalOrder=o=>o?.status==='klar'||o?.status==='avvist';
  let historyDBTask=null,historyCacheDisabled=false,historyForceRefresh=false;
@@ -1423,8 +1424,8 @@
   const when=time?safe(Math.abs(Date.now()-time)<18*3600000?fmtTime(time):dayLabel(time)||fmtTime(time)):'—';
   return orderRow(order,when,finishedStatus(order),
    '<div class="row-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</div>',
-   pressedReady(order)?'<div class="row-action">'+(integrationReceipts(order,true)||'<span></span>')+
-    '<div class="row-finish"><button class="order-ready" type="button" disabled>'+icon(ICONS.check,3)+'Klar</button></div></div>':integrationReceipts(order,true));
+   pressedReady(order)||canStillNotify(order)?'<div class="row-action">'+(integrationReceipts(order,true)||'<span></span>')+
+    '<div class="row-finish"><button class="order-ready" type="button" disabled>'+(pressedReady(order)?icon(ICONS.check,3):'')+'Klar</button></div></div>':integrationReceipts(order,true));
  }
  // Tablets hide their scrollbars, so say in words that there is more below.
  const SCROLL_HINTS=[['ordersMoreList',()=>$('ordersScroll')],['ordersMoreSheet',()=>$('ordersSheetBody')]];
