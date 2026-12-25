@@ -159,6 +159,8 @@
   updateCountdowns();
   countdownTicker=setInterval(()=>{
    if((document.hidden&&!adminLeader)||!authReady()||!initialLoaded)return;
+   // Midnight, or an hour after a late order was finished.
+   if([...document.querySelectorAll('[data-order-row]')].some(row=>{const order=orders.get(row.dataset.orderRow);return order&&!showEarlier&&!belongsToday(order)})||dayStart!==todayStart())render();
    updateCountdowns();
    syncOrderAlarm();
    openArrivedOrder();
@@ -1365,6 +1367,31 @@
    if(epoch===streamEpoch){visibleLimit=previousLimit;feedback('Kunne ikke hente eldre bestillinger: '+error.message,true);}
   }finally{if(epoch===streamEpoch){loadingHistory=false;render();broadcastAdminState();}}
  }
+ // The list starts clean every day at 00:00 (Europe/Oslo). Unfinished orders always stay, and
+ // one that is finished around midnight stays for an hour. Earlier orders open with a button.
+ let showEarlier=false,dayStart=0;
+ function todayStart(now=Date.now()){
+  if(dayStart&&now>=dayStart&&now<dayStart+23*3600000)return dayStart;
+  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+  const start=scheduledPickupTimestamp({mode:'scheduled',time:date+'T00:00'})||0;
+  if(dayStart&&start!==dayStart){showEarlier=false;visibleLimit=PAGE_SIZE;}
+  return dayStart=start;
+ }
+ function belongsToday(order,now=Date.now()){
+  const start=todayStart(now);
+  return !terminalOrder(order)||Math.max(Number(order.createdAt)||0,Number(order.expectedReadyAt)||0)>=start||
+   (Number(order.readyAt)||Number(order.rejectedAt)||0)>now-3600000;
+ }
+ // Counted from the order IDs, which hold the time, also before the order is downloaded.
+ function todayCount(){
+  const start=todayStart();let count=0;
+  for(const id of new Set([...knownKeys,...orders.keys()])){
+   const order=orders.get(id);
+   if(order?belongsToday(order):Number(/^ord_(\d{13})_/.exec(id)?.[1])>=start)count++;
+  }
+  return count;
+ }
+ const listedCount=()=>showEarlier?knownCount():todayCount();
  function newest(){
   return [...orders.values()].filter(order=>isOrder(order,order.id))
    .sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0)||String(b.id).localeCompare(String(a.id)));
@@ -1467,13 +1494,14 @@
  }
  function render(){
   syncOrderAlarm();updateIntegrationLights();
-  const all=newest();
+  todayStart();
+  const all=newest().filter(order=>showEarlier||belongsToday(order)),listed=listedCount();
   const matchesFilter=(order,filter)=>{
    if(filter==='ALLE')return true;
    const active=order.status==='mottatt'||order.status==='godkjent';
    return active&&pickupKind(order)===filter;
   };
-  const counts={ALLE:knownCount(),SNAREST:all.filter(order=>matchesFilter(order,'SNAREST')).length,SENERE:all.filter(order=>matchesFilter(order,'SENERE')).length};
+  const counts={ALLE:listed,SNAREST:all.filter(order=>matchesFilter(order,'SNAREST')).length,SENERE:all.filter(order=>matchesFilter(order,'SENERE')).length};
   for(const button of $('ordersPickupFilters').querySelectorAll('[data-pickup-filter]')){
    const key=button.dataset.pickupFilter;
    button.setAttribute('aria-pressed',String(key===pickupFilter));
@@ -1488,9 +1516,10 @@
   const finished=matching.filter(order=>terminalOrder(order)&&recent.has(order));
   const total=fresh.length+working.length+finished.length;
   const more=$('ordersLoadMore');
-  if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&knownCount()<=visibleLimit);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':'Hent 10 til';}
+  const paged=listed>visibleLimit,earlier=knownCount()>listed;
+  if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&!paged&&!earlier);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':keysReady&&!paged?'Vis tidligere bestillinger':'Hent 10 til';}
   $('ordersEmpty').hidden=total>0;
-  $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger for snarest henting':'Ingen aktive bestillinger til senere';
+  $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?earlier?'Ingen bestillinger i dag':'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger for snarest henting':'Ingen aktive bestillinger til senere';
   const section=(title,body)=>'<section class="orders-group"><h2>'+title+'</h2>'+body+'</section>';
   $('ordersList').innerHTML=
    (fresh.length?section(fresh.length===1?'Ny bestilling':fresh.length+' nye bestillinger',fresh.map(newOrderCard).join('')):'')+
@@ -1853,13 +1882,18 @@
    render();
   });
   const more=$('ordersLoadMore');
-  if(more)more.addEventListener('click',()=>void loadOlderOrders());
+  if(more)more.addEventListener('click',()=>{
+   const listed=listedCount();
+   if(!keysReady||listed>visibleLimit){void loadOlderOrders();return;}
+   showEarlier=true;
+   if(listed<visibleLimit)render();else void loadOlderOrders();
+  });
   const list=$('ordersScroll');
   let previousScroll=list.scrollTop;
   list.addEventListener('scroll',()=>{
    const down=list.scrollTop>previousScroll;
    previousScroll=list.scrollTop;
-   if(down&&pickupFilter==='ALLE'&&list.scrollHeight-list.scrollTop-list.clientHeight<=32)void loadOlderOrders();
+   if(down&&pickupFilter==='ALLE'&&listedCount()>visibleLimit&&list.scrollHeight-list.scrollTop-list.clientHeight<=32)void loadOlderOrders();
   },{passive:true});
   $('ordersLoginForm').addEventListener('submit',login);
   $('ordersSignOut').onclick=async()=>{closeAdminSharing();await clearHistoryCache();await auth.signOut();logoutView()};
