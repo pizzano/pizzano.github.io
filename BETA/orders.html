@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <title>BestillOnline · Bestillinger</title>
-<link rel="stylesheet" href="./admin/orders.min.css?v=13ec2a3aeb437532">
+<link rel="stylesheet" href="./admin/orders.min.css?v=cf88d91886f73572">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
@@ -17,7 +17,11 @@
 </head>
 <body>
 <header class="orders-head">
-  <div class="orders-headline"><h1>Bestillinger</h1><small>KØL Grill & Pizza</small></div>
+  <nav id="ordersPickupFilters" class="orders-pickup-filters" aria-label="Filtrer bestillinger etter hentetype" hidden>
+   <button type="button" data-pickup-filter="ALLE" aria-pressed="true" aria-controls="ordersList"><span>Alle <b data-filter-count>0</b></span></button>
+   <button type="button" data-pickup-filter="SNAREST" aria-pressed="false" aria-controls="ordersList"><span>Snarest <b data-filter-count>0</b></span></button>
+   <button type="button" data-pickup-filter="SENERE" aria-pressed="false" aria-controls="ordersList"><span>Senere <b data-filter-count>0</b></span></button>
+  </nav>
   <div class="orders-top-actions orders-lightbar" aria-label="Bestillingssystem – status og kontroller">
    <button class="orders-light orders-light-net is-pending" id="ordersConnection" type="button" aria-label="Nett: kontrolleres" title="Nettverkstilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 8.7c5.7-5.1 13.5-5.1 19.2 0M5.7 12.2c3.7-3.3 8.9-3.3 12.6 0M9 15.7c1.8-1.5 4.2-1.5 6 0"/><circle cx="12" cy="19.2" r="1.05" fill="currentColor" stroke="none"/></svg><span class="orders-light-tooltip" id="ordersNetTooltip">Nett: kontrolleres</span></button>
    <button class="orders-light orders-light-firebase is-pending" id="ordersFirebaseStatus" type="button" aria-label="Firebase: kobler til" title="Firebase ordretilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4Z"/><path d="M12 2v20M4 6l8 4 8-4M4 18l8-4 8 4"/></svg><span class="orders-light-tooltip" id="ordersFirebaseTooltip">Firebase: kobler til</span></button>
@@ -38,11 +42,6 @@
   </div>
  </section>
  <div id="ordersApp" hidden>
-  <nav id="ordersPickupFilters" class="orders-pickup-filters" aria-label="Filtrer bestillinger etter hentetype" hidden>
-   <button type="button" data-pickup-filter="ALLE" aria-pressed="true" aria-controls="ordersList"><span>Alle <b data-filter-count>0</b></span></button>
-   <button type="button" data-pickup-filter="SNAREST" aria-pressed="false" aria-controls="ordersList"><span>Snarest <b data-filter-count>0</b></span></button>
-   <button type="button" data-pickup-filter="SENERE" aria-pressed="false" aria-controls="ordersList"><span>Senere <b data-filter-count>0</b></span></button>
-  </nav>
   <div id="ordersScroll" class="orders-scroll">
    <p id="ordersSoundAlert" class="orders-sound-alert" role="status" aria-live="polite" hidden></p>
    <p id="ordersFeedback" class="orders-feedback" role="status" aria-live="polite" hidden></p>
