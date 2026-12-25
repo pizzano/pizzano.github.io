@@ -1,5 +1,5 @@
 /* BestillOnline — Orders. Tablet first: one list across the page. An order opens in a
-   window over 90 % of the screen; a tap beside it returns to the list.
+   window over 95 % of the screen; a tap beside it returns to the list.
    The Firebase / status / detail logic stays in admin/orders.js. */
 /* Roboto (Latin), SIL Open Font License 1.1, copyright 2011 The Roboto Project Authors. */
 @font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(./roboto-latin.woff2) format("woff2")}
@@ -176,15 +176,17 @@ h1,h2,h3,p,dl,dd{margin:0}
 /* The open order */
 .orders-sheet-overlay{position:fixed;inset:0;z-index:29;background:#1d2633a6}
 .orders-sheet{
- position:fixed;z-index:30;inset:5dvh 5vw;display:flex;flex-direction:column;overflow:hidden;
+ position:fixed;z-index:30;inset:2.5dvh 2.5vw;display:flex;flex-direction:column;overflow:hidden;
  border-radius:12px;background:#fff;box-shadow:0 20px 60px #1d263359;
 }
 .orders-sheet:focus{outline:none}
 .orders-sheet-header{flex:none;display:flex;align-items:center;gap:12px;padding:14px 20px}
-.orders-sheet-heading{flex:1 0 235px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
-.orders-sheet-heading :is(h2,strong){font-size:25px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+/* Names and addresses stay on one line; what does not fit ends in dots. */
+.orders-sheet-heading{flex:1 0 auto;max-width:45%;display:grid;grid-template-columns:minmax(0,auto) auto 1fr;align-items:baseline;gap:2px 16px}
+:is(#detailTitle,.sheet-customer bdi){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.orders-sheet-heading :is(h2,strong){font-size:25px;line-height:1.25;font-weight:600}
 .orders-sheet-heading strong{font-variant-numeric:tabular-nums;white-space:nowrap}
-.orders-sheet-heading p{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.orders-sheet-heading p{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 #detailSub>*{padding:3px 14px;border:1.5px solid var(--slate);border-radius:20px;font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 #detailSub>b{background:var(--slate);color:#fff}
 .orders-sheet-button{flex:none;display:grid;place-items:center;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:var(--soft);color:var(--slate)}
@@ -210,7 +212,9 @@ h1,h2,h3,p,dl,dd{margin:0}
 /* Customer and times beside the name; below it on a phone. */
 .sheet-side{display:grid;gap:6px}
 .sheet-customer,.sheet-facts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 22px}
-.sheet-customer>*{display:flex;align-items:center;gap:8px;color:var(--muted);overflow-wrap:anywhere}
+.sheet-customer{flex-wrap:nowrap}
+.sheet-customer>*{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.sheet-customer>a{flex:none}
 .sheet-customer>a{min-height:36px;color:var(--blue);font-size:18px;text-decoration:none}
 .sheet-customer svg{flex:none;width:21px;height:21px}
 .sheet-facts>div{display:flex;gap:8px}
@@ -275,7 +279,7 @@ h1,h2,h3,p,dl,dd{margin:0}
 }
 @media(max-width:759px){
  .orders-sheet-header{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
- .orders-sheet-heading{flex:1}
+ .orders-sheet-heading{flex:1;max-width:none}
  .sheet-side{flex-basis:100%;gap:2px}
  .sheet-customer,.sheet-facts{justify-content:flex-start;column-gap:16px}
  .sheet-items{padding:2px 20px 16px}

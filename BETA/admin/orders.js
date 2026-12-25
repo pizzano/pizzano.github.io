@@ -1472,7 +1472,7 @@
   if(!o)return;
   const phone=String(o.phone||o.customer?.phone||'').replace(/[^+\d]/g,''),mail=String(o.email||o.customer?.email||'');
   const pending=o.status==='mottatt',working=o.status==='godkjent',later=pickupKind(o)==='SENERE';
-  text('detailTitle',orderName(o));
+  text('detailTitle',orderName(o));$('detailTitle').title=orderName(o);
   $('detailSub').innerHTML='<b>Henting</b><span>'+(later?'Senere':'Snarest')+'</span>'+(o.pizzaBonus?'<span>Pizzabonus</span>':'');
   const state=$('ordersState'),deadline=pending&&visibleApprovalDeadline(o)>0;
   state.dataset.status=o.status;
@@ -1487,7 +1487,7 @@
   text('ordersTotal',money(o.total));text('ordersSum',money(o.total));
   $('ordersCustomer').innerHTML=
    (phone?'<a href="tel:'+safe(phone)+'">'+icon(ICONS.phone,1.8)+safe(phone)+'</a>':'')+
-   (mail?'<span>'+icon(ICONS.mail,1.8)+safe(mail)+'</span>':'');
+   (mail?'<span title="'+safe(mail)+'">'+icon(ICONS.mail,1.8)+'<bdi>'+safe(mail)+'</bdi></span>':'');
   const fact=(label,value,kind='')=>'<div><dt>'+label+'</dt><dd'+kind+'>'+value+'</dd></div>';
   const at=value=>safe((dayLabel(value)+' ').trimStart()+fmtTime(value));
   const wished=later?scheduledPickupTimestamp(o.pickup):null;
