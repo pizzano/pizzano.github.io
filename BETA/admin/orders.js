@@ -637,7 +637,6 @@
   try{
    if(!await ensureSharedSettings())throw Error('Felles innstillinger ikke tilgjengelig.');
    if(!await BOApprovalIntegrations.dispatch(order,integrationConfig()))throw Error('BETA Apps Script URL mangler.');
-   popup('success','Varslingsforespørsel sendt','Venter på bekreftelse fra tjenesten.');
    // A rejected or ready order has left the live streams, so read its small receipt once.
    if(order.status!=='godkjent')await checkIntegrationStatus(order.id,true);
   }catch(error){
@@ -658,7 +657,7 @@
   try{
    await BOBetaEpson.print(order,{reprint});
    state='accepted';integrationPrintResult='Siste utskrift bekreftet av Epson';
-   popup('success','Epson-utskrift',reprint?'Kopi sendt til Epson.':'Kjøkkenkvittering sendt til Epson.');
+   if(reprint)popup('success','Epson-utskrift','Kopi sendt til Epson.');
   }catch(error){
    // Even after network timeout Epson may already have printed. Never auto retry.
    state='uncertain';integrationPrintResult='Utskrift ikke bekreftet – kontroller skriveren';
@@ -1409,7 +1408,7 @@
   for(const [id,area] of SCROLL_HINTS){
    const node=area();
    // The bar takes room itself, so leave a margin before it is shown or hidden.
-   $(id).hidden=!node.clientHeight||node.scrollHeight-node.clientHeight-node.scrollTop<=60;
+   $(id).hidden=!node.clientHeight||node.scrollHeight-node.clientHeight-node.scrollTop<=24;
   }
  }
  function scrollDown(node){
@@ -1492,7 +1491,7 @@
   $('ordersCustomer').innerHTML=
    (phone?'<a href="tel:'+safe(phone)+'">'+icon(ICONS.phone,1.8)+safe(phone)+'</a>':'')+
    (mail?'<span>'+icon(ICONS.mail,1.8)+safe(mail)+'</span>':'');
-  const fact=(label,value,kind='')=>'<dt>'+label+'</dt><dd'+kind+'>'+value+'</dd>';
+  const fact=(label,value,kind='')=>'<div><dt>'+label+'</dt><dd'+kind+'>'+value+'</dd></div>';
   const at=value=>safe((dayLabel(value)+' ').trimStart()+fmtTime(value));
   const wished=later?scheduledPickupTimestamp(o.pickup):null;
   $('ordersFacts').innerHTML=

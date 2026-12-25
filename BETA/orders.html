@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <title>BestillOnline · Bestillinger</title>
-<link rel="stylesheet" href="./admin/orders.min.css?v=7eb51041a2e35f2d">
+<link rel="stylesheet" href="./admin/orders.min.css?v=07c8131df51a4576">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
 <script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
 <script src="./admin/approval-integrations.min.js?v=6a06ffa718f48114" defer></script>
-<script src="./admin/orders.min.js?v=fd789fe95358d465" defer></script>
+<script src="./admin/orders.min.js?v=a58414e7419f1937" defer></script>
 </head>
 <body>
 <header class="orders-head">
@@ -62,15 +62,14 @@
  </div>
  <p id="ordersState" class="sheet-state"></p>
  <div id="ordersSheetBody" class="sheet-body" tabindex="0" aria-label="Bestillingen">
-  <section class="sheet-items" aria-labelledby="ordersItemsTitle">
-   <h3 id="ordersItemsTitle">Varer</h3>
-   <div id="ordersDetail" class="sheet-lines"></div>
-   <div class="sheet-total"><span>Totalt</span><strong id="ordersSum"></strong></div>
-  </section>
   <section class="sheet-side" aria-label="Kunde og tider">
    <div id="ordersCustomer" class="sheet-customer"></div>
    <dl id="ordersFacts" class="sheet-facts"></dl>
    <div id="ordersNotify"></div>
+  </section>
+  <section class="sheet-items" aria-label="Varer">
+   <div id="ordersDetail" class="sheet-lines"></div>
+   <div class="sheet-total"><span>Totalt</span><strong id="ordersSum"></strong></div>
   </section>
  </div>
  <button type="button" id="ordersMoreSheet" class="orders-more-below" hidden>Mer nedenfor <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
