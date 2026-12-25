@@ -76,7 +76,7 @@
  let auth=null,orders=new Map(),activeId=null,pendingAction=false,pruning=false,pruneWanted=false;
  let initialLoaded=false;
  let pickupFilter='ALLE',visibleLimit=10,loadingHistory=false,keysReady=false,indexedMode=null;
- const PAGE_SIZE=10,sourceStreams=new Map(),sourceSnapshots=new Map(),readySources=new Set();
+ const PAGE_SIZE=10,EARLIER_PAGE=25,sourceStreams=new Map(),sourceSnapshots=new Map(),readySources=new Set();
  let streamEpoch=0,keysRequest=null,keysWanted=false,observedKeys=null,knownKeys=new Set();
  const rechecking=new Set();
 
@@ -1346,7 +1346,7 @@
  }
  // Fetch at most ten records per query. The shallow key list supplies exact
  // bounds, so already loaded active/history orders can be skipped.
- async function loadOlderOrders(){
+ async function loadOlderOrders(limit=visibleLimit+PAGE_SIZE){
   if(loadingHistory||historySyncPending||pickupFilter!=='ALLE'||!initialLoaded||!authReady())return;
   const epoch=streamEpoch;
   loadingHistory=true;
@@ -1354,7 +1354,7 @@
   try{
    if(!keysReady&&!(await syncKnownKeys()))return;
    if(epoch!==streamEpoch)return;
-   const target=Math.min(knownCount(),visibleLimit+PAGE_SIZE);
+   const target=Math.min(knownCount(),limit);
    if(target<=visibleLimit)return;
    const keys=newestKnownKeys().slice(0,target);
    // Restore the requested page before downloading only missing records.
@@ -1517,7 +1517,7 @@
   const total=fresh.length+working.length+finished.length;
   const more=$('ordersLoadMore');
   const paged=listed>visibleLimit,earlier=knownCount()>listed;
-  if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&!paged&&!earlier);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':keysReady&&!paged?'Vis tidligere bestillinger':'Hent 10 til';}
+  if(more){more.hidden=pickupFilter!=='ALLE'||!initialLoaded||(keysReady&&!paged&&!earlier);more.disabled=loadingHistory||historySyncPending;more.textContent=loadingHistory||historySyncPending?'Henter…':keysReady&&!paged?'Vis tidligere bestillinger':'Hent '+Math.min(showEarlier?EARLIER_PAGE:PAGE_SIZE,Math.max(1,listed-visibleLimit))+' til';}
   $('ordersEmpty').hidden=total>0;
   $('ordersEmpty').querySelector('strong').textContent=pickupFilter==='ALLE'?earlier?'Ingen bestillinger i dag':'Ingen bestillinger':pickupFilter==='SNAREST'?'Ingen aktive bestillinger for snarest henting':'Ingen aktive bestillinger til senere';
   const section=(title,body)=>'<section class="orders-group"><h2>'+title+'</h2>'+body+'</section>';
@@ -1884,16 +1884,17 @@
   const more=$('ordersLoadMore');
   if(more)more.addEventListener('click',()=>{
    const listed=listedCount();
-   if(!keysReady||listed>visibleLimit){void loadOlderOrders();return;}
-   showEarlier=true;
-   if(listed<visibleLimit)render();else void loadOlderOrders();
+   if(!keysReady||listed>visibleLimit){void loadOlderOrders(visibleLimit+(showEarlier?EARLIER_PAGE:PAGE_SIZE));return;}
+   if(loadingHistory||historySyncPending)return;
+   showEarlier=true;visibleLimit=listed;
+   void loadOlderOrders(listed+EARLIER_PAGE);
   });
   const list=$('ordersScroll');
   let previousScroll=list.scrollTop;
   list.addEventListener('scroll',()=>{
    const down=list.scrollTop>previousScroll;
    previousScroll=list.scrollTop;
-   if(down&&pickupFilter==='ALLE'&&listedCount()>visibleLimit&&list.scrollHeight-list.scrollTop-list.clientHeight<=32)void loadOlderOrders();
+   if(down&&pickupFilter==='ALLE'&&!showEarlier&&listedCount()>visibleLimit&&list.scrollHeight-list.scrollTop-list.clientHeight<=32)void loadOlderOrders();
   },{passive:true});
   $('ordersLoginForm').addEventListener('submit',login);
   $('ordersSignOut').onclick=async()=>{closeAdminSharing();await clearHistoryCache();await auth.signOut();logoutView()};
