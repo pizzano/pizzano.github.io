@@ -95,6 +95,7 @@ function refreshCartAfterMenuRender(){
  const review=reconcileCartWithMenu();
  if(!$('cartSheet').hidden){
   renderCartContents();
+  if(checkoutStep==='pickup')pickupSummary();
   if(review.repriced)showFatih1Toast('Prisene i handlekurven er oppdatert','info');
  }
 }
@@ -1279,6 +1280,10 @@ function draftPickupSlots(){
 // Before opening only a chosen time is possible. The saved choice is kept as it is.
 function pickupMode(){return pickupSelection.mode==='scheduled'||!getOrderingState().open?'scheduled':'asap'}
 function renderDraftPickupChoices(){
+ // A time chosen on an earlier day must not select "choose time" today.
+ if(pickupSelection.time&&String(pickupSelection.time).slice(0,10)!==osloOrderDateKey(Date.now())){
+  pickupSelection={mode:'asap',time:'',label:''};writeLocalData(FATIH1_PICKUP_STORAGE_KEY,pickupSelection);
+ }
  const asap=pickupMode()==='asap';
  const asapInput=$('draftAsapOption').querySelector('input');
  asapInput.disabled=!getOrderingState().open;
@@ -1369,8 +1374,16 @@ async function submitDraftOrder(){
   showCheckoutError('Kontroller antall varer i handlekurven (maks 60 produktlinjer og 99 per linje).');
   checkoutNavigate('cart');return;
  }
+ // The customer must have seen the prices and hours that apply now.
+ const shownTotal=calculateCartTotal(cart);
+ orderSubmissionBusy=true;$('cartNext').disabled=true;$('cartNext').textContent='Kontrollerer menyen…';
+ let freshness='unknown';
+ try{freshness=await confirmCurrentMenu()}
+ finally{orderSubmissionBusy=false;$('cartNext').textContent='Send bestilling';syncCheckoutAvailability()}
+ if(freshness==='outdated'){showCheckoutError('Menyen er endret, men den nye kunne ikke hentes. Prøv igjen.');return}
+ if(!getOrderingState().orderable)return;
  const review=reconcileCartWithMenu();
- if(review.issues.length||review.repriced){
+ if(review.issues.length||review.repriced||calculateCartTotal(cart)!==shownTotal){
   checkoutNavigate('cart');renderCartContents();showCheckoutError('Menyen er endret. Kontroller varer og priser.');return;
  }
  if(!validateDraftContact()){checkoutNavigate('contact');return}
