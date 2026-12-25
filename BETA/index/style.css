@@ -511,6 +511,17 @@ html,body{min-height:100%;overflow-x:clip}
 }
 .checkout-pickup-option.is-selected{border-color:var(--brand-52);background:var(--tone-945)}
 .checkout-pickup-option:has(input:disabled){opacity:.6;cursor:not-allowed}
+/* Tapped "Send bestilling" without choosing: both boxes shake and stay marked until one is chosen. */
+@keyframes checkoutChoiceShake{
+ 0%,100%{transform:translateX(0)}
+ 15%,45%,75%{transform:translateX(-6px)}
+ 30%,60%,90%{transform:translateX(6px)}
+}
+#cartSheet .checkout-pickup-option.needs-choice{border-color:#c83232;box-shadow:0 0 0 1px #c83232;animation:checkoutChoiceShake .5s ease-in-out}
+html[data-fatih1-theme="dark"] #cartSheet .checkout-pickup-option.needs-choice{border-color:#ff8f8a;box-shadow:0 0 0 1px #ff8f8a}
+@media(prefers-reduced-motion:reduce){#cartSheet .checkout-pickup-option.needs-choice{animation:none}}
+#cartSheet .cart-buttons .primary.is-waiting,
+html[data-fatih1-theme="dark"] #cartSheet .cart-buttons .primary.is-waiting{background:var(--tone-75);border-color:var(--tone-75);color:#fff;box-shadow:none;cursor:not-allowed}
 .checkout-pickup-option input{position:absolute;opacity:0;width:1px;height:1px}
 .checkout-pickup-option:focus-within{outline:2px solid var(--brand-52);outline-offset:2px}
 .checkout-pickup-option strong{font-size:var(--text-md);font-weight:700}

@@ -78,7 +78,7 @@ function normalizeCartSuggestionRules(value){
 function cleanupRetiredCartStorage(){
  try{
   if(!cart.length)localStorage.removeItem(CART_KEY);
-  for(const key of ['kol-beta-cart-suggestions-once-v1','kol-beta-cart-dismissed-v1']){
+  for(const key of ['kol-beta-cart-suggestions-once-v1','kol-beta-cart-dismissed-v1','kol-beta-demo-pickup-v1']){
    if(localStorage.getItem(key)!==null)localStorage.removeItem(key);
   }
  }catch{}
@@ -503,7 +503,6 @@ $('sheetClose').onclick=closeProductSheet;
  * Contact details may sync to Firebase; orders are still local-only.
  */
 const FATIH1_CONTACT_STORAGE_KEY='kol-beta-demo-contact-v1';
-const FATIH1_PICKUP_STORAGE_KEY='kol-beta-demo-pickup-v1';
 const ORDER_STORAGE_KEY='bestillonline-local-orders-v2';
 const LEGACY_ACTIVE_ORDER_KEY='bestillonline-last-sent-order-v1';
 const LEGACY_OVERVIEW_HISTORY_KEY='kol-beta-local-order-overviews-v1';
@@ -520,7 +519,9 @@ function writeLocalData(key,value){
  }catch{return false}
 }
 let customerContact=readLocalData(FATIH1_CONTACT_STORAGE_KEY,{name:'',phone:'',email:''});
-let pickupSelection=readLocalData(FATIH1_PICKUP_STORAGE_KEY,{mode:'asap',time:'',label:''});
+// Nothing is chosen for the customer: every order starts without a pickup choice, so it is not stored.
+const NO_PICKUP_CHOICE={mode:'',time:'',label:'',day:''};
+let pickupSelection={...NO_PICKUP_CHOICE};
 let localOrder=null;
 let checkoutStep='cart',localOrderExpiryTimer=null;
 // Keep order receipts only for their original Oslo calendar day.
@@ -1277,30 +1278,46 @@ function draftPickupSlots(){
  }
  return slots;
 }
-// Before opening only a chosen time is possible. The saved choice is kept as it is.
-function pickupMode(){return pickupSelection.mode==='scheduled'||!getOrderingState().open?'scheduled':'asap'}
+// Empty until the customer chooses. "Snarest" does not count while the restaurant is not open.
+function pickupMode(){return pickupSelection.mode==='asap'&&!getOrderingState().open?'':pickupSelection.mode}
 function renderDraftPickupChoices(){
- // A time chosen on an earlier day must not select "choose time" today.
- if(pickupSelection.time&&String(pickupSelection.time).slice(0,10)!==osloOrderDateKey(Date.now())){
-  pickupSelection={mode:'asap',time:'',label:''};writeLocalData(FATIH1_PICKUP_STORAGE_KEY,pickupSelection);
- }
- const asap=pickupMode()==='asap';
+ // A choice made on an earlier day does not apply today.
+ if(pickupSelection.mode&&pickupSelection.day!==osloOrderDateKey(Date.now()))pickupSelection={...NO_PICKUP_CHOICE};
+ const mode=pickupMode(),scheduled=mode==='scheduled';
  const asapInput=$('draftAsapOption').querySelector('input');
  asapInput.disabled=!getOrderingState().open;
  $('draftAsapClosed').hidden=!asapInput.disabled;
- $('draftAsapOption').classList.toggle('is-selected',asap);
- $('draftScheduledOption').classList.toggle('is-selected',!asap);
- document.querySelectorAll('input[name="draftPickupMode"]').forEach(x=>x.checked=x.value===(asap?'asap':'scheduled'));
- $('draftPickupTimeBox').hidden=asap;
+ for(const [id,value] of [['draftAsapOption','asap'],['draftScheduledOption','scheduled']]){
+  $(id).classList.toggle('is-selected',mode===value);
+  $(id).classList.remove('needs-choice');
+  $(id).querySelector('input').checked=mode===value;
+ }
+ $('draftPickupTimeBox').hidden=!scheduled;
  const slots=draftPickupSlots(),select=$('draftPickupTime');
  select.replaceChildren(...(slots.length?slots.map(slot=>new Option(slot.label,slot.value)):[new Option('Ingen ledige hentetider i dag','')]));
  if(slots.some(x=>x.value===pickupSelection.time))select.value=pickupSelection.time;
- else{
+ else if(scheduled){
   pickupSelection.time=slots[0]?.value||'';
   pickupSelection.label=slots[0]?.label||'';
  }
  select.disabled=!slots.length;
- if(!asap)writeLocalData(FATIH1_PICKUP_STORAGE_KEY,pickupSelection);
+ syncPickupButton();
+}
+// The send button looks inactive until a choice is made, but still answers a tap with the warning.
+function syncPickupButton(){
+ const waiting=checkoutStep==='pickup'&&!pickupMode();
+ $('cartNext').classList.toggle('is-waiting',waiting);
+ if(waiting)$('cartNext').setAttribute('aria-disabled','true');else $('cartNext').removeAttribute('aria-disabled');
+}
+function requirePickupChoice(){
+ if(pickupMode())return true;
+ const options=[$('draftAsapOption'),$('draftScheduledOption')].filter(option=>!option.querySelector('input').disabled);
+ showCheckoutError(options.length>1?'Velg én av de to: Snarest eller Velg tid.':'Trykk på Velg tid og velg når du vil hente.');
+ options.forEach(option=>option.classList.remove('needs-choice'));
+ void options[0].offsetWidth; // Restart the shake on every tap.
+ options.forEach(option=>option.classList.add('needs-choice'));
+ options[0].scrollIntoView({block:'nearest'});
+ return false;
 }
 function checkoutNavigate(step){
  const prevStep=checkoutStep;
@@ -1335,6 +1352,7 @@ function checkoutNavigate(step){
   renderDraftPickupChoices();
   pickupSummary();void refreshCartBonus();
  }
+ syncPickupButton();
  syncCheckoutAvailability();
  $('cartScroll').scrollTo({top:0,behavior:'instant'});
 }
@@ -1342,6 +1360,11 @@ let orderSubmissionBusy=false;
 const PENDING_SEND_KEY='bestillonline-pending-send-v1';
 let pendingSend=null;
 try{pendingSend=JSON.parse(sessionStorage.getItem(PENDING_SEND_KEY)||'null')}catch{}
+// An unconfirmed order can only be sent again unchanged, so keep the customer's own choice for it.
+if(['asap','scheduled'].includes(pendingSend?.order?.pickup?.mode)){
+ const {mode,time,label}=pendingSend.order.pickup;
+ pickupSelection={mode,time:time||'',label:label||'',day:osloOrderDateKey(pendingSend.order.createdAt)};
+}
 function rememberPendingSend(value){
  pendingSend=value;
  try{if(value)sessionStorage.setItem(PENDING_SEND_KEY,JSON.stringify(value));else sessionStorage.removeItem(PENDING_SEND_KEY)}catch{}
@@ -1374,6 +1397,7 @@ async function submitDraftOrder(){
   showCheckoutError('Kontroller antall varer i handlekurven (maks 60 produktlinjer og 99 per linje).');
   checkoutNavigate('cart');return;
  }
+ if(!requirePickupChoice())return;
  // The customer must have seen the prices and hours that apply now.
  const shownTotal=calculateCartTotal(cart);
  orderSubmissionBusy=true;$('cartNext').disabled=true;$('cartNext').textContent='Kontrollerer menyen…';
@@ -1387,6 +1411,8 @@ async function submitDraftOrder(){
   checkoutNavigate('cart');renderCartContents();showCheckoutError('Menyen er endret. Kontroller varer og priser.');return;
  }
  if(!validateDraftContact()){checkoutNavigate('contact');return}
+ // The restaurant may have closed while the menu was checked.
+ if(!requirePickupChoice())return;
  const pickup=pickupMode()==='scheduled'?
   {mode:'scheduled',time:pickupSelection.time,label:$('draftPickupTime').selectedOptions[0]?.textContent||pickupSelection.label}:
   {mode:'asap',time:null,label:'Snarest'};
@@ -1490,6 +1516,7 @@ async function submitDraftOrder(){
   orderOverviewRemember(localOrder);
   overviewCarouselIndex=0;
   cart=[];saveCart();
+  pickupSelection={...NO_PICKUP_CHOICE};
   rememberPendingSend(null);
   renderDraftActiveOrder();
   returnToMenu();
@@ -1558,8 +1585,8 @@ $('continue').onclick=checkoutBack;
 $('cartNext').onclick=checkoutNext;
 ['draftFullName','draftPhone','draftEmail'].forEach(id=>$(id).addEventListener('input',()=>{saveDraftContact();updateContactValidation();showCheckoutError('')}));
 $('cartContactStep').addEventListener('submit',event=>{event.preventDefault();checkoutNext()});
-document.querySelectorAll('input[name="draftPickupMode"]').forEach(input=>input.addEventListener('change',event=>{pickupSelection.mode=event.target.value;renderDraftPickupChoices();writeLocalData(FATIH1_PICKUP_STORAGE_KEY,pickupSelection);showFatih1Toast(pickupSelection.mode==='asap'?'Henting: Snarest':'Henting: Velg tid','info')}));
-$('draftPickupTime').addEventListener('change',event=>{pickupSelection.time=event.target.value;pickupSelection.label=event.target.selectedOptions[0]?.textContent||'';writeLocalData(FATIH1_PICKUP_STORAGE_KEY,pickupSelection);showFatih1Toast('Hentetid: '+pickupSelection.label,'info')});
+document.querySelectorAll('input[name="draftPickupMode"]').forEach(input=>input.addEventListener('change',event=>{pickupSelection.mode=event.target.value;pickupSelection.day=osloOrderDateKey(Date.now());showCheckoutError('');renderDraftPickupChoices();showFatih1Toast(pickupSelection.mode==='asap'?'Henting: Snarest':'Henting: Velg tid','info')}));
+$('draftPickupTime').addEventListener('change',event=>{pickupSelection.time=event.target.value;pickupSelection.label=event.target.selectedOptions[0]?.textContent||'';showFatih1Toast('Hentetid: '+pickupSelection.label,'info')});
 $('draftRepeatOrder').onclick=repeatExpiredOrder;
 $('draftOverviewToggle').onclick=()=>{
  if(!orderOverviewHistory().some(order=>order.collapsed))return;
