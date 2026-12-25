@@ -209,7 +209,7 @@ h1,h2,h3,p,dl,dd{margin:0}
 .sheet-total strong{font-size:22px;font-weight:600;white-space:nowrap}
 /* Customer and times beside the name; below it on a phone. */
 .sheet-side{display:grid;gap:6px}
-.sheet-customer,.sheet-facts{display:flex;flex-wrap:wrap;align-items:center;gap:2px 22px}
+.sheet-customer,.sheet-facts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 22px}
 .sheet-customer>*{display:flex;align-items:center;gap:8px;color:var(--muted);overflow-wrap:anywhere}
 .sheet-customer>a{min-height:36px;color:var(--blue);font-size:18px;text-decoration:none}
 .sheet-customer svg{flex:none;width:21px;height:21px}
@@ -277,7 +277,7 @@ h1,h2,h3,p,dl,dd{margin:0}
  .orders-sheet-header{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
  .orders-sheet-heading{flex:1}
  .sheet-side{flex-basis:100%;gap:2px}
- .sheet-customer,.sheet-facts{column-gap:16px}
+ .sheet-customer,.sheet-facts{justify-content:flex-start;column-gap:16px}
  .sheet-items{padding:2px 20px 16px}
  .orders-integration-detail{padding:8px 16px}
  .orders-sheet-heading :is(h2,strong){font-size:22px}
