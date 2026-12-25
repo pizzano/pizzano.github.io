@@ -1527,7 +1527,6 @@
  // Minutes are chosen by hand for every order; nothing is preselected.
  function updateMinuteChoice(now=Date.now()){
   const minutes=Number($('ordersPrep').value)||0;
-  text('ordersPrepText',minutes?minutes+' min':'Velg tid');
   text('ordersPrepClock',minutes?'Klar ca. '+fmtTime(now+minutes*60000):'Kunden får beskjed om tiden.');
  }
  function updateAcceptButton(){
@@ -1536,7 +1535,9 @@
   $('ordersConfirmReject').disabled=localStatusWriteId===activeId||!$('ordersRejectReason').value.trim();
  }
  function setMinutes(value){
-  $('ordersPrep').value=value?String(Math.min(99,Math.max(1,value))):'';
+  $('ordersPrep').value=value?String(Math.min(99,Math.max(1,value))):'';markMinutes();
+ }
+ function markMinutes(){
   for(const button of $('ordersPrepChoices').children)button.setAttribute('aria-pressed',String(button.value===$('ordersPrep').value));
   updateMinuteChoice();updateAcceptButton();
  }
@@ -1821,6 +1822,9 @@
   $('ordersCancelAnswer').onclick=()=>setSheetMode('view');
   $('ordersAnswer').addEventListener('pointerdown',event=>{if(event.target===$('ordersAnswer'))setSheetMode('view')});
   $('ordersPrepChoices').addEventListener('click',event=>{if(event.target.value)setMinutes(Number(event.target.value))});
+  $('ordersPrep').addEventListener('input',()=>{$('ordersPrep').value=$('ordersPrep').value.replace(/\D/g,'').replace(/^0+/,'');markMinutes()});
+  // Enter only puts the number keypad away; the order is accepted with the button.
+  $('ordersPrep').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.target.blur()}});
   $('ordersPrepMinus').onclick=()=>setMinutes((Number($('ordersPrep').value)||21)-1);
   $('ordersPrepPlus').onclick=()=>setMinutes((Number($('ordersPrep').value)||19)+1);
   $('ordersRejectChoices').addEventListener('click',event=>{if(event.target.closest('button'))setRejectReason(event.target.textContent)});

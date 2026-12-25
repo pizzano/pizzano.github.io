@@ -246,9 +246,11 @@ h1,h2,h3,p,dl,dd{margin:0}
 .sheet-form h3{font-size:18px;font-weight:500;text-align:center}
 .sheet-stepper{display:flex;align-items:center;justify-content:center;gap:12px}
 .sheet-stepper button{flex:none;width:58px;height:58px;border:0;border-radius:50%;background:var(--soft);color:var(--slate);font-size:29px;line-height:1}
-.stepper-value{flex:0 1 190px;display:flex;align-items:center;justify-content:center;gap:12px;min-height:62px;padding:0 16px;border:2px solid var(--orange);border-radius:32px;background:var(--soft)}
+.stepper-value{flex:0 1 190px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:text;min-height:62px;padding:0 16px;border:2px solid var(--orange);border-radius:32px;background:var(--soft)}
+.stepper-value:focus-within{background:#fff;box-shadow:0 0 0 3px #f08a1d40}
+.sheet-form .stepper-value input{width:2.1em;height:54px;padding:0;border:0;outline:none;background:none;font-size:25px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .stepper-value svg{flex:none;width:27px;height:27px}
-.stepper-value b{font-size:23px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stepper-value b{color:var(--ink);font-size:20px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sheet-minutes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 :is(.sheet-minutes,.sheet-reasons) button{min-height:58px;border:1px solid #c3cad3;border-radius:6px;background:#fff;color:var(--ink);font-size:21px;font-weight:500}
 :is(.sheet-minutes,.sheet-reasons) button[aria-pressed=true]{border-color:var(--slate);background:var(--slate);color:#fff}
