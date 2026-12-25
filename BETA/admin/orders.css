@@ -108,7 +108,11 @@ h1,h2,h3,p,dl,dd{margin:0}
 .order-open::after{content:"";position:absolute;inset:0}
 .order-open:focus-visible{outline:none}
 .order-open:focus-visible::after{outline:3px solid var(--orange);outline-offset:-3px}
-.row-total{flex:none;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+.row-total{position:relative;flex:none;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+.row-over{
+ position:absolute;top:calc(100% + 2px);right:0;padding:1px 9px;border-radius:12px;background:#fdeaea;color:#a32020;
+ font-size:16px;font-weight:600;white-space:nowrap;
+}
 .row-status{display:flex;align-items:flex-start;gap:6px;color:var(--green);font-size:16px}
 .row-status svg{flex:none;width:18px;height:18px;margin-top:2px}
 .order-row[data-status=mottatt] .row-status{color:var(--orange-ink)}
@@ -282,6 +286,7 @@ h1,h2,h3,p,dl,dd{margin:0}
  .row-main .order-integration-receipts{grid-area:3/1;margin-top:5px}
  :is(.order-products,.row-items){grid-area:1/2/4;margin:0}
  .row-total{grid-area:1/3/4;text-align:right}
+ .row-over{position:static;display:block;width:fit-content;margin:4px 0 0 auto}
  .row-action :is(.order-answer,.row-finish){grid-area:1/4/4}
  .row-finish{width:auto}
 }

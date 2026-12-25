@@ -134,6 +134,12 @@
    if(!order)continue;
    node.style.strokeDasharray=progressShare(order,now)*100+' 100';
   }
+  // How long ago the food should have been ready, until someone presses Klar.
+  for(const node of document.querySelectorAll('[data-over-id]')){
+   const target=Number(orders.get(node.dataset.overId)?.expectedReadyAt),over=target>0&&now-target>=1000;
+   node.hidden=!over;
+   if(over)node.textContent='+'+remainingClock(Math.floor((now-target)/1000)*1000,0);
+  }
   // The time the food should be finished: red until then, green afterwards.
   for(const row of document.querySelectorAll('[data-ready-at]'))row.classList.toggle('is-finished',Number(row.dataset.readyAt)<=now);
   for(const button of document.querySelectorAll('[data-order-ready],#ordersActionBar [data-action=ready]')){
@@ -1454,7 +1460,7 @@
  function orderRow(order,pill,status,body,action=''){
   const readyAt=order.status==='godkjent'||order.status==='klar'?Number(order.expectedReadyAt)||0:0;
   return '<article class="order-row" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'"'+(readyAt?' data-ready-at="'+readyAt+'"':'')+'>'+rowIcon(order,pill)+
-   '<div class="row-main"><div class="row-top">'+openButton(order)+'<span class="row-total">'+money(order.total)+'</span></div>'+
+   '<div class="row-main"><div class="row-top">'+openButton(order)+'<span class="row-total">'+money(order.total)+(order.status==='godkjent'?'<small class="row-over" data-over-id="'+safe(order.id)+'" title="Tid siden bestillingen skulle være klar" hidden></small>':'')+'</span></div>'+
    '<div class="row-status">'+stateIcon(order)+'<span>'+status+'</span></div>'+body+action+'</div></article>';
  }
  function newOrderCard(order){
