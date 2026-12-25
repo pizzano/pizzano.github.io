@@ -1243,8 +1243,8 @@ function validateDraftContact(){
  saveDraftContact();
  if(customerContact.name.length<2){showCheckoutError('Skriv inn hele navnet ditt.','draftFullName');return false}
  if(!/^[49]\d{7}$/.test(customerContact.phone)){showCheckoutError('Mobilnummer må ha 8 siffer.','draftPhone');return false}
- if(customerContact.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerContact.email)){
-  showCheckoutError('Kontroller e-postadressen, eller la feltet stå tomt.','draftEmail');return false
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerContact.email)){
+  showCheckoutError(customerContact.email?'Kontroller e-postadressen.':'Skriv inn e-postadressen din.','draftEmail');return false
  }
  showCheckoutError('');
  return true;
@@ -1417,7 +1417,8 @@ async function submitDraftOrder(){
   // No five-minute acceptance deadline for orders placed before opening.
   ...(getOrderingState().open?{acceptDeadlineAt:now+300000}:{}),
   name:customerContact.name.slice(0,120),phone:'+47'+customerContact.phone,
-  ...(customerContact.email?{email:customerContact.email.slice(0,200)}:{}),
+  email:customerContact.email.slice(0,200),
+  ...(fatih1SmsOff()?{noSms:true}:{}),
   pickup:{...pickup,timeZone:'Europe/Oslo'},items,total:calculateCartTotal(cart)-bonus.discount,
   ...(bonus.discount?{pizzaBonus:{index:bonus.index,discount:bonus.discount}}:{})
  };
@@ -1445,7 +1446,9 @@ async function submitDraftOrder(){
     }else throw Error('En tidligere bestilling er ikke avklart. Kontakt restauranten før du sender en endret bestilling.');
     throw Error('Den tidligere bestillingen er registrert. Kontroller den før du sender en ny bestilling.');
    }
-   order=previous;
+   // The SMS choice may have changed since the first attempt.
+   const {noSms,...unchanged}=previous;
+   order=fatih1SmsOff()?{...unchanged,noSms:true}:unchanged;
   }else rememberPendingSend({order});
   if(!state){
    let response=null,writeError=null;

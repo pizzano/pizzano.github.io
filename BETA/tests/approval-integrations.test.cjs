@@ -261,3 +261,15 @@ test('the question of a choice, removed ingredients and each note are shown once
  assert.deepEqual(printed.optionDetails.map(x=>x.groupTitle),['Litt pommes frites i kebaben?','Alternativer','Alternativer']);
  assert.equal(printed.comment,'Godt stekt · Ring på');assert.deepEqual(printed.removedIngredients,['Rødløk']);
 });
+test('a customer who turned SMS off gets only e-mail for approval, rejection and ready',()=>{
+ for(const settings of [config,{...config,sharedUnknown:true}]){
+  const quiet={noSms:true,email:'kunde@example.com'};
+  const accepted=integration.prepare({...order,...quiet},settings,eventId,order.acceptedAt);
+  const rejected=integration.prepare({...rejectedOrder,...quiet},settings,eventId,rejectedOrder.rejectedAt);
+  const ready=integration.prepareReady({...readyOrder,...quiet},settings,eventId,readyOrder.readyAt);
+  assert.deepEqual([accepted.sms.state,rejected.sms.state,ready.readySms.state],['skipped','skipped','skipped']);
+  assert.deepEqual([accepted.email.state,rejected.email.state,ready.readyEmail.state],['queued','queued','queued']);
+  assert.equal(accepted.sms.text,undefined);
+  assert.deepEqual(integration.queued({...order,...quiet,integrations:accepted}),['email']);
+ }
+});

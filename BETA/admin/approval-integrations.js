@@ -201,7 +201,8 @@ function prepare(order,config,eventId,at){
  const receipt=state=>({state,at});
  // Unknown shared settings must not look switched off: keep the job queued so
  // it can be sent with "Send ventende varsler på nytt". Queued is never sent twice.
- const waiting=channel=>config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled';
+ // noSms: the customer turned SMS off in the profile.
+ const waiting=channel=>channel==='sms'&&order.noSms===true?'skipped':config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled';
  if(rejected){
   const late=order.rejectReason===TIMEOUT_REASON&&at-Number(order.createdAt)>TIMEOUT_NOTICE_AGE;
   return withTexts({eventId,rejectedAt:at,sms:receipt(late?'skipped':waiting('sms')),
@@ -215,7 +216,7 @@ function prepare(order,config,eventId,at){
 const READY_KEYS={sms:'readySms',email:'readyEmail'};
 function prepareReady(order,config,eventId,at){
  if(order.status!=='klar'||!at||!eventId)throw Error('Bestillingen må være klar.');
- const waiting=channel=>({state:config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled',at});
+ const waiting=channel=>({state:channel==='sms'&&order.noSms===true?'skipped':config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled',at});
  return withTexts({eventId:order.integrations?.eventId||eventId,readyAt:at,readySms:waiting('sms'),
   readyEmail:order.email?waiting('email'):{state:'skipped',at}},'textReady',order,config,at,'readySms','readyEmail');
 }

@@ -446,6 +446,7 @@
   const receipts=Object.entries(RECEIPT_KEYS).map(([channel,keys])=>{
    const found=keys.map(key=>[key,order.integrations[key]?.state])
     .filter(([,state])=>Object.hasOwn(INTEGRATION_STATES,state)&&state!=='skipped'&&!(card&&state==='disabled'));
+   if(!found.length&&channel==='sms'&&order.noSms===true)return '<span class="order-integration-receipt" title="Kunden har slått av SMS">Uten SMS</span>';
    // On the cards the printer is only mentioned when something is wrong.
    if(!found.length||card&&channel==='print'&&!['failed','uncertain'].includes(found[0][1]))return '';
    const states=found.map(([,state])=>state);
@@ -1563,7 +1564,7 @@
   const phone=String(o.phone||o.customer?.phone||'').replace(/[^+\d]/g,''),mail=String(o.email||o.customer?.email||'');
   const pending=o.status==='mottatt',working=o.status==='godkjent',later=pickupKind(o)==='SENERE';
   text('detailTitle',orderName(o));$('detailTitle').title=orderName(o);
-  $('detailSub').innerHTML='<b>Henting</b><span>'+(later?'Senere':'Snarest')+'</span>'+(o.pizzaBonus?'<span>Pizzabonus</span>':'');
+  $('detailSub').innerHTML='<b>Henting</b><span>'+(later?'Senere':'Snarest')+'</span>'+(o.pizzaBonus?'<span>Pizzabonus</span>':'')+(o.noSms===true?'<span title="Kunden har slått av SMS">Uten SMS</span>':'');
   const state=$('ordersState'),deadline=pending&&visibleApprovalDeadline(o)>0;
   state.dataset.status=o.status;
   state.innerHTML=stateIcon(o)+'<span>'+(pending?'Venter på svar':working?'Godkjent':finishedStatus(o)+(o.rejectReason&&o.rejectReason!==TIMEOUT_REASON?': '+safe(o.rejectReason):''))+'</span>';

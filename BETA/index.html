@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#103d32">
   <title>Bestilling · Laster meny</title>
-  <link rel="stylesheet" href="./index/style.min.css?v=0fd75b83cd0eaa08">
+  <link rel="stylesheet" href="./index/style.min.css?v=d80c8e179152e250">
   <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
-  <script src="./index/sepet.min.js?v=ca233b461cb9a727" defer></script>
+  <script src="./index/sepet.min.js?v=8ee602f708ed3b66" defer></script>
   <script src="./index/app.min.js?v=a3e420617e149ff7" defer></script>
-  <script src="./index/profil.min.js?v=56b7826856682708" defer></script>
+  <script src="./index/profil.min.js?v=227314e34bbf1828" defer></script>
 </head>
 <body>
   <div id="boStartup" role="status" aria-live="polite" aria-label="Menyen lastes"><div id="boStartupInner"><div id="boStartupBrand" hidden><span id="boStartupBrandIcon" aria-hidden="true">🔥</span><strong id="boStartupBrandName"></strong></div><span id="boStartupSpinner" aria-hidden="true"></span><strong id="boStartupTitle">Menyen klargjøres</strong><span id="boStartupDescription">Henter meny og bilder…</span><button id="boStartupRetry" type="button" hidden>Prøv igjen</button></div></div>
@@ -74,8 +74,8 @@
         <h2>Kontaktinformasjon</h2>
         <label class="checkout-field" for="draftFullName"><input id="draftFullName" type="text" autocomplete="name" maxlength="120" aria-label="Hele navn" placeholder="Fornavn og etternavn" required><small class="contact-required">påkrevd</small><span class="contact-valid-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#bo-icon-check"/></svg></span></label>
         <label class="checkout-field" for="draftPhone"><span class="checkout-phone-input"><span>+47</span><input id="draftPhone" type="tel" inputmode="numeric" maxlength="8" autocomplete="tel-national" aria-label="Mobilnummer" placeholder="8 siffer" required></span><small class="contact-required">påkrevd</small><span class="contact-valid-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#bo-icon-check"/></svg></span></label>
-        <label class="checkout-field" for="draftEmail"><input id="draftEmail" type="email" maxlength="200" autocomplete="email" aria-label="E-postadresse" placeholder="navn@epost.no"><small class="contact-optional">valgfri</small><span class="contact-valid-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#bo-icon-check"/></svg></span></label>
-        <p class="checkout-help contact-info-note"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v6M12 7.5h.01"/></svg><span>E-post er valgfritt. Vi bruker e-postadressen til å sende ordrebekreftelse.</span></p>
+        <label class="checkout-field" for="draftEmail"><input id="draftEmail" type="email" maxlength="200" autocomplete="email" aria-label="E-postadresse" placeholder="navn@epost.no" required><small class="contact-required">påkrevd</small><span class="contact-valid-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><use href="#bo-icon-check"/></svg></span></label>
+        <p class="checkout-help contact-info-note"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v6M12 7.5h.01"/></svg><span>Vi sender ordrebekreftelsen til e-postadressen din.</span></p>
       </form>
       <section id="cartPickupStep" class="checkout-step checkout-pickup checkout-card" hidden>
         <h2>Når vil du hente?</h2><p class="checkout-help">Estimert tid – restauranten bekrefter endelig tid.</p>
@@ -119,6 +119,7 @@
 </section>
    <nav class="fatih1-profile-menu" aria-label="Profilmeny">
     <button type="button" data-fatih1-profile-tab="contact" class="fatih1-profile-menu-row"><span class="fatih1-profile-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#bo-icon-profile"/></svg></span><span class="fatih1-profile-menu-copy"><strong>Rediger profil</strong><small id="fatih1ProfileContactMeta">Navn, mobilnummer og e-post</small></span><span class="fatih1-profile-chevron">›</span></button>
+    <button type="button" role="switch" aria-checked="true" id="fatih1SmsToggle" class="fatih1-profile-menu-row" aria-labelledby="fatih1SmsLabel" aria-describedby="fatih1SmsNote"><span class="fatih1-profile-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 17h3v4l5-4h8a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 20 4Z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg></span><span class="fatih1-profile-menu-copy"><strong id="fatih1SmsLabel">SMS om bestillingen</strong><small id="fatih1SmsNote">Få beskjed raskere – vi sender SMS når maten er klar.</small></span><span class="fatih1-switch" aria-hidden="true"></span></button>
     <button type="button" data-fatih1-profile-tab="restaurant" class="fatih1-profile-menu-row"><span class="fatih1-profile-menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 5 4h14l2 6M5 10v10h14V10M9 20v-6h6v6M3 10c1 2 3 2 4.5 0 1.5 2 3 2 4.5 0 1.5 2 3 2 4.5 0 1.5 2 3 2 4.5 0"/></svg></span><span class="fatih1-profile-menu-copy"><strong>Restaurantinformasjon</strong><small>Åpningstider og kontakt</small></span><span class="fatih1-profile-chevron">›</span></button>
    </nav>
   </div>
@@ -130,8 +131,8 @@
     <form id="fatih1ProfileForm" novalidate>
      <label for="fatih1ProfName">Hele navn <small>påkrevd</small></label><input id="fatih1ProfName" type="text" maxlength="120" placeholder="Fornavn og etternavn" autocomplete="name" required>
      <label for="fatih1ProfPhone">Mobilnummer <small>påkrevd</small></label><div class="fatih1-profile-phone"><span>+47</span><input id="fatih1ProfPhone" type="tel" inputmode="numeric" maxlength="8" pattern="[49][0-9]{7}" placeholder="8 siffer" autocomplete="tel-national" required></div>
-     <label for="fatih1ProfEmail">E-postadresse <small>valgfri</small></label><input id="fatih1ProfEmail" type="email" maxlength="200" placeholder="navn@epost.no" autocomplete="email">
-     <p class="fatih1-profile-explain">E-post er valgfritt. Vi bruker adressen til å sende ordrebekreftelse.</p>
+     <label for="fatih1ProfEmail">E-postadresse <small>påkrevd</small></label><input id="fatih1ProfEmail" type="email" maxlength="200" placeholder="navn@epost.no" autocomplete="email" required>
+     <p class="fatih1-profile-explain">Vi sender ordrebekreftelsen til e-postadressen din.</p>
      <p id="fatih1ProfileSaveStatus" class="fatih1-profile-message" role="status" aria-live="polite" hidden></p>
      <button id="fatih1ProfileSave" class="fatih1-profile-primary" type="submit">Lagre opplysninger</button>
     </form>

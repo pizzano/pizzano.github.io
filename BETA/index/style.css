@@ -573,6 +573,10 @@ html,body{min-height:100%;overflow-x:clip}
 .fatih1-profile-menu-row:hover{background:#eff8f3}
 .fatih1-profile-menu-icon{display:grid;place-items:center;flex:none;width:41px;height:41px;border-radius:12px;background:#e9f6ee;color:#087b57}
 .fatih1-profile-menu-icon svg{width:21px;height:21px}
+.fatih1-switch{flex:0 0 46px;height:28px;border-radius:14px;background:#a9b8b0;position:relative;transition:background .18s}
+.fatih1-switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .18s}
+[aria-checked="true"]>.fatih1-switch{background:#16774e}
+[aria-checked="true"]>.fatih1-switch::after{transform:translateX(18px)}
 .fatih1-profile-menu-copy{display:grid;gap:4px;flex:1;min-width:0}
 .fatih1-profile-menu-copy strong{font-size:var(--text-md);font-weight:800}
 .fatih1-profile-menu-copy small{font-size:var(--text-sm);color:#6b8779;white-space:normal}
