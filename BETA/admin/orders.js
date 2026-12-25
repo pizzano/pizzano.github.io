@@ -118,6 +118,7 @@
    if((document.hidden&&!adminLeader)||!authReady()||!initialLoaded)return;
    updateCountdowns();
    syncOrderAlarm();
+   openArrivedOrder();
    void finalizeDueOrder();
    void finalizeOverduePending();
   },1000);
@@ -326,7 +327,7 @@
   closeSettings();clearPopups();resetSharedSettings();
   closeOverlay($('ordersSoundPanel'));
   stopCountdowns();
-  closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
+  closeAdminSharing();orders.clear();knownNew=null;knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
   show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);show('ordersLoading',false);
   pickupFilter='ALLE';
   closeSheet();
@@ -1443,6 +1444,7 @@
    (working.length?section('Under tilberedning',working.map(workOrderCard).join('')):'')+
    (finished.length?section('Ferdig',finished.map(finishedOrderRow).join('')):'');
   if(activeId&&orders.has(activeId))renderDetails();
+  setTimeout(openArrivedOrder);
   updateCountdowns();
   updateScrollHints();
  }
@@ -1551,6 +1553,7 @@
  }
  function openSheet(id){
   if(!orders.has(id))return;
+  knownNew?.add(id);
   activeId=id;sheetMode='view';completedId=null;
   setMinutes(0);setRejectReason('');
   show('ordersSheetOverlay',true);show('ordersSheet',true);
@@ -1559,12 +1562,28 @@
   updateCountdowns();updateScrollHints();
   $('ordersSheet').focus({preventScroll:true});
  }
+ // A new order opens by itself and closes what is in the way. It waits while another
+ // order is being answered and while a setting is typed but not saved.
+ // Orders that were already waiting when the page was opened stay in the list.
+ let knownNew=null;
+ function openArrivedOrder(){
+  if(!authReady()||!initialLoaded)return;
+  const waiting=[...orders.values()].filter(order=>order.status==='mottatt');
+  if(!knownNew)knownNew=new Set(waiting.map(order=>order.id));
+  const next=waiting.filter(order=>!knownNew.has(order.id)).sort((a,b)=>(Number(a.createdAt)||0)-(Number(b.createdAt)||0))[0];
+  if(!next||pendingAction||sharedSaving||sharedFormDirty||settingsEpsonDirty||
+   activeId&&(completedId===activeId||orders.get(activeId)?.status==='mottatt'))return;
+  closeSettings();closeOverlay($('ordersSoundPanel'));
+  document.querySelector('.orders-menu').open=false;
+  openSheet(next.id);
+ }
  function closeSheet(){
   const id=activeId;
   if(sheetMode!=='view'){sheetMode='view';closeOverlay($('ordersAnswer'));}
   activeId=null;completedId=null;show('ordersSheetOverlay',false);show('ordersSheet',false);
   if(id)[...document.querySelectorAll('[data-order-open]')].find(node=>node.dataset.orderOpen===id)?.focus({preventScroll:true});
   updateScrollHints();
+  setTimeout(openArrivedOrder);
  }
  // Conditional, per-order write. No full /ORDERS download/overwrite for state changes.
  let pendingActionDone=Promise.resolve();
