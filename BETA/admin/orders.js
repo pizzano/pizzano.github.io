@@ -106,6 +106,9 @@
   for(const button of document.querySelectorAll('[data-order-ready],#ordersActionBar [data-action=ready]')){
    const order=orders.get(button.dataset.orderReady||activeId),target=Number(order?.expectedReadyAt);
    button.classList.toggle('is-due',order?.status==='godkjent'&&target>0&&target<=now);
+   // In the list Klar is locked until the time is up, against a tap by mistake.
+   // The order window has it at all times.
+   if(button.dataset.orderReady)button.disabled=target>now||localStatusWriteId===order?.id;
   }
   updateMinuteChoice(now);
  }
@@ -1390,7 +1393,7 @@
  function workOrderCard(order){
   return orderRow(order,fmtTime(order.expectedReadyAt),'Klar <span data-countdown-id="'+safe(order.id)+'"></span> · '+safe(pickupText(order)),cardProducts(order,false),
    '<div class="row-action">'+(integrationReceipts(order,true)||'<span></span>')+
-   '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'" aria-label="Klar til henting: '+safe(orderName(order))+'">Klar</button></div>');
+   '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'"'+(Number(order.expectedReadyAt)>Date.now()?' disabled':'')+' aria-label="Klar til henting: '+safe(orderName(order))+'">Klar</button></div>');
  }
  function finishedStatus(order){
   return order.status==='klar'?'Klar':order.rejectReason===TIMEOUT_REASON?'Tidsavbrutt':'Avvist';
@@ -1805,13 +1808,14 @@
    const ready=event.target.closest('[data-order-ready]');
    if(ready){
     if(Date.now()<ignoreReadyUntil)return;
-    ready.disabled=true;
+    ignoreReadyUntil=Date.now()+700;ready.disabled=true;
     try{await changeStatus(ready.dataset.orderReady,'klar')}catch(error){statusError(error)}
-    finally{ignoreReadyUntil=Date.now()+700;ready.disabled=false}
+    finally{ignoreReadyUntil=Date.now()+700;updateCountdowns()}
     return;
    }
    const row=event.target.closest('[data-order-row]');
-   if(row)openSheet(row.dataset.orderRow);
+   // The second tap of a double tap on Klar lands on the row.
+   if(row&&Date.now()>=ignoreReadyUntil)openSheet(row.dataset.orderRow);
   });
   $('ordersClose').onclick=closeSheet;$('ordersSheetOverlay').onclick=closeSheet;
   for(const [id,area] of SCROLL_HINTS)$(id).onclick=()=>scrollDown(area());

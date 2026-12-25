@@ -133,7 +133,8 @@ h1,h2,h3,p,dl,dd{margin:0}
 @media(prefers-reduced-motion:no-preference){.is-due{animation:order-due 1.2s ease-in-out infinite}}
 @keyframes order-due{50%{background:#ffc065;color:var(--ink)}}
 .order-ready:active{background:#e6f5e9}
-.order-ready:disabled{opacity:.55}
+/* A tap on the locked button goes to the row and opens the order. */
+.order-ready:disabled{border-color:#d5dae1;background:var(--soft);color:#76808f;pointer-events:none}
 @media(max-width:699px){.order-answer{display:none}.row-action:has(.order-answer){margin:0}}
 .order-answer{position:relative;z-index:1;min-height:48px;border:0;border-radius:6px;background:var(--green);color:#fff;font-size:17px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .row-items{color:var(--muted);font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
