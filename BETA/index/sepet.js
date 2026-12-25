@@ -167,6 +167,8 @@ function renderCartRecommendations(){
 }
 const cartTrashIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"/></svg>';
 const cartEditIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 4 4 4-9.4 9.4-4.1 1.1 1.1-4.1L17 5a2.1 2.1 0 0 1 3 3"/></svg>';
+// A question keeps its question mark; other titles get a colon.
+function choiceTitle(title){const label=String(title||'').replace(/[\s:;]+$/,'')||'Valg';return label+(/[?!]$/.test(label)?'':':')}
 function cartLineDetails(line){
  const rows=[],price=Number(line.unitPrice)||0;
  // The size line shows the base price; paid extras are listed separately.
@@ -182,7 +184,7 @@ function cartLineDetails(line){
    const label=(count>1?count+'× ':'')+String(option.label||'');
    const optionPrice=Number(option.price)||0;
    const priceText=optionPrice>0?'+ '+money(optionPrice)+(count>1?' / stk':''):optionPrice<0?money(optionPrice):'Inkludert';
-   rows.push('<div class="cart-line-detail"><span><b>'+esc(group.group||'Valg')+':</b> '+esc(label)+'</span><small>'+priceText+'</small></div>');
+   rows.push('<div class="cart-line-detail"><span><b>'+esc(choiceTitle(group.group))+'</b> '+esc(label)+'</span><small>'+priceText+'</small></div>');
   }
  }
  if((line.removedIngredients||[]).length)
@@ -688,11 +690,13 @@ function orderOverviewMarkup(order){
  const quantity=items.reduce((sum,item)=>sum+Math.max(0,Number(item.qty)||0),0);
  const details=items.map((item,index)=>{
   const count=Math.max(1,Number(item.qty)||1);
-  const options=Array.isArray(item.choices)?item.choices.flatMap(group=>(group.options||[]).map(opt=>opt.label||opt.name)).filter(Boolean).join(', '):'';
+  const choices=(Array.isArray(item.choices)?item.choices:[]).filter(group=>group.options?.length).map(group=>'<small>'+esc(choiceTitle(group.group)+' '+
+   group.options.map(opt=>(Number(opt.count)>1?opt.count+' × ':'')+String(opt.label||opt.name||'')).join(', '))+'</small>').join('');
+  const notes=String(item.comment||'').split(/\r?\n/).map(note=>note.trim()).filter(Boolean).join(' · ');
   return '<div class="draft-status-product"><span><strong>'+count+' × '+esc(item.name||'Produkt')+'</strong>'+
    (item.size?.label?'<small>Størrelse: '+esc(item.size.label)+'</small>':'')+
-   (options?'<small>'+esc(options)+'</small>':'')+
-   (item.comment?'<small>'+esc(item.comment)+'</small>':'')+
+   choices+(item.removedIngredients?.length?'<small>Uten: '+esc(item.removedIngredients.join(', '))+'</small>':'')+
+   (notes?'<small>Kommentar: '+esc(notes)+'</small>':'')+
    (order.pizzaBonus?.index===index?'<small>Pizzabonus · 1 stor pizza gratis</small>':'')+'</span><b>'+money(count*(Number(item.unitPrice)||0)-(order.pizzaBonus?.index===index?Number(order.pizzaBonus.discount)||0:0))+'</b></div>';
  }).join('');
  // Green "Klar" is only visual when the estimated pickup time has passed.

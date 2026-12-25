@@ -248,3 +248,16 @@ test('e-mail texts are separate from the SMS texts and escaped in the HTML versi
  assert.throws(()=>integration.normalizeShared({...shared,emailReady:'{x}'}),/^Error: E-post: Ukjent/);
  for(const key of Object.keys(integration.EMAIL_TEXTS))assert.equal(integration.normalizeShared({...shared,[key]:integration.EMAIL_TEXTS[key]})[key],null);
 });
+test('the question of a choice, removed ingredients and each note are shown once in e-mail and on the receipt',()=>{
+ const line={name:'Kyllingkebab i pita',qty:1,unitPrice:209,choices:[{group:'Litt pommes frites i kebaben?',options:[{label:'Ja, takk!',count:1,price:20}]},{group:'Alternativer;',options:[{label:'Ost',count:2},{label:'Løk'}]}],
+  removedIngredients:['Rødløk'],quickNotes:['Godt stekt'],comment:'Godt stekt\nRing på'};
+ const source={...order,items:[line],pizzaBonus:undefined};
+ const event=integration.prepare(source,config,eventId,order.acceptedAt);
+ for(const text of [event.email.text,event.email.html]){
+  assert.match(text,/Litt pommes frites i kebaben\? Ja, takk!/);assert.match(text,/Alternativer: 2 × Ost, Løk/);assert.match(text,/Uten:? Rødløk/);
+  assert.equal(text.split('Godt stekt').length,2);assert.match(text,/Godt stekt · Ring på/);
+ }
+ const [printed]=epson.adaptBetaOrder(source).lines;
+ assert.deepEqual(printed.optionDetails.map(x=>x.groupTitle),['Litt pommes frites i kebaben?','Alternativer','Alternativer']);
+ assert.equal(printed.comment,'Godt stekt · Ring på');assert.deepEqual(printed.removedIngredients,['Rødløk']);
+});
