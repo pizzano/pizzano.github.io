@@ -47,6 +47,32 @@
   return null;
  }
 
+ // Today's opening time as a timestamp while the restaurant has not opened yet, otherwise 0.
+ // Same rule as the customer page: the hours after midnight belong to yesterday.
+ function openingAhead(week,now=Date.now()){
+  if(!Array.isArray(week)||week.length!==7)return 0;
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Oslo',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now));
+  const field=type=>parts.find(part=>part.type===type)?.value||'';
+  const day=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(field('weekday')),clock=field('hour')+':'+field('minute');
+  const today=week[day],yesterday=week[(day+6)%7],valid=time=>/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  if(!today||today.enabled===false||!valid(today.open)||clock>=today.open)return 0;
+  if(yesterday&&yesterday.enabled!==false&&valid(yesterday.open)&&valid(yesterday.close)&&yesterday.close<=yesterday.open&&clock<yesterday.close)return 0;
+  return scheduledPickupTimestamp({mode:'scheduled',time:field('year')+'-'+field('month')+'-'+field('day')+'T'+today.open})||0;
+ }
+ // Read when an order is answered, so a changed opening time counts at once.
+ let openingWeek=null;
+ async function readOpeningWeek(){
+  try{
+   const response=await fetch(DB+'/settings/weeklyHours.json',{cache:'no-store',signal:AbortSignal.timeout(6500)});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   openingWeek=await response.json()||[];
+  }catch(error){
+   if(!openingWeek)throw Error('Åpningstidene kunne ikke hentes. Prøv igjen.');
+   console.warn('BestillOnline opening hours:',error);
+  }
+  return openingWeek;
+ }
+
  let auth=null,orders=new Map(),activeId=null,pendingAction=false,pruning=false,pruneWanted=false;
  let initialLoaded=false;
  let pickupFilter='ALLE',visibleLimit=10,loadingHistory=false,keysReady=false,indexedMode=null;
@@ -1550,7 +1576,9 @@
  // Minutes are chosen by hand for every order; nothing is preselected.
  function updateMinuteChoice(now=Date.now()){
   const minutes=Number($('ordersPrep').value)||0;
-  text('ordersPrepClock',minutes?'Klar ca. '+fmtTime(now+minutes*60000):'Kunden får beskjed om tiden.');
+  const opening=openingAhead(openingWeek,now);
+  text('ordersPrepLabel',opening?'Klar hvor mange minutter etter åpning?':'Klar om hvor mange minutter?');
+  text('ordersPrepClock',(opening?'Vi åpner kl. '+fmtTime(opening)+'. ':'')+(minutes?'Klar ca. '+fmtTime((opening||now)+minutes*60000):'Kunden får beskjed om tiden.'));
  }
  function updateAcceptButton(){
   const ready=pickupKind(orders.get(activeId))==='SENERE'||Number($('ordersPrep').value)>0;
@@ -1576,6 +1604,7 @@
   sheetMode=mode;
   if(activeId)renderDetails();
   if(mode==='view')closeOverlay($('ordersAnswer'));else openOverlay($('ordersAnswer'));
+  if(mode==='accept'&&pickupKind(orders.get(activeId))!=='SENERE')void readOpeningWeek().then(()=>updateMinuteChoice(),()=>{});
   updateCountdowns();updateScrollHints();
  }
  function openSheet(id){
@@ -1632,7 +1661,7 @@
   pendingAction=true;localStatusWriteId=id;feedback('');
   try{
    const url=await authorizedURL('ORDERS/'+encodeURIComponent(id));
-   if(status==='godkjent')await Promise.all([detectBonusRules(),ensureSharedSettings()]);
+   if(status==='godkjent')await Promise.all([detectBonusRules(),ensureSharedSettings(),old.pickup?.mode==='scheduled'?null:readOpeningWeek()]);
    else if(status==='avvist'||status==='klar'&&!automatic)await ensureSharedSettings();
    const bonusMode=status==='godkjent'&&bonusRulesEnabled;
    if(status==='godkjent'&&!bonusMode)throw Error('Pizzabonus kunne ikke aktiveres. Kontroller at nye Firebase-regler er publisert (pizzaBonusV1), og prøv igjen. Bestillingen er ikke godkjent.');
@@ -1669,7 +1698,11 @@
     }else{
      const minutes=Number(extra.prepMinutes);
      if(!Number.isInteger(minutes)||minutes<1||minutes>99)throw Error('Skriv inn gyldig tilberedningstid.');
-     next.expectedReadyAt=changedAt+minutes*60000;
+     // Accepted before opening: the kitchen starts at opening time. The minutes are then
+     // not the time from now, so they are left out of the messages, as for later orders.
+     const opening=openingAhead(openingWeek,changedAt);
+     next.expectedReadyAt=(opening||changedAt)+minutes*60000;
+     if(opening)delete next.prepMinutes;
      next.pickupTimeAdjusted=false;
     }
    }
