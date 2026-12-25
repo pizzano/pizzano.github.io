@@ -264,6 +264,7 @@ function reconcileCartWithMenu(){
 }
 // The menu's real category order determines display order; the saved cart
 // remains untouched so edit, plus/minus and remove still use original indices.
+// submitDraftOrder() sends the items in this same order.
 function sortedCartEntries(){
  const categoryRank=new Map();
  const sections=Array.isArray(menu?.sections)?menu.sections:[];
@@ -1340,7 +1341,8 @@ function rememberPendingSend(value){
  pendingSend=value;
  try{if(value)sessionStorage.setItem(PENDING_SEND_KEY,JSON.stringify(value));else sessionStorage.removeItem(PENDING_SEND_KEY)}catch{}
 }
-function orderSendFingerprint(order){return JSON.stringify([order.name,order.phone,order.email||'',order.pickup.mode,order.pickup.time||null,order.items,order.total,order.pizzaBonus||null]);}
+// Line order is ignored: a changed category order must not make a retry look like a new order.
+function orderSendFingerprint(order){return JSON.stringify([order.name,order.phone,order.email||'',order.pickup.mode,order.pickup.time||null,order.items.map(line=>JSON.stringify(line)).sort(),order.total,order.pizzaBonus?.discount||0]);}
 async function orderBoundedFetch(url,options={},milliseconds=12000){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),milliseconds);
@@ -1384,6 +1386,9 @@ async function submitDraftOrder(){
  if(!window.crypto?.getRandomValues){
   showCheckoutError('Sikker tilkobling kreves for å sende bestillingen.');return;
  }
+ // The order screen, receipt, e-mail and customer page all follow order.items.
+ // Sort the cart before the bonus is planned so pizzaBonus.index matches the items.
+ cart=sortedCartEntries().map(entry=>entry.line);saveCart();
  // Do not submit an old discount while the existing checkout read is still running.
  const beforeBonus=cartBonusPlan();
  const pendingBonus=typeof fatih1BonusGetPending!=='undefined'&&fatih1BonusGetPending?.phone===fatih1BonusPhone()?fatih1BonusGetPending.task:null;
