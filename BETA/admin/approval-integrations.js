@@ -72,7 +72,20 @@ function prepare(order,config,eventId,at){
   sms:receipt(waiting('sms')),
   email:receipt(!order.email?'skipped':waiting('email'))};
 }
-function queued(order){return ['sms','email'].filter(channel=>order.integrations?.[channel]?.state==='queued')}
+// The ready message has its own receipts, so the approval receipts stay visible.
+const READY_KEYS={sms:'readySms',email:'readyEmail'};
+function prepareReady(order,config,eventId,at){
+ if(order.status!=='klar'||!at||!eventId)throw Error('Bestillingen må være klar.');
+ const waiting=channel=>({state:config.sharedUnknown||config[channel]&&config[channel+'Webhook']?'queued':'disabled',at});
+ return {eventId:order.integrations?.eventId||eventId,readyAt:at,readySms:waiting('sms'),
+  readyEmail:order.email?waiting('email'):{state:'skipped',at}};
+}
+// A late "approved" message makes no sense once the ready message exists.
+function jobKind(order){return order.status==='avvist'?'rejected':order.status==='klar'&&order.integrations?.readyAt?'ready':'accepted'}
+function queued(order){
+ const ready=jobKind(order)==='ready';
+ return ['sms','email'].filter(channel=>order.integrations?.[ready?READY_KEYS[channel]:channel]?.state==='queued');
+}
 function eligible(order){return ['godkjent','klar'].includes(order?.status)&&Number(order.acceptedAt)>0}
 // Printing needs an approved order; the customer is also told about a rejection.
 function notifiable(order){return eligible(order)||order?.status==='avvist'&&Number(order.rejectedAt)>0}
@@ -85,12 +98,12 @@ async function dispatch(order,config,fetcher=root.fetch){
   const endpoint=webhookURL(config[channel+'Webhook']);
   if(!endpoint)throw Error('URL mangler: '+channel);
   await fetcher(endpoint,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},
-   body:JSON.stringify({orderId:order.id,eventId:order.integrations.eventId,kind:order.status==='avvist'?'rejected':'accepted',channel}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+   body:JSON.stringify({orderId:order.id,eventId:order.integrations.eventId,kind:jobKind(order),channel}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
  }));
  if(results.some(r=>r.status==='rejected'))throw Error('En eller flere varslingsforespørsler ble ikke bekreftet.');
  return true;
 }
 
-const api={settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,queued,eligible,notifiable,dispatch};
+const api={settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,prepareReady,queued,eligible,notifiable,dispatch};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BOApprovalIntegrations=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

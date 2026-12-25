@@ -38,8 +38,8 @@ test('Epson adapter preserves BETA order qty, extras, removal, notes, real total
 });
 const gas=Object.fromEntries([['sms','Approval.gs'],['email','email/Code.gs']].map(([ch,file])=>[ch,fs.readFileSync(path.join(__dirname,'../integrations/google-apps-script',file),'utf8')]));
 function gateway(source=order){
- const order=source,at=order.acceptedAt||order.rejectedAt,kind=order.status==='avvist'?'rejected':'accepted';
- const events=integration.prepare(order,config,eventId,at),record=JSON.parse(JSON.stringify({...order,integrations:events}));
+ const order=source,kind=order.readyAt?'ready':order.status==='avvist'?'rejected':'accepted',at=order.readyAt||order.acceptedAt||order.rejectedAt;
+ const events=kind==='ready'?{...order.integrations,...integration.prepareReady(order,config,eventId,at)}:integration.prepare(order,config,eventId,at),record=JSON.parse(JSON.stringify({...order,integrations:events}));
  const values={BETA_MODE:'TEST',BETA_ACTIVE_SINCE:String(at-1),TEST_PHONE:order.phone,TEST_EMAIL:order.email,TRACCAR_TOKEN:'fake'};
  const calls=[],texts=[];let version=0,failSMS=false,loseReceipt=false;
  const response=(code,body,headers={})=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(body),getAllHeaders:()=>headers});
@@ -49,7 +49,7 @@ function gateway(source=order){
  MailApp:{getRemainingDailyQuota:()=>10,sendEmail:mail=>{calls.push('email');texts.push(mail.subject+'\n'+mail.body)}},
  UrlFetchApp:{fetch:(url,options)=>{
   if(url==='https://www.traccar.org/sms/'){calls.push('sms');texts.push(JSON.parse(options.payload).message);if(failSMS)throw Error('timeout after submit');return response(200,{successCount:1,failureCount:0})}
-  const match=url.match(/ORDERS\/[^/]+\/integrations\/(sms|email)\.json/);
+  const match=url.match(/ORDERS\/[^/]+\/integrations\/(sms|email|readySms|readyEmail)\.json/);
   if(!match)return response(200,record);
   const channel=match[1];
   if(options.method==='get')return response(200,record.integrations[channel],{ETag:'"'+version+'"'});
@@ -96,7 +96,7 @@ test('Firebase rule reference restricts integration service and disallows anonym
  const r=JSON.parse(fs.readFileSync(path.join(__dirname,'../database.rules.json'),'utf8')).rules;
  const o=r.ORDERS.$orderId;
  assert.equal(o.integrations['.validate'],'data.parent().exists()');
- assert.ok(o.integrations.$channel['.write'].includes('$channel.matches(/^(sms|email)$/)'));
+ assert.ok(o.integrations.$channel['.write'].includes('$channel.matches(/^(sms|email|readySms|readyEmail)$/)'));
  assert.match(o['.read'],/integrationServices/);assert.equal(r.ORDERS['.read'],undefined);
 });
 test('Epson copy uses one ePOS SOAP request, 576-dot image and copy label; no webhook/DB writes',async()=>{
@@ -164,4 +164,21 @@ test('a wrong kind is refused, and a long overdue timeout sends nothing',()=>{
  assert.equal(late.sms.state,'skipped');assert.equal(late.email.state,'skipped');
  const staff=integration.prepare({...rejectedOrder,rejectReason:'Utsolgt',createdAt:rejectedOrder.rejectedAt-13*3600000},config,eventId,rejectedOrder.rejectedAt);
  assert.equal(staff.sms.state,'queued');
+});
+
+const readyOrder={...order,status:'klar',readyAt:1798110900000,integrations:{eventId,acceptedAt:order.acceptedAt,print:{state:'accepted',at:1},sms:{state:'accepted',at:1},email:{state:'queued',at:1}}};
+test('ready order sends its own SMS and e-mail once and keeps the approval receipts',async()=>{
+ const g=gateway(readyOrder);g.fire();g.fire();assert.deepEqual(g.calls,['sms','email']);
+ const r=g.record.integrations;assert.equal(r.readySms.state,'accepted');assert.equal(r.readyEmail.state,'accepted');
+ assert.equal(r.sms.at,1);assert.equal(r.email.state,'queued');
+ for(const text of g.texts)assert.match(text,/Bestillingen din er klar til henting\./);
+ assert.match(g.texts[1],/^Bestillingen er klar til henting/);
+ const job=integration.prepareReady(readyOrder,config,'other',readyOrder.readyAt),calls=[];
+ assert.equal(job.eventId,eventId);assert.equal(integration.prepareReady({...readyOrder,email:''},config,'x',1).readyEmail.state,'skipped');
+ assert.throws(()=>integration.prepareReady(order,config,eventId,1));
+ await integration.dispatch({...readyOrder,integrations:{...readyOrder.integrations,...job}},config,async(url,o)=>{calls.push([url,JSON.parse(o.body)])});
+ assert.deepEqual(calls,[[endpoint,{orderId:order.id,eventId,kind:'ready',channel:'sms'}],[emailEndpoint,{orderId:order.id,eventId,kind:'ready',channel:'email'}]]);
+});
+test('an order that turned ready by itself refuses the ready message',()=>{
+ const g=gateway(readyOrder);delete g.record.integrations.readyAt;assert.equal(g.fire().state,'not_eligible');assert.equal(g.calls.length,0);
 });

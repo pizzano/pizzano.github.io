@@ -60,6 +60,9 @@
  let countdownTicker=null,automaticReadyBusy=false;
  let authStreamRenewing=false;
  const autoReadyAttempts=new Map();
+ // When the time is up the button blinks. If nobody presses it, the order leaves
+ // the work list by itself after this long, without a message to the customer.
+ const AUTO_READY_AFTER=10*60000;
  const autoTimeoutAttempts=new Map();
  function remainingCountdown(time,now=Date.now()){
   const left=Math.max(0,Math.ceil((Number(time)-now)/1000));
@@ -97,6 +100,10 @@
    node.style.width=progressShare(order,now)*100+'%';
    node.classList.toggle('is-soon',order.status==='godkjent'&&Number(order.expectedReadyAt)-now<=10*60000);
   }
+  for(const button of document.querySelectorAll('[data-order-ready],#ordersActionBar [data-action=ready]')){
+   const order=orders.get(button.dataset.orderReady||activeId),target=Number(order?.expectedReadyAt);
+   button.classList.toggle('is-due',order?.status==='godkjent'&&target>0&&target<=now);
+  }
   updateMinuteChoice(now);
  }
  function stopCountdowns(){
@@ -130,7 +137,7 @@
  async function finalizeDueOrder(){
   if(!ownsAdminStreams()||automaticReadyBusy||pendingAction||!authReady()||!initialLoaded)return;
   const now=Date.now();
-  const due=[...orders.values()].filter(o=>!rechecking.has(o.id)&&o.status==='godkjent'&&Number.isFinite(Number(o.expectedReadyAt))&&Number(o.expectedReadyAt)>0&&Number(o.expectedReadyAt)<=now)
+  const due=[...orders.values()].filter(o=>!rechecking.has(o.id)&&o.status==='godkjent'&&Number.isFinite(Number(o.expectedReadyAt))&&Number(o.expectedReadyAt)>0&&Number(o.expectedReadyAt)+AUTO_READY_AFTER<=now)
    .sort((a,b)=>Number(a.expectedReadyAt)-Number(b.expectedReadyAt));
   const order=due.find(o=>now-(autoReadyAttempts.get(o.id)||0)>60000);
   if(!order)return;
@@ -368,21 +375,36 @@
   startCountdowns();
  }
  // BEGIN APPROVAL INTEGRATIONS
- const integrationPrinting=new Set(),integrationDispatching=new Set();
+ const integrationPrinting=new Set(),integrationDispatching=new Set(),integrationDispatchAgain=new Set();
  let integrationPrinterProbe='',integrationPrintResult='';
  const INTEGRATION_STATES={accepted:'Bekreftet av tjenesten',failed:'Mislyktes',uncertain:'Ikke bekreftet – kontroller før ny utskrift',attempted:'Forsøkt – venter på bekreftelse',queued:'Venter på bekreftelse',disabled:'Av',skipped:'Ikke aktuelt'};
- const INTEGRATION_LABELS={print:'Epson',sms:'SMS',email:'E-post'};
- // On the cards only what needs attention; the order window shows every channel.
- function integrationReceipts(order,problemsOnly=false){
+ const INTEGRATION_LABELS={print:'Epson',sms:'SMS',email:'E-post',readySms:'SMS klar',readyEmail:'E-post klar'};
+ const receiptMark=state=>state==='accepted'?'✓':state==='failed'?'✕':state==='disabled'?'–':'…';
+ const receiptLabel=(channel,state)=>INTEGRATION_LABELS[channel]+' · '+INTEGRATION_STATES[state];
+ function integrationReceipts(order,channels=Object.keys(INTEGRATION_LABELS),states=Object.keys(INTEGRATION_STATES)){
   if(!order?.integrations)return '';
-  const receipts=['print','sms','email'].map(channel=>{
+  const receipts=channels.map(channel=>{
    const state=order.integrations[channel]?.state;
-   if(!Object.hasOwn(INTEGRATION_STATES,state)||state==='skipped')return '';
-   if(problemsOnly&&!['failed','uncertain','queued'].includes(state))return '';
-   const label=INTEGRATION_LABELS[channel]+' · '+INTEGRATION_STATES[state];
-   return '<span class="order-integration-receipt" data-state="'+safe(state)+'" title="'+safe(label)+'" aria-label="'+safe(label)+'">'+safe(INTEGRATION_LABELS[channel])+' '+(state==='accepted'?'✓':state==='failed'?'✕':state==='disabled'?'–':'…')+'</span>';
+   if(!states.includes(state)||state==='skipped')return '';
+   const label=safe(receiptLabel(channel,state));
+   return '<span class="order-integration-receipt" data-state="'+safe(state)+'" title="'+label+'" aria-label="'+label+'">'+safe(INTEGRATION_LABELS[channel])+' '+receiptMark(state)+'</span>';
   }).join('');
   return receipts&&'<div class="order-integration-receipts">'+receipts+'</div>';
+ }
+ // On the cards: one small icon per message, the approval pair before the ready pair.
+ const MESSAGE_ICONS={sms:'<path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 10h8M8 13h5"/>',email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'};
+ function cardMessages(order){
+  const groups=[[order.status==='avvist'?'Avvist':'Godkjent',{sms:'sms',email:'email'}],['Klar til henting',{sms:'readySms',email:'readyEmail'}]].map(([event,keys])=>{
+   const icons=Object.entries(keys).map(([channel,key])=>{
+    const state=order.integrations?.[key]?.state;
+    if(!Object.hasOwn(INTEGRATION_STATES,state)||state==='skipped'||state==='disabled')return '';
+    const label=safe(event+' · '+receiptLabel(channel,state));
+    return '<span class="order-message" role="img" data-state="'+safe(state)+'" title="'+label+'" aria-label="'+label+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+MESSAGE_ICONS[channel]+'</svg>'+receiptMark(state)+'</span>';
+   }).join('');
+   return icons&&'<span class="order-message-group">'+icons+'</span>';
+  }).join('');
+  const line=groups+integrationReceipts(order,['print'],['failed','uncertain']);
+  return line&&'<div class="order-messages">'+line+'</div>';
  }
  function integrationDetail(order){
   if(!BOApprovalIntegrations.notifiable(order)||order.status==='avvist'&&!order.integrations)return '';
@@ -570,11 +592,11 @@
  function updateIntegrationLights(){
   const signed=authReady(),config=integrationConfig();
   $('btnOrdersSettings').disabled=!signed;
-  const eventAt=o=>Number(o.integrations.acceptedAt||o.integrations.rejectedAt)||0;
-  const events=[...orders.values()].filter(o=>o.integrations).sort((a,b)=>eventAt(b)-eventAt(a));
+  const receipts=[...orders.values()].map(o=>o.integrations).filter(Boolean);
+  const latestState=keys=>receipts.flatMap(r=>keys.map(key=>r[key])).filter(r=>r&&r.state!=='skipped').sort((a,b)=>Number(b.at)-Number(a.at))[0]?.state;
   for(const [channel,id] of [['print','ordersPrinterStatus'],['sms','ordersSmsStatus'],['email','ordersEmailStatus']]){
    const node=$(id);if(!node)continue;
-   const state=events.find(o=>o.integrations[channel])?.integrations[channel].state;
+   const state=latestState(channel==='print'?['print']:channel==='sms'?['sms','readySms']:['email','readyEmail']);
    const hasConfig=config[channel]&&(channel==='print'||config[channel+'Webhook']);
    const unknown=channel!=='print'&&config.sharedUnknown;
    let status=!signed?'Logg inn':unknown?sharedError||'Henter felles innstillinger…':!hasConfig?'Av / ikke konfigurert':state?INTEGRATION_STATES[state]||'Klar':'Klar – ikke testet';
@@ -586,20 +608,25 @@
   }
  }
  async function sendApprovalWebhook(order){
-  if(!authReady()||!BOApprovalIntegrations.notifiable(order)||integrationDispatching.has(order.id)||!BOApprovalIntegrations.queued(order).length)return;
+  if(!authReady()||!BOApprovalIntegrations.notifiable(order)||!BOApprovalIntegrations.queued(order).length)return;
+  // Marked ready while the approval message is still being sent: send right after it.
+  if(integrationDispatching.has(order.id)){if(order.status==='klar')integrationDispatchAgain.add(order.id);return;}
   integrationDispatching.add(order.id);render();
   try{
    if(!await ensureSharedSettings())throw Error('Felles innstillinger ikke tilgjengelig.');
    if(!await BOApprovalIntegrations.dispatch(order,integrationConfig()))throw Error('BETA Apps Script URL mangler.');
    popup('success','Varslingsforespørsel sendt','Venter på bekreftelse fra tjenesten.');
-   // A rejected order has left the live streams, so read its small receipt once.
-   if(order.status==='avvist')await checkIntegrationStatus(order.id,true);
+   // A rejected or ready order has left the live streams, so read its small receipt once.
+   if(order.status!=='godkjent')await checkIntegrationStatus(order.id,true);
   }catch(error){
    // The receipt may already have arrived on the order stream despite a slow reply.
    const latest=orders.get(order.id);
    if(!latest||BOApprovalIntegrations.queued(latest).length)popup('error','Varsling ikke bekreftet',(sharedKnown?'':'Felles innstillinger kunne ikke hentes. ')+'Åpne bestillingen og velg «Send ventende varsler på nytt» ved behov.');
   }
-  finally{integrationDispatching.delete(order.id);render();}
+  finally{
+   integrationDispatching.delete(order.id);render();
+   if(integrationDispatchAgain.delete(order.id)&&orders.has(order.id))void sendApprovalWebhook(orders.get(order.id));
+  }
  }
  async function printApprovedOrder(order,reprint=false){
   if(!authReady()||!BOApprovalIntegrations.eligible(order)||integrationPrinting.has(order.id))return;
@@ -1012,6 +1039,9 @@
     if(!activeStreamContains(id)){orders.delete(id);knownKeys.delete(id);removeHistoryRecord(id);}
    }else mergeOrder(current);
    render();broadcastAdminState();
+   // Changed on another device, which is still sending the messages: read the result once.
+   if(terminalOrder(current)&&BOApprovalIntegrations.queued(current).length)
+    window.setTimeout(()=>{if(epoch===streamEpoch&&orders.has(id))void checkIntegrationStatus(id,true)},15000);
   }catch(error){
    if(epoch===streamEpoch)feedback('Kunne ikke kontrollere endret bestilling: '+error.message,true);
   }finally{if(epoch===streamEpoch)rechecking.delete(id)}
@@ -1321,7 +1351,7 @@
    '<div class="order-work-time"><strong>'+fmtTime(order.expectedReadyAt)+'</strong><span data-countdown-id="'+safe(order.id)+'"></span></div>'+
    '<i class="order-bar"><i data-progress-id="'+safe(order.id)+'"></i></i>'+
    '<div>'+openButton(order)+'<div class="order-when">'+safe(pickupText(order))+'</div></div>'+
-   cardProducts(order,false)+integrationReceipts(order,true)+
+   cardProducts(order,false)+cardMessages(order)+
    '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'" aria-label="Klar til henting: '+safe(orderName(order))+'">Klar til henting</button>'+
   '</article>';
  }
@@ -1332,7 +1362,7 @@
   const created=Number(order.createdAt)||0;
   return '<article class="order-done" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'">'+
    '<span class="order-done-time">'+(created?safe(Date.now()-created<18*3600000?fmtTime(created):dayLabel(created)||fmtTime(created)):'—')+'</span>'+
-   '<div>'+openButton(order)+integrationReceipts(order,true)+'</div>'+
+   '<div>'+openButton(order)+cardMessages(order)+'</div>'+
    '<span class="order-done-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</span>'+
    '<span class="order-done-status">'+finishedStatus(order)+'</span>'+
    '<span class="order-done-total">'+money(order.total)+'</span>'+
@@ -1511,7 +1541,7 @@
   try{
    const url=await authorizedURL('ORDERS/'+encodeURIComponent(id));
    if(status==='godkjent')await Promise.all([detectBonusRules(),ensureSharedSettings()]);
-   else if(status==='avvist')await ensureSharedSettings();
+   else if(status==='avvist'||status==='klar'&&!automatic)await ensureSharedSettings();
    const bonusMode=status==='godkjent'&&bonusRulesEnabled;
    if(status==='godkjent'&&!bonusMode)throw Error('Pizzabonus kunne ikke aktiveres. Kontroller at nye Firebase-regler er publisert (pizzaBonusV1), og prøv igjen. Bestillingen er ikke godkjent.');
    const patchMode=(statusPatchEnabled||bonusMode)&&Number.isFinite(old.statusPublic?.updatedAt)&&typeof crypto.randomUUID==='function';
@@ -1526,7 +1556,7 @@
    }
    if(!current||current.status!==old.status)throw Error('Bestillingen ble endret av en annen administrator. Oppdater siden.');
    if(automatic){
-    const ready=status==='klar'&&current.status==='godkjent'&&Number(current.expectedReadyAt)>0&&Number(current.expectedReadyAt)<=Date.now();
+    const ready=status==='klar'&&current.status==='godkjent'&&Number(current.expectedReadyAt)>0&&Number(current.expectedReadyAt)+AUTO_READY_AFTER<=Date.now();
     const timedOut=status==='avvist'&&current.status==='mottatt'&&approvalDeadline(current)>0&&Date.now()>=approvalDeadline(current)&&extra.rejectReason===TIMEOUT_REASON;
     if(!ready&&!timedOut)return;
    }
@@ -1548,7 +1578,15 @@
      next.pickupTimeAdjusted=false;
     }
    }
-   if(status==='klar')next.readyAt=changedAt;
+   let ready=null;
+   if(status==='klar'){
+    next.readyAt=changedAt;
+    // Only the button tells the customer; the automatic change after AUTO_READY_AFTER does not.
+    if(!automatic){
+     ready=BOApprovalIntegrations.prepareReady(next,integrationConfig(),crypto.randomUUID(),changedAt);
+     next.integrations={...current.integrations,...ready};
+    }
+   }
    if(status==='avvist'){
     next.rejectedAt=changedAt;
     next.integrations=BOApprovalIntegrations.prepare(next,integrationConfig(),crypto.randomUUID(),changedAt);
@@ -1571,8 +1609,11 @@
     if(status==='godkjent')next.integrations=BOApprovalIntegrations.prepare(next,integrationConfig(),next._statusGuard.nonce,changedAt);
     const changes={};
     for(const key of ['status','updatedAt','statusPublic','acceptedAt','prepMinutes','expectedReadyAt','pickupTimeAdjusted','readyAt','rejectedAt','rejectReason','_statusGuard','integrations']){
+     if(ready&&key==='integrations')continue;
      if(JSON.stringify(next[key])!==JSON.stringify(current[key]))changes[key]=next[key]??null;
     }
+    // Field by field: an approval receipt arriving right now must not be overwritten.
+    if(ready)for(const [key,value] of Object.entries(ready))changes['integrations/'+key]=value;
     if(bonusMode){
      const phone=String(current.phone||'').replace(/\D/g,'').replace(/^47(?=\d{8}$)/,'');
      if(!/^[49]\d{7}$/.test(phone))throw Error('Ugyldig mobilnummer for pizzabonus.');
@@ -1611,7 +1652,7 @@
    // Successful changes are already reflected in the row; show no success banner.
    // Errors still use feedback() from the calling handlers.
    if(status==='godkjent'){runApprovalIntegrations(next);void finalizeDueOrder();}
-   if(status==='avvist'&&BOApprovalIntegrations.queued(next).length)void sendApprovalWebhook(next);
+   if((status==='avvist'||ready)&&BOApprovalIntegrations.queued(next).length)void sendApprovalWebhook(next);
    // Leave the successful result visible briefly, then return to the order inbox.
    if(!automatic&&activeId===id&&!$('ordersSheet').hidden){
     window.setTimeout(()=>{

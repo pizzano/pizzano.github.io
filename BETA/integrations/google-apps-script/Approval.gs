@@ -23,13 +23,19 @@ function betaDb_(token,path,method,value,headers){
  if(method==='put'){options.contentType='application/json';options.payload=JSON.stringify(value);}
  return UrlFetchApp.fetch(BETA_DB+'/'+path+'.json?auth='+encodeURIComponent(token),options);
 }
+// Each message kind has its own order status, timestamp and receipt.
+function betaKind_(kind){
+ if(kind==='rejected')return {field:'rejectedAt',statuses:['avvist'],receipt:BETA_CHANNEL};
+ if(kind==='ready')return {field:'readyAt',statuses:['klar'],receipt:'readySms'};
+ return {field:'acceptedAt',statuses:['godkjent','klar'],receipt:BETA_CHANNEL};
+}
 function betaAllowed_(order,req,props,now){
  const mode=props.getProperty('BETA_MODE'),since=Number(props.getProperty('BETA_ACTIVE_SINCE'));
- const rejected=req.kind==='rejected',field=rejected?'rejectedAt':'acceptedAt',at=order?.[field];
- return ['TEST','LIVE'].includes(mode)&&since>0&&order&&order.id===req.orderId&&(rejected?order.status==='avvist':['godkjent','klar'].includes(order.status))&&
-  order.integrations?.eventId===req.eventId&&order.integrations[field]===at&&
+ const kind=betaKind_(req.kind),at=order?.[kind.field];
+ return ['TEST','LIVE'].includes(mode)&&since>0&&order&&order.id===req.orderId&&kind.statuses.includes(order.status)&&
+  order.integrations?.eventId===req.eventId&&order.integrations[kind.field]===at&&
   Number.isFinite(at)&&at>=since&&at<=now+10000&&now-at<=BETA_EVENT_AGE&&
-  (rejected||Number.isFinite(order.expectedReadyAt)&&order.expectedReadyAt>0);
+  (req.kind==='rejected'||req.kind==='ready'||Number.isFinite(order.expectedReadyAt)&&order.expectedReadyAt>0);
 }
 function betaPhone_(raw){const number=String(raw||'').replace(/[\s().+-]/g,'').replace(/^0047(?=\d{8}$)/,'').replace(/^47(?=\d{8}$)/,'');return /^[49]\d{7}$/.test(number)?'+47'+number:'';}
 function betaTime_(order){return Utilities.formatDate(new Date(order.expectedReadyAt),'Europe/Oslo','dd.MM.yyyy HH:mm');}
@@ -39,15 +45,16 @@ function betaRejection_(order){
  if(reason==='Ikke bekreftet innen 5 minutter')return 'Beklager, restauranten rakk ikke å bekrefte bestillingen din. Den er kansellert. Ring oss gjerne.';
  return 'Beklager, restauranten kan dessverre ikke ta imot bestillingen din. Den er kansellert.'+(reason?' Årsak: '+reason.replace(/[.!?]+$/,'')+'.':'')+' Ring oss gjerne.';
 }
-function betaSMS_(order){
+function betaSMS_(order,kind){
+ if(kind==='ready')return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er klar til henting. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
  if(order.status==='avvist')return betaRejection_(order)+' Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
  return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er bekreftet. Forventet hentetid: '+betaTime_(order)+'. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
 }
-function betaProvider_(order,props){
+function betaProvider_(order,props,kind){
  const mode=props.getProperty('BETA_MODE');
   const to=betaPhone_(order.phone),token=props.getProperty('TRACCAR_TOKEN');
   if(!to||!token||mode==='TEST'&&to!==betaPhone_(props.getProperty('TEST_PHONE')))return 'failed';
-  const response=UrlFetchApp.fetch(BETA_SMS_URL,{method:'post',contentType:'application/json',headers:{Authorization:token},payload:JSON.stringify({to,message:betaSMS_(order)}),muteHttpExceptions:true});
+  const response=UrlFetchApp.fetch(BETA_SMS_URL,{method:'post',contentType:'application/json',headers:{Authorization:token},payload:JSON.stringify({to,message:betaSMS_(order,kind)}),muteHttpExceptions:true});
   let result={};try{result=JSON.parse(response.getContentText())||{}}catch{}
   if(response.getResponseCode()>=200&&response.getResponseCode()<300&&Number(result.successCount)>=1&&!Number(result.failureCount||0))return 'accepted';
   if(Number(result.failureCount)>0&&Number(result.successCount)===0)return 'failed';
@@ -55,8 +62,8 @@ function betaProvider_(order,props){
 }
 // Claim each channel by ETag before contacting the provider. If a process
 // crashes after the claim, it remains attempted. Never resend automatically.
-function betaProcessChannel_(token,order,props){
- const channel=BETA_CHANNEL;
+function betaProcessChannel_(token,order,props,kind){
+ const channel=betaKind_(kind).receipt;
  if(order.integrations[channel]?.state!=='queued')return 'ignored';
  const path='ORDERS/'+order.id+'/integrations/'+channel;
  const read=betaDb_(token,path,'get',null,{'X-Firebase-ETag':'true'});
@@ -72,7 +79,7 @@ function betaProcessChannel_(token,order,props){
   return 'claim_failed';
  }
  let state='uncertain';
- try{state=betaProvider_(order,props)}catch(error){/* No retry: provider may have accepted. */}
+ try{state=betaProvider_(order,props,kind)}catch(error){/* No retry: provider may have accepted. */}
  try{
   const result=betaDb_(token,path,'put',{state,at:Date.now(),provider});
   if(![200,204].includes(result.getResponseCode()))return 'receipt_not_saved';
@@ -101,7 +108,7 @@ function doPost(e) {
     return result('invalid', 'Invalid JSON');
   }
 
-  if (!['accepted', 'rejected'].includes(req?.kind))
+  if (!['accepted', 'rejected', 'ready'].includes(req?.kind))
     return result('invalid', 'Invalid kind');
 
   if (req.channel !== BETA_CHANNEL)
@@ -150,15 +157,17 @@ function doPost(e) {
       integrationAcceptedAt: order.integrations?.acceptedAt,
       rejectedAt: order.rejectedAt,
       integrationRejectedAt: order.integrations?.rejectedAt,
+      readyAt: order.readyAt,
+      integrationReadyAt: order.integrations?.readyAt,
       expectedReadyAt: order.expectedReadyAt,
       activeSince: since,
-      channelState: order.integrations?.[BETA_CHANNEL]?.state
+      channelState: order.integrations?.[betaKind_(req.kind).receipt]?.state
     }));
 
     if (!betaAllowed_(order, req, props, Date.now()))
       return result('not_eligible', 'Order validation failed');
 
-    return result(betaProcessChannel_(token, order, props));
+    return result(betaProcessChannel_(token, order, props, req.kind));
 
   } catch (error) {
     const message = String(error?.message || '');

@@ -109,6 +109,28 @@ function betaDb_(token, path, method, value, headers) {
 
 // ORDER VALIDATION
 // accepted: approved order. rejected: refused or not confirmed in time.
+// ready: staff pressed "Klar til henting".
+// Each kind has its own order status, timestamp and receipt.
+
+function betaKind_(kind) {
+  if (kind === 'rejected') {
+    return {
+      field: 'rejectedAt', statuses: ['avvist'], receipt: BETA_CHANNEL
+    };
+  }
+
+  if (kind === 'ready') {
+    return {
+      field: 'readyAt', statuses: ['klar'], receipt: 'readyEmail'
+    };
+  }
+
+  return {
+    field: 'acceptedAt',
+    statuses: ['godkjent', 'klar'],
+    receipt: BETA_CHANNEL
+  };
+}
 
 function betaAllowed_(order, req, props, now) {
   const mode = props.getProperty('BETA_MODE');
@@ -117,25 +139,22 @@ function betaAllowed_(order, req, props, now) {
     props.getProperty('BETA_ACTIVE_SINCE')
   );
 
-  const rejected = req.kind === 'rejected';
-  const field = rejected ? 'rejectedAt' : 'acceptedAt';
-  const at = order?.[field];
+  const kind = betaKind_(req.kind);
+  const at = order?.[kind.field];
 
   return (
     ['TEST', 'LIVE'].includes(mode) &&
     since > 0 &&
     order &&
     order.id === req.orderId &&
-    (rejected
-      ? order.status === 'avvist'
-      : ['godkjent', 'klar'].includes(order.status)) &&
+    kind.statuses.includes(order.status) &&
     order.integrations?.eventId === req.eventId &&
-    order.integrations[field] === at &&
+    order.integrations[kind.field] === at &&
     Number.isFinite(at) &&
     at >= since &&
     at <= now + 10000 &&
     now - at <= BETA_EVENT_AGE &&
-    (rejected ||
+    (['rejected', 'ready'].includes(req.kind) ||
       (Number.isFinite(order.expectedReadyAt) &&
         order.expectedReadyAt > 0))
   );
@@ -188,7 +207,19 @@ function betaRejection_(order) {
 
 // EMAIL CONTENT
 
-function betaMail_(order) {
+function betaMail_(order, kind) {
+  if (kind === 'ready') {
+    return (
+      'Hei ' + String(order.name || 'kunde') + '!\n\n' +
+      'Bestillingen din er klar til henting.\n\n' +
+      'Ordre #' +
+      order.id.slice(-6).toUpperCase() + '\n' +
+      'Totalt: ' +
+      Number(order.total || 0) + ' kr\n\n' +
+      'KØL Grill & Pizza'
+    );
+  }
+
   if (order.status === 'avvist') {
     return (
       'Hei ' + String(order.name || 'kunde') + '!\n\n' +
@@ -275,7 +306,7 @@ function betaMail_(order) {
 
 // MAILAPP PROVIDER
 
-function betaProvider_(order, props) {
+function betaProvider_(order, props, kind) {
   const mode = props.getProperty('BETA_MODE');
 
   const email = betaEmail_(order.email);
@@ -307,10 +338,12 @@ function betaProvider_(order, props) {
 
   MailApp.sendEmail({
     to: email,
-    subject: (order.status === 'avvist'
+    subject: (kind === 'ready'
+      ? 'Bestillingen er klar til henting'
+      : order.status === 'avvist'
       ? 'Bestillingen er kansellert'
       : 'Bestillingen er bekreftet') + ' – KØL Grill & Pizza',
-    body: betaMail_(order),
+    body: betaMail_(order, kind),
     name: 'KØL Grill & Pizza'
   });
 
@@ -324,8 +357,8 @@ function betaProvider_(order, props) {
 // Claim channel before sending.
 // Never automatically resend attempted orders.
 
-function betaProcessChannel_(token, order, props) {
-  const channel = BETA_CHANNEL;
+function betaProcessChannel_(token, order, props, kind) {
+  const channel = betaKind_(kind).receipt;
 
   if (order.integrations[channel]?.state !== 'queued') {
     console.log('MAIL: Already processed or not queued');
@@ -388,7 +421,7 @@ function betaProcessChannel_(token, order, props) {
   let state = 'uncertain';
 
   try {
-    state = betaProvider_(order, props);
+    state = betaProvider_(order, props, kind);
   } catch (error) {
     console.log('MAIL: Provider exception');
     // Do not retry automatically.
@@ -453,7 +486,7 @@ function doPost(e) {
     return result('invalid', 'Invalid JSON');
   }
 
-  if (!['accepted', 'rejected'].includes(req?.kind)) {
+  if (!['accepted', 'rejected', 'ready'].includes(req?.kind)) {
     return result('invalid', 'Invalid kind');
   }
 
@@ -508,7 +541,7 @@ function doPost(e) {
     }
 
     return result(
-      betaProcessChannel_(token, order, props)
+      betaProcessChannel_(token, order, props, req.kind)
     );
 
   } catch (error) {

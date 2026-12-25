@@ -48,7 +48,7 @@
         "integrations": {
           ".validate": "data.parent().exists()",
           "$channel": {
-            ".write": "auth != null && root.child('integrationServices/' + auth.uid).val() === true && $channel.matches(/^(sms|email)$/) && data.parent().parent().child('status').val().matches(/^(godkjent|klar|avvist)$/) && (data.child('state').val() + '>' + newData.child('state').val()).matches(/^(queued>attempted|attempted>(accepted|failed|uncertain))$/) && newData.child('provider').val() === ($channel === 'sms' ? 'Traccar' : 'MailApp') && newData.child('at').isNumber() && newData.child('at').val() > 0 && newData.child('at').val() <= now + 300000"
+            ".write": "auth != null && root.child('integrationServices/' + auth.uid).val() === true && $channel.matches(/^(sms|email|readySms|readyEmail)$/) && data.parent().parent().child('status').val().matches(/^(godkjent|klar|avvist)$/) && (data.child('state').val() + '>' + newData.child('state').val()).matches(/^(queued>attempted|attempted>(accepted|failed|uncertain))$/) && newData.child('provider').val() === ($channel.matches(/^(sms|readySms)$/) ? 'Traccar' : 'MailApp') && newData.child('at').isNumber() && newData.child('at').val() > 0 && newData.child('at').val() <= now + 300000"
           }
         }
       }
