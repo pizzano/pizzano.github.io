@@ -69,6 +69,13 @@
   const minutes=Math.floor(left/60),seconds=left%60;
   return String(minutes)+':'+String(seconds).padStart(2,'0');
  }
+ // The real time left in the list: 12:44, 1:05:09 from an hour, days for later orders.
+ function remainingClock(target,now=Date.now()){
+  const left=Math.max(0,Math.ceil((Number(target)-now)/1000)),hours=Math.floor(left/3600);
+  if(hours>=24)return Math.floor(hours/24)+' d '+hours%24+' t';
+  const time=String(Math.floor(left/60)%60).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+  return hours?hours+':'+time:time;
+ }
  function formattedPickupRemaining(target,now){
   const minutes=Math.ceil((Number(target)-now)/60000);
   if(minutes<=0)return 'nå';
@@ -106,9 +113,14 @@
   for(const button of document.querySelectorAll('[data-order-ready],#ordersActionBar [data-action=ready]')){
    const order=orders.get(button.dataset.orderReady||activeId),target=Number(order?.expectedReadyAt);
    button.classList.toggle('is-due',order?.status==='godkjent'&&target>0&&target<=now);
-   // In the list Klar is locked until the time is up, against a tap by mistake.
-   // The order window has it at all times.
-   if(button.dataset.orderReady)button.disabled=target>now||localStatusWriteId===order?.id;
+   // The list shows the time left until the time is up, and Klar in its place afterwards,
+   // against a tap by mistake. The order window has Klar at all times.
+   if(button.dataset.orderReady){
+    const waiting=target>now,clock=button.previousElementSibling;
+    button.disabled=waiting||localStatusWriteId===order?.id;
+    button.hidden=waiting;clock.hidden=!waiting;
+    if(waiting)clock.firstElementChild.textContent=remainingClock(target,now);
+   }
   }
   updateMinuteChoice(now);
  }
@@ -1391,9 +1403,11 @@
   return orderRow(order,timed?'<span data-countdown-id="'+safe(order.id)+'"></span>':'','Venter på svar · '+safe(pickupText(order)),cardProducts(order,false),'<div class="row-action"><button type="button" class="order-answer" tabindex="-1" aria-hidden="true">Åpne</button></div>');
  }
  function workOrderCard(order){
+  const waiting=Number(order.expectedReadyAt)>Date.now();
   return orderRow(order,fmtTime(order.expectedReadyAt),'Klar <span data-countdown-id="'+safe(order.id)+'"></span> · '+safe(pickupText(order)),cardProducts(order,false),
    '<div class="row-action">'+(integrationReceipts(order,true)||'<span></span>')+
-   '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'"'+(Number(order.expectedReadyAt)>Date.now()?' disabled':'')+' aria-label="Klar til henting: '+safe(orderName(order))+'">Klar</button></div>');
+   '<div class="row-finish"><span class="order-clock"'+(waiting?'':' hidden')+'><b>'+(waiting?remainingClock(order.expectedReadyAt):'')+'</b> <small>igjen</small></span>'+
+   '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'"'+(waiting?' disabled hidden':'')+' aria-label="Klar til henting: '+safe(orderName(order))+'">Klar</button></div></div>');
  }
  function finishedStatus(order){
   return order.status==='klar'?'Klar':order.rejectReason===TIMEOUT_REASON?'Tidsavbrutt':'Avvist';

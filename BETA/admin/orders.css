@@ -125,6 +125,14 @@ h1,h2,h3,p,dl,dd{margin:0}
 }
 .row-action{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
 .row-action .order-integration-receipts{margin:0}
+.row-finish{display:grid;justify-items:end;align-items:center;flex:none;min-height:50px}
+/* Large, to be read from across the kitchen. */
+.order-clock{
+ display:grid;justify-items:center;padding:5px 14px 6px;border-radius:10px;background:var(--green);color:#fff;
+ font-size:32px;line-height:1.1;white-space:nowrap;
+}
+.order-clock b{font-weight:600;font-variant-numeric:tabular-nums}
+.order-clock small{font-size:16px;line-height:1.15;font-weight:500}
 .order-ready{
  position:relative;z-index:1;flex:none;min-width:104px;min-height:48px;padding:6px 20px;border:2px solid var(--green);border-radius:6px;
  background:#fff;color:#23703a;font-size:17px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
@@ -133,7 +141,6 @@ h1,h2,h3,p,dl,dd{margin:0}
 @media(prefers-reduced-motion:no-preference){.is-due{animation:order-due 1.2s ease-in-out infinite}}
 @keyframes order-due{50%{background:#ffc065;color:var(--ink)}}
 .order-ready:active{background:#e6f5e9}
-/* A tap on the locked button goes to the row and opens the order. */
 .order-ready:disabled{border-color:#d5dae1;background:var(--soft);color:#76808f;pointer-events:none}
 @media(max-width:699px){.order-answer{display:none}.row-action:has(.order-answer){margin:0}}
 .order-answer{position:relative;z-index:1;min-height:48px;border:0;border-radius:6px;background:var(--green);color:#fff;font-size:17px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
@@ -269,14 +276,16 @@ h1,h2,h3,p,dl,dd{margin:0}
  .orders-group h2{padding-left:24px}
  .order-row{padding:16px 24px;gap:18px;align-items:center}
  .row-icon{align-self:center}
- .row-main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 84px 112px;grid-template-rows:auto auto 1fr;gap:2px 20px;align-items:center}
+ .row-main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 84px 152px;grid-template-rows:auto auto 1fr;gap:2px 20px;align-items:center}
  .row-top,.row-action{display:contents}
  .order-open{grid-area:1/1}
  .row-status{grid-area:2/1}
  .row-main .order-integration-receipts{grid-area:3/1;margin-top:5px}
  :is(.order-products,.row-items){grid-area:1/2/4;margin:0}
  .row-total{grid-area:1/3/4;text-align:right}
- .row-action button{grid-area:1/4/4}
+ .row-action :is(.order-answer,.row-finish){grid-area:1/4/4}
+ .order-clock{width:100%;font-size:36px}
+ .order-ready{width:100%}
 }
 @media(max-width:759px){
  .orders-sheet-header{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
