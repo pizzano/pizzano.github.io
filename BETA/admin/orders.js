@@ -98,8 +98,9 @@
    const order=orders.get(node.dataset.progressId);
    if(!order)continue;
    node.style.strokeDasharray=progressShare(order,now)*100+' 100';
-   node.classList.toggle('is-soon',order.status==='godkjent'&&Number(order.expectedReadyAt)-now<=10*60000);
   }
+  // The time the food should be finished: red until then, green afterwards.
+  for(const row of document.querySelectorAll('[data-ready-at]'))row.classList.toggle('is-finished',Number(row.dataset.readyAt)<=now);
   for(const button of document.querySelectorAll('[data-order-ready],#ordersActionBar [data-action=ready]')){
    const order=orders.get(button.dataset.orderReady||activeId),target=Number(order?.expectedReadyAt);
    button.classList.toggle('is-due',order?.status==='godkjent'&&target>0&&target<=now);
@@ -1374,7 +1375,8 @@
    icon(ICONS[pickupKind(order)==='SENERE'?'clock':'bag'],1.8)+(pill?'<b class="row-pill">'+pill+'</b>':'')+'</span>';
  }
  function orderRow(order,pill,status,body,action=''){
-  return '<article class="order-row" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'">'+rowIcon(order,pill)+
+  const readyAt=order.status==='godkjent'||order.status==='klar'?Number(order.expectedReadyAt)||0:0;
+  return '<article class="order-row" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'"'+(readyAt?' data-ready-at="'+readyAt+'"':'')+'>'+rowIcon(order,pill)+
    '<div class="row-main"><div class="row-top">'+openButton(order)+'<span class="row-total">'+money(order.total)+'</span></div>'+
    '<div class="row-status">'+stateIcon(order)+'<span>'+status+'</span></div>'+body+action+'</div></article>';
  }
@@ -1391,8 +1393,9 @@
   return order.status==='klar'?'Klar':order.rejectReason===TIMEOUT_REASON?'Tidsavbrutt':'Avvist';
  }
  function finishedOrderRow(order){
-  const created=Number(order.createdAt)||0;
-  const when=created?safe(Date.now()-created<18*3600000?fmtTime(created):dayLabel(created)||fmtTime(created)):'—';
+  // A rejected order was never given a finish time, so it shows when it was placed.
+  const time=order.status==='klar'&&Number(order.expectedReadyAt)||Number(order.createdAt)||0;
+  const when=time?safe(Math.abs(Date.now()-time)<18*3600000?fmtTime(time):dayLabel(time)||fmtTime(time)):'—';
   return orderRow(order,when,finishedStatus(order),
    '<div class="row-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</div>'+integrationReceipts(order,true));
  }
