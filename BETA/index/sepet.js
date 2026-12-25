@@ -1267,7 +1267,8 @@ function draftPickupSlots(){
  const end=Math.min(1440,close<=open?close+1440:close);
  const date=String(now.year).padStart(4,'0')+'-'+String(now.month).padStart(2,'0')+'-'+String(now.day).padStart(2,'0');
  const slots=[];
- for(let min=Math.ceil(open/15)*15;min<end;min+=15){
+ // The kitchen needs half an hour after opening, as after an order during the day.
+ for(let min=Math.ceil((open+30)/15)*15;min<end;min+=15){
   if(min<now.minute+30)continue;
   const time=String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');
   slots.push({value:date+'T'+time,label:'I dag kl. '+time});
