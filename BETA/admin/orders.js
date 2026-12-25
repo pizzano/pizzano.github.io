@@ -326,8 +326,7 @@
   closeOverlay($('ordersSoundPanel'));
   stopCountdowns();
   closeAdminSharing();orders.clear();knownKeys.clear();keysReady=false;visibleLimit=PAGE_SIZE;loadingHistory=false;indexedMode=null;activeId=null;
-  show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);
-  document.body.classList.remove('is-signed-in');
+  show('ordersApp',false);show('ordersLogin',true);show('ordersSignOut',false);show('ordersPickupFilters',false);show('ordersLoading',false);
   pickupFilter='ALLE';
   closeSheet();
   connection('Logg inn',false,true);
@@ -366,8 +365,7 @@
  }
  async function enterOrders(){
   alarmSuspended=false;void loadAlarmFile();
-  show('ordersLogin',false);show('ordersApp',true);show('ordersSignOut',true);show('ordersPickupFilters',true);
-  document.body.classList.add('is-signed-in');
+  show('ordersLogin',false);show('ordersApp',true);show('ordersSignOut',true);show('ordersPickupFilters',true);show('ordersLoading',false);
   connection('Kobler til…');
   try{historyForceRefresh=sessionStorage.getItem(HISTORY_DB+':refresh')==='1';sessionStorage.removeItem(HISTORY_DB+':refresh')}catch{}
   if(historyForceRefresh)await clearHistoryCache();
@@ -1389,7 +1387,7 @@
  }
  function newOrderCard(order){
   const timed=visibleApprovalDeadline(order)>0;
-  return orderRow(order,timed?'<span data-countdown-id="'+safe(order.id)+'"></span>':'','Venter på svar · '+safe(pickupText(order)),cardProducts(order,false));
+  return orderRow(order,timed?'<span data-countdown-id="'+safe(order.id)+'"></span>':'','Venter på svar · '+safe(pickupText(order)),cardProducts(order,false),'<div class="row-action"><button type="button" class="order-answer" tabindex="-1" aria-hidden="true">Åpne</button></div>');
  }
  function workOrderCard(order){
   return orderRow(order,fmtTime(order.expectedReadyAt),'Klar <span data-countdown-id="'+safe(order.id)+'"></span> · '+safe(pickupText(order)),cardProducts(order,false),
@@ -1449,25 +1447,8 @@
    (working.length?section('Under tilberedning',working.map(workOrderCard).join('')):'')+
    (finished.length?section('Ferdig',finished.map(finishedOrderRow).join('')):'');
   if(activeId&&orders.has(activeId))renderDetails();
-  showNextOrder(fresh[0]||null,working[0]||finished[0]||null);
-  markOpenRow();
   updateCountdowns();
   updateScrollHints();
- }
- // On a tablet the details stay beside the list, so there is always an order to show:
- // the new one that must be answered first, otherwise the next one to be collected.
- // An order the user opened stays, unless it is finished and has been open for a minute.
- const splitView=matchMedia('(min-width:760px)');
- let openedAutomatically=false,openedAt=0;
- function showNextOrder(fresh,other){
-  if(!splitView.matches||!$('ordersAnswer').hidden)return;
-  const open=orders.get(activeId);
-  const replace=!open||open.status!=='mottatt'&&completedId!==activeId&&(openedAutomatically||terminalOrder(open)&&Date.now()-openedAt>60000);
-  const next=fresh||(open&&!(openedAutomatically&&terminalOrder(open))?null:other);
-  if(replace&&next&&next!==open)openSheet(next.id,true);
- }
- function markOpenRow(){
-  for(const row of $('ordersList').querySelectorAll('[data-order-row]'))row.toggleAttribute('data-open',row.dataset.orderRow===activeId);
  }
  function pickupKind(order){
   return order?.pickup?.mode==='scheduled'?'SENERE':'SNAREST';
@@ -1573,32 +1554,21 @@
   if(mode==='view')closeOverlay($('ordersAnswer'));else openOverlay($('ordersAnswer'));
   updateCountdowns();updateScrollHints();
  }
- function openSheet(id,automatic=false){
+ function openSheet(id){
   if(!orders.has(id))return;
-  if(!automatic&&id===activeId&&!$('ordersSheet').hidden){openedAutomatically=false;openedAt=Date.now();return;}
-  activeId=id;sheetMode='view';completedId=null;openedAutomatically=automatic;openedAt=Date.now();
+  activeId=id;sheetMode='view';completedId=null;
   setMinutes(0);setRejectReason('');
-  show('ordersSheet',true);
-  document.body.classList.add('is-order-open');
-  updateSheetRole();renderDetails();markOpenRow();
+  show('ordersSheetOverlay',true);show('ordersSheet',true);
+  renderDetails();
   $('ordersSheetBody').scrollTop=0;
   updateCountdowns();updateScrollHints();
-  if(!splitView.matches)$('ordersSheet').focus({preventScroll:true});
- }
- // A window of its own on a phone, a part of the page beside the list on a tablet.
- function updateSheetRole(){
-  const sheet=$('ordersSheet');
-  sheet.setAttribute('role',splitView.matches?'region':'dialog');
-  sheet.toggleAttribute('aria-modal',!splitView.matches);
-  if(!splitView.matches)sheet.setAttribute('aria-modal','true');
+  $('ordersSheet').focus({preventScroll:true});
  }
  function closeSheet(){
   const id=activeId;
   if(sheetMode!=='view'){sheetMode='view';closeOverlay($('ordersAnswer'));}
-  activeId=null;completedId=null;show('ordersSheet',false);
-  document.body.classList.remove('is-order-open');
-  markOpenRow();
-  if(id&&!splitView.matches)[...document.querySelectorAll('[data-order-open]')].find(node=>node.dataset.orderOpen===id)?.focus({preventScroll:true});
+  activeId=null;completedId=null;show('ordersSheetOverlay',false);show('ordersSheet',false);
+  if(id)[...document.querySelectorAll('[data-order-open]')].find(node=>node.dataset.orderOpen===id)?.focus({preventScroll:true});
   updateScrollHints();
  }
  // Conditional, per-order write. No full /ORDERS download/overwrite for state changes.
@@ -1827,11 +1797,7 @@
    const row=event.target.closest('[data-order-row]');
    if(row)openSheet(row.dataset.orderRow);
   });
-  $('ordersClose').onclick=closeSheet;
-  splitView.addEventListener('change',()=>{
-   if(!splitView.matches&&openedAutomatically&&sheetMode==='view')closeSheet();
-   updateSheetRole();render();
-  });
+  $('ordersClose').onclick=closeSheet;$('ordersSheetOverlay').onclick=closeSheet;
   for(const [id,area] of SCROLL_HINTS)$(id).onclick=()=>scrollDown(area());
   for(const area of [list,$('ordersSheetBody')])area.addEventListener('scroll',updateScrollHints,{passive:true});
   window.addEventListener('resize',updateScrollHints);
@@ -1900,7 +1866,7 @@
    else if(!$('ordersIntegrationPanel').hidden)closeSettings();
    else if(!$('ordersSoundPanel').hidden)closeOverlay($('ordersSoundPanel'));
    else if(!$('ordersAnswer').hidden)setSheetMode('view');
-   else if(!$('ordersSheet').hidden&&!splitView.matches)closeSheet();
+   else if(!$('ordersSheet').hidden)closeSheet();
   });
  }
  window.addEventListener('pagehide',()=>{alarmSuspended=true;alarmGate.reset();stopAlarmAudio();closeAdminSharing()});
