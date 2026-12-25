@@ -1497,8 +1497,6 @@
    (o.acceptedAt?fact('Godkjent',at(o.acceptedAt)):'')+
    fact('Hentetid',o.expectedReadyAt?at(o.expectedReadyAt):later?wished?at(wished):safe(o.pickup?.label||'—'):'Snarest',' class="is-time"');
   $('ordersNotify').innerHTML=pending?'':integrationDetail(o);
-  $('ordersPrint').hidden=!BOApprovalIntegrations.eligible(o);
-  $('ordersPrint').disabled=integrationPrinting.has(o.id);
   // The question closes by itself when the order is answered or has timed out.
   if(!pending&&sheetMode!=='view'){sheetMode='view';closeOverlay($('ordersAnswer'));}
   $('ordersAnswerBar').hidden=!pending;
@@ -1798,7 +1796,6 @@
   for(const [id,area] of SCROLL_HINTS)$(id).onclick=()=>scrollDown(area());
   for(const area of [list,$('ordersSheetBody')])area.addEventListener('scroll',updateScrollHints,{passive:true});
   window.addEventListener('resize',updateScrollHints);
-  $('ordersPrint').onclick=()=>{const order=orders.get(activeId);if(order)void printApprovedOrder(order,true)};
   $('ordersNotify').addEventListener('click',event=>{
    const order=orders.get(activeId);
    if(event.target.closest('[data-integration-copy]')){if(order)void printApprovedOrder(order,true);return;}

@@ -181,7 +181,7 @@ h1,h2,h3,p,dl,dd{margin:0}
 }
 .orders-sheet:focus{outline:none}
 .orders-sheet-header{flex:none;display:flex;align-items:center;gap:12px;padding:14px 20px}
-.orders-sheet-heading{flex:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
+.orders-sheet-heading{flex:1 0 235px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
 .orders-sheet-heading :is(h2,strong){font-size:25px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .orders-sheet-heading strong{font-variant-numeric:tabular-nums;white-space:nowrap}
 .orders-sheet-heading p{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
@@ -207,28 +207,21 @@ h1,h2,h3,p,dl,dd{margin:0}
 .sheet-line-price strong{color:var(--ink);font-size:18px;line-height:1.45;font-weight:400}
 .sheet-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-top:14px;font-size:20px;font-weight:600}
 .sheet-total strong{font-size:22px;font-weight:600;white-space:nowrap}
-/* Customer and times: a thin strip above the products, which get the whole width. */
-.sheet-side{display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px;padding:8px 24px;border-bottom:1px solid var(--line)}
-.sheet-customer,.sheet-facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px}
+/* Customer and times beside the name; below it on a phone. */
+.sheet-side{display:grid;gap:6px}
+.sheet-customer,.sheet-facts{display:flex;flex-wrap:wrap;align-items:center;gap:2px 22px}
 .sheet-customer>*{display:flex;align-items:center;gap:8px;color:var(--muted);overflow-wrap:anywhere}
-.sheet-customer>a{min-height:44px;color:var(--blue);font-size:18px;text-decoration:none}
+.sheet-customer>a{min-height:36px;color:var(--blue);font-size:18px;text-decoration:none}
 .sheet-customer svg{flex:none;width:21px;height:21px}
 .sheet-facts>div{display:flex;gap:8px}
 .sheet-facts dt{color:var(--muted)}
 .sheet-facts dd{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .sheet-facts .is-time{color:var(--blue);font-weight:600}
-.orders-integration-detail{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 0}
-.orders-integration-detail .order-integration-receipts{margin:0 8px 0 0}
+.orders-integration-detail{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:10px 24px;border-bottom:1px solid var(--line)}
+.orders-integration-detail .order-integration-receipts{margin:0 auto 0 0}
 /* A long order in two columns, so that it fits without scrolling. */
 @container(min-width:880px){
  .sheet-lines:has(>:nth-child(6)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
-}
-@container(max-width:470px){
- .sheet-side{display:block;padding:8px 20px 12px}
- .sheet-facts{display:grid;gap:4px}
- .sheet-facts>div{justify-content:space-between}
- .sheet-customer{margin-bottom:10px}
- .sheet-items{padding:2px 20px 16px}
 }
 .sheet-bar{flex:none;display:flex;align-items:center;gap:14px;padding:12px 24px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff}
 .sheet-bar>button{flex:1}
@@ -281,7 +274,12 @@ h1,h2,h3,p,dl,dd{margin:0}
  .row-action button{grid-area:1/4/4}
 }
 @media(max-width:759px){
- .orders-sheet-header{padding:10px 14px}
+ .orders-sheet-header{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
+ .orders-sheet-heading{flex:1}
+ .sheet-side{flex-basis:100%;gap:2px}
+ .sheet-customer,.sheet-facts{column-gap:16px}
+ .sheet-items{padding:2px 20px 16px}
+ .orders-integration-detail{padding:8px 16px}
  .orders-sheet-heading :is(h2,strong){font-size:22px}
  .sheet-bar{padding-left:16px;padding-right:16px}
  .orders-sheet .sheet-bar .orders-primary{padding:8px}
