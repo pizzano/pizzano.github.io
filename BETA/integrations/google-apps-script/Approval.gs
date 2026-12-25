@@ -38,7 +38,16 @@ function betaAllowed_(order,req,props,now){
   (req.kind==='rejected'||req.kind==='ready'||Number.isFinite(order.expectedReadyAt)&&order.expectedReadyAt>0);
 }
 function betaPhone_(raw){const number=String(raw||'').replace(/[\s().+-]/g,'').replace(/^0047(?=\d{8}$)/,'').replace(/^47(?=\d{8}$)/,'');return /^[49]\d{7}$/.test(number)?'+47'+number:'';}
-function betaTime_(order){return Utilities.formatDate(new Date(order.expectedReadyAt),'Europe/Oslo','dd.MM.yyyy HH:mm');}
+// The minutes staff chose. Orders for a later time have none.
+function betaMinutes_(order){const n=Number(order.prepMinutes);return Number.isInteger(n)&&n>0&&n<100?' (om ca. '+n+' min)':'';}
+// Only the time for today, so the message fits in one SMS.
+function betaTime_(order){
+ const format=(date,pattern)=>Utilities.formatDate(date,'Europe/Oslo',pattern),at=new Date(order.expectedReadyAt);
+ const day=format(at,'dd.MM.');
+ return (day===format(new Date(Date.now()),'dd.MM.')?'':day+' kl. ')+format(at,'HH:mm')+betaMinutes_(order);
+}
+// The order ID in a shorter form. The page shows only the public status, no personal data.
+function betaLink_(order){const id=order.id.split('_');return 'https://bestill.online/BETA/?o='+Number(id[1]).toString(36)+id[2];}
 // The page never supplies text. The reason is the one the restaurant stored on the order.
 function betaRejection_(order){
  const reason=String(order.rejectReason||'').replace(/\s+/g,' ').trim().slice(0,180);
@@ -48,13 +57,19 @@ function betaRejection_(order){
 function betaSMS_(order,kind){
  if(kind==='ready')return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er klar til henting. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
  if(order.status==='avvist')return betaRejection_(order)+' Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
- return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,30)+'! Bestillingen din er bekreftet. Forventet hentetid: '+betaTime_(order)+'. Ordre #'+order.id.slice(-6).toUpperCase()+'. KØL Grill & Pizza';
+ const text='! Bestillingen din er bekreftet. Hentetid: '+betaTime_(order)+'. Følg den: '+betaLink_(order)+' KØL Grill & Pizza';
+ // 160 characters is one SMS, so a long first name is shortened.
+ return 'Hei '+String(order.name||'kunde').trim().split(/\s+/)[0].slice(0,Math.max(1,Math.min(30,156-text.length)))+text;
 }
-function betaProvider_(order,props,kind){
+// The orders page stores the finished text with the pending receipt in Firebase, where
+// only the admin account can write it. The request itself can never supply text.
+// Without a stored text the standard texts above are used.
+function betaText_(value,limit){return typeof value==='string'?value.trim().slice(0,limit):'';}
+function betaProvider_(order,props,kind,text){
  const mode=props.getProperty('BETA_MODE');
   const to=betaPhone_(order.phone),token=props.getProperty('TRACCAR_TOKEN');
   if(!to||!token||mode==='TEST'&&to!==betaPhone_(props.getProperty('TEST_PHONE')))return 'failed';
-  const response=UrlFetchApp.fetch(BETA_SMS_URL,{method:'post',contentType:'application/json',headers:{Authorization:token},payload:JSON.stringify({to,message:betaSMS_(order,kind)}),muteHttpExceptions:true});
+  const response=UrlFetchApp.fetch(BETA_SMS_URL,{method:'post',contentType:'application/json',headers:{Authorization:token},payload:JSON.stringify({to,message:betaText_(text,1000)||betaSMS_(order,kind)}),muteHttpExceptions:true});
   let result={};try{result=JSON.parse(response.getContentText())||{}}catch{}
   if(response.getResponseCode()>=200&&response.getResponseCode()<300&&Number(result.successCount)>=1&&!Number(result.failureCount||0))return 'accepted';
   if(Number(result.failureCount)>0&&Number(result.successCount)===0)return 'failed';
@@ -79,7 +94,7 @@ function betaProcessChannel_(token,order,props,kind){
   return 'claim_failed';
  }
  let state='uncertain';
- try{state=betaProvider_(order,props,kind)}catch(error){/* No retry: provider may have accepted. */}
+ try{state=betaProvider_(order,props,kind,receipt.text)}catch(error){/* No retry: provider may have accepted. */}
  try{
   const result=betaDb_(token,path,'put',{state,at:Date.now(),provider});
   if(![200,204].includes(result.getResponseCode()))return 'receipt_not_saved';

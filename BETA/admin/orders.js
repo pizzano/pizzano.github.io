@@ -378,33 +378,24 @@
  const integrationPrinting=new Set(),integrationDispatching=new Set(),integrationDispatchAgain=new Set();
  let integrationPrinterProbe='',integrationPrintResult='';
  const INTEGRATION_STATES={accepted:'Bekreftet av tjenesten',failed:'Mislyktes',uncertain:'Ikke bekreftet – kontroller før ny utskrift',attempted:'Forsøkt – venter på bekreftelse',queued:'Venter på bekreftelse',disabled:'Av',skipped:'Ikke aktuelt'};
- const INTEGRATION_LABELS={print:'Epson',sms:'SMS',email:'E-post',readySms:'SMS klar',readyEmail:'E-post klar'};
+ const INTEGRATION_LABELS={print:'Epson',sms:'SMS',email:'E-post'};
  const receiptMark=state=>state==='accepted'?'✓':state==='failed'?'✕':state==='disabled'?'–':'…';
- const receiptLabel=(channel,state)=>INTEGRATION_LABELS[channel]+' · '+INTEGRATION_STATES[state];
- function integrationReceipts(order,channels=Object.keys(INTEGRATION_LABELS),states=Object.keys(INTEGRATION_STATES)){
+ // One label per channel. Messages: a tick for the approval (or rejection) and a second one for ready.
+ const RECEIPT_KEYS={print:['print'],sms:['sms','readySms'],email:['email','readyEmail']};
+ function integrationReceipts(order,card=false){
   if(!order?.integrations)return '';
-  const receipts=channels.map(channel=>{
-   const state=order.integrations[channel]?.state;
-   if(!states.includes(state)||state==='skipped')return '';
-   const label=safe(receiptLabel(channel,state));
-   return '<span class="order-integration-receipt" data-state="'+safe(state)+'" title="'+label+'" aria-label="'+label+'">'+safe(INTEGRATION_LABELS[channel])+' '+receiptMark(state)+'</span>';
+  const receipts=Object.entries(RECEIPT_KEYS).map(([channel,keys])=>{
+   const found=keys.map(key=>[key,order.integrations[key]?.state])
+    .filter(([,state])=>Object.hasOwn(INTEGRATION_STATES,state)&&state!=='skipped'&&!(card&&state==='disabled'));
+   // On the cards the printer is only mentioned when something is wrong.
+   if(!found.length||card&&channel==='print'&&!['failed','uncertain'].includes(found[0][1]))return '';
+   const states=found.map(([,state])=>state);
+   const overall=states.includes('failed')?'failed':states.find(state=>state!=='accepted')||'accepted';
+   const label=safe(INTEGRATION_LABELS[channel]+': '+found.map(([key,state])=>
+    (channel==='print'?'':key!==channel?'Klar til henting – ':order.status==='avvist'?'Avvist – ':'Godkjent – ')+INTEGRATION_STATES[state]).join(', '));
+   return '<span class="order-integration-receipt" role="img" data-state="'+safe(overall)+'" title="'+label+'" aria-label="'+label+'">'+safe(INTEGRATION_LABELS[channel])+' '+states.map(receiptMark).join('')+'</span>';
   }).join('');
   return receipts&&'<div class="order-integration-receipts">'+receipts+'</div>';
- }
- // On the cards: one small icon per message, the approval pair before the ready pair.
- const MESSAGE_ICONS={sms:'<path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 10h8M8 13h5"/>',email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'};
- function cardMessages(order){
-  const groups=[[order.status==='avvist'?'Avvist':'Godkjent',{sms:'sms',email:'email'}],['Klar til henting',{sms:'readySms',email:'readyEmail'}]].map(([event,keys])=>{
-   const icons=Object.entries(keys).map(([channel,key])=>{
-    const state=order.integrations?.[key]?.state;
-    if(!Object.hasOwn(INTEGRATION_STATES,state)||state==='skipped'||state==='disabled')return '';
-    const label=safe(event+' · '+receiptLabel(channel,state));
-    return '<span class="order-message" role="img" data-state="'+safe(state)+'" title="'+label+'" aria-label="'+label+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+MESSAGE_ICONS[channel]+'</svg>'+receiptMark(state)+'</span>';
-   }).join('');
-   return icons&&'<span class="order-message-group">'+icons+'</span>';
-  }).join('');
-  const line=groups+integrationReceipts(order,['print'],['failed','uncertain']);
-  return line&&'<div class="order-messages">'+line+'</div>';
  }
  function integrationDetail(order){
   if(!BOApprovalIntegrations.notifiable(order)||order.status==='avvist'&&!order.integrations)return '';
@@ -477,19 +468,31 @@
  function fillSharedForm(force=false){
   if($('ordersIntegrationPanel').hidden||sharedSaving||sharedFormDirty&&!force)return;
   sharedFormReady=sharedKnown;
-  $('integrationSharedFields').disabled=!sharedKnown;
+  $('integrationSharedFields').disabled=$('integrationTextFields').disabled=!sharedKnown;
   if(!sharedKnown)return;
   const value=sharedSettings||{};sharedFormBase=sharedSettings;sharedFormDirty=false;
   $('integrationSms').checked=value.smsEnabled===true;$('integrationEmail').checked=value.emailEnabled===true;
   $('integrationSmsWebhook').value=String(value.smsWebAppUrl||'');$('integrationEmailWebhook').value=String(value.emailWebAppUrl||'');
+  for(const field of messageFields())field.value=String(value[field.id]||BOApprovalIntegrations.TEXTS[field.id]);
+  updateMessageLengths();
  }
- async function saveSharedSettings(){
+ const messageFields=()=>[...document.querySelectorAll('[data-message-text]')];
+ // Measured on an example order, because the link and the time are filled in later.
+ function updateMessageLengths(){
+  const now=Date.now(),sample={id:'ord_'+now+'_0123456789ab',name:'Kristian',prepMinutes:15,expectedReadyAt:now+15*60000,rejectReason:'Utsolgt for en vare'};
+  for(const field of messageFields()){
+   const text=BOApprovalIntegrations.smsText(field.id,sample,{texts:{[field.id]:field.value.trim()}},now),parts=BOApprovalIntegrations.smsParts(text);
+   document.querySelector('[data-message-length="'+field.id+'"]').textContent='Ca. '+text.length+' tegn, '+parts+' SMS per kunde';
+  }
+ }
+ async function saveSharedSettings(button=$('integrationSharedSave')){
   if(!authReady()||!sharedFormReady||sharedSaving)return;
   let next;
   try{next=BOApprovalIntegrations.normalizeShared({smsEnabled:$('integrationSms').checked,emailEnabled:$('integrationEmail').checked,
-   smsWebAppUrl:$('integrationSmsWebhook').value.trim(),emailWebAppUrl:$('integrationEmailWebhook').value.trim()});}
+   smsWebAppUrl:$('integrationSmsWebhook').value.trim(),emailWebAppUrl:$('integrationEmailWebhook').value.trim(),
+   ...Object.fromEntries(messageFields().map(field=>[field.id,field.value]))});}
   catch(error){popup('error','Kunne ikke lagre',error.message,true);return;}
-  const changes=BOApprovalIntegrations.sharedChanges(sharedFormBase,next),button=$('integrationSharedSave');
+  const changes=BOApprovalIntegrations.sharedChanges(sharedFormBase,next),label=button.textContent;
   sharedSaving=true;button.disabled=true;button.textContent='Lagrer…';
   try{
    if(Object.keys(changes).length){
@@ -502,7 +505,7 @@
    popup('success','Innstillinger lagret','Endringene er lagret og gjelder for alle enheter.',true);
   }catch(error){
    popup('error','Kunne ikke lagre',/^(Firebase|Administratortilgang)/.test(error.message)?error.message:'Ingen bekreftelse fra Firebase. Kontroller nettverket og prøv igjen.',true);
-  }finally{sharedSaving=false;button.disabled=false;button.textContent='Lagre felles innstillinger'}
+  }finally{sharedSaving=false;button.disabled=false;button.textContent=label}
  }
  // Centered notice outside the page flow. Success closes after two seconds;
  // an error stays until it is closed. Notices are shown one at a time.
@@ -695,6 +698,8 @@
   panel.addEventListener('pointerdown',event=>{if(event.target===panel&&!sharedFormDirty&&!settingsEpsonDirty)closeSettings()});
   for(const id of ['integrationPrint','integrationHost','integrationScheme','integrationDevice'])$(id).addEventListener('input',()=>{settingsEpsonDirty=true});
   $('integrationSharedFields').addEventListener('input',()=>{sharedFormDirty=true});
+  $('integrationTextFields').addEventListener('input',()=>{sharedFormDirty=true;updateMessageLengths()});
+  $('integrationTextSave').onclick=()=>void saveSharedSettings($('integrationTextSave'));
   $('integrationSharedSave').onclick=()=>void saveSharedSettings();
   $('ordersPopupOk').onclick=closePopup;
   $('integrationSave').onclick=()=>{
@@ -1351,7 +1356,7 @@
    '<div class="order-work-time"><strong>'+fmtTime(order.expectedReadyAt)+'</strong><span data-countdown-id="'+safe(order.id)+'"></span></div>'+
    '<i class="order-bar"><i data-progress-id="'+safe(order.id)+'"></i></i>'+
    '<div>'+openButton(order)+'<div class="order-when">'+safe(pickupText(order))+'</div></div>'+
-   cardProducts(order,false)+cardMessages(order)+
+   cardProducts(order,false)+integrationReceipts(order,true)+
    '<button class="order-ready" type="button" data-order-ready="'+safe(order.id)+'" aria-label="Klar til henting: '+safe(orderName(order))+'">Klar til henting</button>'+
   '</article>';
  }
@@ -1362,7 +1367,7 @@
   const created=Number(order.createdAt)||0;
   return '<article class="order-done" data-order-row="'+safe(order.id)+'" data-status="'+safe(order.status)+'">'+
    '<span class="order-done-time">'+(created?safe(Date.now()-created<18*3600000?fmtTime(created):dayLabel(created)||fmtTime(created)):'—')+'</span>'+
-   '<div>'+openButton(order)+cardMessages(order)+'</div>'+
+   '<div>'+openButton(order)+integrationReceipts(order,true)+'</div>'+
    '<span class="order-done-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</span>'+
    '<span class="order-done-status">'+finishedStatus(order)+'</span>'+
    '<span class="order-done-total">'+money(order.total)+'</span>'+

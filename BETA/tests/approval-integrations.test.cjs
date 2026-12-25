@@ -44,7 +44,9 @@ function gateway(source=order){
  const calls=[],texts=[];let version=0,failSMS=false,loseReceipt=false;
  const response=(code,body,headers={})=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(body),getAllHeaders:()=>headers});
  const context={console,Date:class extends Date{static now(){return at+1000}},PropertiesService:{getScriptProperties:()=>({getProperty:key=>values[key]||''})},
- CacheService:{getScriptCache:()=>({get:()=> 'dummy-token'})},Utilities:{formatDate:()=> '24.12.2026 16:20'},
+ CacheService:{getScriptCache:()=>({get:()=> 'dummy-token'})},Utilities:{formatDate:(date,zone,pattern)=>{
+  const part=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(+date)).map(p=>[p.type,p.value]));
+  return pattern.replace('dd',part.day).replace('MM',part.month).replace('yyyy',part.year).replace('HH',part.hour).replace('mm',part.minute)}},
  ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})},
  MailApp:{getRemainingDailyQuota:()=>10,sendEmail:mail=>{calls.push('email');texts.push(mail.subject+'\n'+mail.body)}},
  UrlFetchApp:{fetch:(url,options)=>{
@@ -181,4 +183,42 @@ test('ready order sends its own SMS and e-mail once and keeps the approval recei
 });
 test('an order that turned ready by itself refuses the ready message',()=>{
  const g=gateway(readyOrder);delete g.record.integrations.readyAt;assert.equal(g.fire().state,'not_eligible');assert.equal(g.calls.length,0);
+});
+
+const link='https://bestill.online/BETA/?o='+(1798110000000).toString(36)+'aabbccddeeff';
+test('approval message gives the chosen minutes and a status link; a pre-order gives day and time',()=>{
+ for(const stored of [true,false]){
+  // With the text from the page, and with the script's own text for an older open page.
+  const prepared=source=>{const g=gateway(source);if(!stored)for(const ch of ['sms','email']){delete g.record.integrations[ch].text;delete g.record.integrations[ch].subject}g.fire();return g.texts};
+  const now=prepared(order);
+  assert.equal(now[0],'Hei Testkunde! Bestillingen din er bekreftet. Hentetid: 12:20 (om ca. 20 min). Følg den: '+link+' KØL Grill & Pizza');
+  assert.match(now[1],/^Bestillingen er bekreftet – KØL Grill & Pizza\n/);assert.match(now[1],/20 min/);assert.ok(now[1].includes(link));
+  assert.match(now[1],/2 × Pizza \(Stor\) – 708 kr\n  Saus: 2 × Hvitløkssaus\n  Uten: Løk\n  Kommentar: Uten salt · Ekstra sprø\n  Pizzabonus: -250 kr\n\nTotalt: 458 kr/);
+  const later=prepared({...order,name:'Maximilianalexanderson Berg',prepMinutes:undefined,expectedReadyAt:order.acceptedAt+26*3600000,pickup:{mode:'scheduled'}});
+  assert.match(later[0],/Hentetid: 25\.12\. kl\. 14:00\. Følg den: https:/);
+  for(const text of later)assert.doesNotMatch(text,/ min/);
+  for(const text of [now[0],later[0]])assert.ok(text.length<=160,String(text.length));
+ }
+});
+test('staff texts are stored with the job, sent unchanged and removed from the order afterwards',()=>{
+ const texts=integration.normalizeShared({...shared,textAccepted:'  Takk {navn}!  Hent {tid} ',textReady:integration.TEXTS.textReady,textTimeout:''});
+ assert.deepEqual([texts.textAccepted,texts.textReady,texts.textTimeout],['Takk {navn}! Hent {tid}',null,null]);
+ assert.deepEqual(integration.sharedChanges(shared,texts),{textAccepted:'Takk {navn}! Hent {tid}'});
+ assert.deepEqual(integration.sharedChanges(texts,{...texts,textAccepted:null}),{textAccepted:null});
+ assert.throws(()=>integration.normalizeShared({...shared,textReady:'Hei {name}'}),/Ukjent felt/);
+ assert.throws(()=>integration.normalizeShared({...shared,textReady:'x'.repeat(401)}),/for lang/);
+ const own={...config,...integration.sharedConfig({...shared,...texts})};
+ const event=integration.prepare(order,own,eventId,order.acceptedAt);
+ assert.equal(event.sms.text,'Takk Testkunde! Hent 12:20 (om ca. 20 min)');
+ const g=gateway();Object.assign(g.record.integrations,JSON.parse(JSON.stringify({sms:event.sms,email:event.email})));g.fire();
+ assert.equal(g.texts[0],event.sms.text);assert.ok(g.texts[1].includes(event.email.text));
+ assert.deepEqual(Object.keys(g.record.integrations.sms).sort(),['at','provider','state']);
+ assert.equal(integration.smsParts('ø'.repeat(160)),1);assert.equal(integration.smsParts('ş'.repeat(71)),2);
+ for(const key of Object.keys(integration.TEXTS))assert.equal(integration.smsParts(integration.TEXTS[key].replace(/\{\w+\}/g,'x')),1);
+});
+test('the customer page reads the same order ID from the link',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../index/sepet.js'),'utf8');
+ const linkedOrderId=vm.runInNewContext(source.match(/function linkedOrderId[\s\S]*?\n}/)[0]+';linkedOrderId');
+ assert.equal(linkedOrderId((1798110000000).toString(36)+'aabbccddeeff'),order.id);
+ for(const bad of ['',null,'x','zzzzzzzzaabbccddeefg','../../menu',order.id])assert.equal(linkedOrderId(bad),'');
 });

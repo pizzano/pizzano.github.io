@@ -2619,6 +2619,7 @@ html[data-fatih1-theme="dark"] #cartSheet .cart-buttons .cart-outline{background
 .draft-status-line.is-complete{background:var(--status)}
 .draft-status-line.is-failed{background:#cf343b}
 .draft-status-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;background:var(--wash);border:1px solid #ffffffae;border-radius:13px;padding:11px 7px;gap:0}
+.draft-status-facts.is-linked{grid-template-columns:repeat(2,minmax(0,1fr))}
 .draft-status-facts>div{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 6px}
 .draft-status-facts>div+div{border-left:1px solid #afc8b9}
 .draft-status-fact-icon{color:var(--dark);font-size:18px;flex:none}

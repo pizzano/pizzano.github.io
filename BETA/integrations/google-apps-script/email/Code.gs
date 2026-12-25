@@ -174,13 +174,35 @@ function betaEmail_(raw) {
 
 
 // NORWEGIAN PICKUP TIME
+// Includes the minutes staff chose. Orders for a later time have none.
+
+function betaMinutes_(order) {
+  const minutes = Number(order.prepMinutes);
+
+  return Number.isInteger(minutes) && minutes > 0 && minutes < 100
+    ? ' (om ca. ' + minutes +
+      (minutes === 1 ? ' minutt)' : ' minutter)')
+    : '';
+}
 
 function betaTime_(order) {
   return Utilities.formatDate(
     new Date(order.expectedReadyAt),
     'Europe/Oslo',
     'dd.MM.yyyy HH:mm'
-  );
+  ) + betaMinutes_(order);
+}
+
+
+// STATUS LINK
+// The order ID in a shorter form. The page shows only the
+// public status, no personal data.
+
+function betaLink_(order) {
+  const id = order.id.split('_');
+
+  return 'https://bestill.online/BETA/?o=' +
+    Number(id[1]).toString(36) + id[2];
 }
 
 
@@ -292,7 +314,10 @@ function betaMail_(order, kind) {
     betaTime_(order) + '\n' +
 
     'Ordre #' +
-    order.id.slice(-6).toUpperCase() + '\n\n' +
+    order.id.slice(-6).toUpperCase() + '\n' +
+
+    'Følg bestillingen: ' +
+    betaLink_(order) + '\n\n' +
 
     rows + '\n\n' +
 
@@ -306,7 +331,17 @@ function betaMail_(order, kind) {
 
 // MAILAPP PROVIDER
 
-function betaProvider_(order, props, kind) {
+// The orders page stores the finished subject and text with
+// the pending receipt in Firebase, where only the admin
+// account can write them. The request itself can never
+// supply text. Without them the standard texts are used.
+
+function betaText_(value, limit) {
+  return typeof value === 'string'
+    ? value.trim().slice(0, limit) : '';
+}
+
+function betaProvider_(order, props, kind, receipt) {
   const mode = props.getProperty('BETA_MODE');
 
   const email = betaEmail_(order.email);
@@ -338,12 +373,14 @@ function betaProvider_(order, props, kind) {
 
   MailApp.sendEmail({
     to: email,
-    subject: (kind === 'ready'
+    subject: betaText_(receipt?.subject, 200) ||
+      (kind === 'ready'
       ? 'Bestillingen er klar til henting'
       : order.status === 'avvist'
       ? 'Bestillingen er kansellert'
       : 'Bestillingen er bekreftet') + ' – KØL Grill & Pizza',
-    body: betaMail_(order, kind),
+    body: betaText_(receipt?.text, 20000) ||
+      betaMail_(order, kind),
     name: 'KØL Grill & Pizza'
   });
 
@@ -421,7 +458,7 @@ function betaProcessChannel_(token, order, props, kind) {
   let state = 'uncertain';
 
   try {
-    state = betaProvider_(order, props, kind);
+    state = betaProvider_(order, props, kind, receipt);
   } catch (error) {
     console.log('MAIL: Provider exception');
     // Do not retry automatically.

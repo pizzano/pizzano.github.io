@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#062d25">
 <meta name="robots" content="noindex,nofollow">
 <title>BestillOnline · Bestillinger</title>
-<link rel="stylesheet" href="./admin/orders.min.css?v=99a2cc95d9526e83">
+<link rel="stylesheet" href="./admin/orders.min.css?v=3dd0f0ac201b7b91">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
 <script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
-<script src="./admin/approval-integrations.min.js?v=d50bcf04c3652997" defer></script>
-<script src="./admin/orders.min.js?v=a9bddca003298fab" defer></script>
+<script src="./admin/approval-integrations.min.js?v=9fccdb2f2c287b1f" defer></script>
+<script src="./admin/orders.min.js?v=f3dfac9d3102ca1b" defer></script>
 </head>
 <body>
 <header class="orders-head">
@@ -113,6 +113,17 @@
     <p>Disse innstillingene gjelder kun for denne enheten.</p>
    </section>
    </div>
+   <section class="orders-integration-group orders-texts" aria-labelledby="integrationTextTitle">
+    <h3 id="integrationTextTitle">Meldinger til kunden</h3>
+    <p>Samme tekst går i SMS og e-post. E-posten får også ordrenummer, varer og total. Disse feltene fylles ut automatisk: {navn}, {tid} (hentetid og minutter), {lenke} (følg bestillingen), {ordre} og {grunn}. Tomt felt gir standardteksten.</p>
+    <fieldset id="integrationTextFields" disabled>
+     <div class="orders-text-field"><label for="textAccepted">Godkjent</label><textarea id="textAccepted" rows="3" maxlength="400" data-message-text="textAccepted"></textarea><small data-message-length="textAccepted"></small></div>
+     <div class="orders-text-field"><label for="textReady">Klar til henting</label><textarea id="textReady" rows="3" maxlength="400" data-message-text="textReady"></textarea><small data-message-length="textReady"></small></div>
+     <div class="orders-text-field"><label for="textTimeout">Ikke bekreftet i tide</label><textarea id="textTimeout" rows="3" maxlength="400" data-message-text="textTimeout"></textarea><small data-message-length="textTimeout"></small></div>
+     <div class="orders-text-field"><label for="textRejected">Avvist av restauranten</label><textarea id="textRejected" rows="3" maxlength="400" data-message-text="textRejected"></textarea><small data-message-length="textRejected"></small></div>
+     <button id="integrationTextSave" class="orders-integration-save" type="button">Lagre meldinger</button>
+    </fieldset>
+   </section>
   </div>
  </div>
 <div id="ordersSoundPanel" class="orders-settings-overlay" hidden>

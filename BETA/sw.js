@@ -1,16 +1,16 @@
 /* BETA: static app shell only. Menu, images, Firebase and orders bypass SW. */
 'use strict';
-const CACHE_NAME='fatih1-static-opt-6cbe9e2769bb9cfc';
+const CACHE_NAME='fatih1-static-opt-23dfa78e2c2a0298';
 const CACHE_PREFIX='fatih1-static-';
 const LEGACY_CACHE_PREFIX='kol-beta-static-';
 const ROOT=new URL(self.registration.scope);
 const INDEX_URL=new URL('index.html',ROOT).href;
 const STATIC_URLS=[
   'index.html',
-  'index/style.min.css?v=0c0d833db48f3b83',
+  'index/style.min.css?v=0fd75b83cd0eaa08',
   'shared/firebase-io.min.js?v=cb0b7ee328faadaa',
   'shared/bonus.min.js?v=8aaf3f3ed5930626',
-  'index/sepet.min.js?v=d6d31233be01aa14',
+  'index/sepet.min.js?v=58d3cc1c02030828',
   'index/app.min.js?v=63c0578d4a717a53',
   'index/profil.min.js?v=a8ed1ff5e50d26ed',
 ].map(path=>new URL(path,ROOT).href);

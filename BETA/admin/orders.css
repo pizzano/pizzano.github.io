@@ -300,13 +300,6 @@ body.is-dialog-open{overflow:hidden}
 .order-integration-receipt[data-state=accepted]{background:#d4f4df;color:#176236}
 .order-integration-receipt[data-state=failed]{background:#fee2e2;color:#991b1b}
 .order-integration-receipt[data-state=queued],.order-integration-receipt[data-state=attempted],.order-integration-receipt[data-state=uncertain]{background:#fff1cf;color:#714b00}
-.order-messages{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
-.order-messages .order-integration-receipts{margin:0}
-.order-message-group{display:inline-flex;gap:4px}
-.order-message{position:relative;display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 7px;border-radius:8px;background:#fff1cf;color:#714b00;font-size:14px;font-weight:700}
-.order-message svg{width:17px;height:17px}
-.order-message[data-state=accepted]{background:#d9ece3;color:#064f38}
-.order-message[data-state=failed]{background:#fee2e2;color:#991b1b}
 .orders-integration-detail{display:grid;gap:8px}
 .orders-integration-detail button{min-height:46px;padding:9px 12px;font-weight:600;border:1px solid #98b6a4;border-radius:8px;color:#123b2b;background:#fff;cursor:pointer;text-align:left}
 
@@ -328,6 +321,14 @@ body.is-dialog-open{overflow:hidden}
 .orders-integration-group p{margin:0;color:#57725f;font-size:15px}
 .orders-integration-group fieldset{display:grid;gap:10px;min-width:0;margin:0;padding:0;border:0}
 .orders-integration-group fieldset:disabled{opacity:.6}
+
+.orders-texts{margin-top:14px}
+.orders-texts fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:700px){.orders-texts fieldset{grid-template-columns:minmax(0,1fr)}}
+.orders-text-field{display:grid;gap:5px;align-content:start}
+.orders-text-field textarea{width:100%;padding:10px;border:1px solid #91b9a1;border-radius:9px;background:#fff;color:#12261f;line-height:1.4;resize:vertical;field-sizing:content}
+.orders-text-field small{color:#57725f;font-size:14px}
+.orders-texts .orders-integration-save{grid-column:1/-1}
 
 /* Centered notice: fixed, so it never moves the page. */
 .orders-popup{
