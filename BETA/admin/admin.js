@@ -471,6 +471,43 @@ function refreshHeader(){
   $('restaurantTemporaryClose').textContent=effectiveClose?'Åpne igjen':'Steng midlertidig';
   $('restaurantTemporaryClose').classList.toggle('is-closed',effectiveClose);
  }
+ const restaurantThemeNames={green:'Grønn',red:'Rød',blue:'Blå',custom:'Eget tema'};
+ function restaurantTheme(){return BOTheme.normalize(restaurantState.draft?.customerTheme)}
+ function restaurantSetTheme(theme){
+  restaurantState.draft.customerTheme=theme;
+  restaurantMarkDirty('customerTheme');restaurantDrawThemes();
+ }
+ // Small picture of the order page, painted with the same colours as index.html.
+ function restaurantThemePreview(colors,night){
+  const p=BOTheme.palette(colors,night),surface=night?p['tone-30']:'#ffffff',text=night?p['tone-960']:p['tone-33'],soft=night?p['tone-78']:p['tone-51'],line=night?p['tone-42']:p['tone-930'];
+  return '<span class="theme-phone" style="background:'+p['fatih1-page-bg']+';color:'+text+'">'+
+   '<span class="theme-phone-head" style="background:'+p[night?'head-27':'head-33']+'">KØL<i style="background:'+p['brand-52']+'"></i></span>'+
+   '<span class="theme-phone-card" style="background:'+surface+';border-color:'+line+'"><b>1. Classico</b><small style="color:'+soft+'">Skinke</small><em>189 kr</em></span>'+
+   '<span class="theme-phone-button" style="background:'+p['brand-52']+'">Legg til</span>'+
+   '<span class="theme-phone-mode" style="color:'+soft+'">'+(night?'Natt':'Dag')+'</span></span>';
+ }
+ function restaurantDrawThemes(){
+  const theme=restaurantTheme(),cards=$('restaurantThemeCards'),custom=$('restaurantThemeCustom');
+  if(!cards.children.length){
+   cards.innerHTML=Object.entries(restaurantThemeNames).map(([id,name])=>
+    '<label class="theme-card"><input type="radio" name="customerTheme" value="'+id+'"><span class="theme-card-name">'+name+'</span><span class="theme-phones" data-theme-preview="'+id+'"></span></label>').join('');
+   custom.innerHTML=[['day','Dag'],['night','Natt']].map(([mode,title])=>
+    '<fieldset class="theme-mode"><legend>'+title+'</legend>'+[['main','Knapper og valg'],['bg','Bakgrunn'],['head','Toppfelt']].map(([key,label])=>
+     '<label class="theme-color"><input type="color" data-theme-color="'+mode+'.'+key+'"><span>'+label+'</span></label>').join('')+'</fieldset>').join('')+
+    '<div class="theme-start"><span>Start fra:</span>'+['green','red','blue'].map(id=>'<button type="button" data-theme-copy="'+id+'">'+restaurantThemeNames[id]+'</button>').join('')+'</div>'+
+    '<p class="theme-hint">Du trenger bare å velge disse seks fargene. Resten beregnes automatisk, og farger som gjør teksten vanskelig å lese, justeres litt.</p>';
+  }
+  for(const input of cards.querySelectorAll('input'))input.checked=input.value===theme.active;
+  for(const node of cards.querySelectorAll('[data-theme-preview]')){
+   const colors=BOTheme.colorsOf({...theme,active:node.dataset.themePreview});
+   node.innerHTML=restaurantThemePreview(colors.day,false)+restaurantThemePreview(colors.night,true);
+  }
+  for(const input of custom.querySelectorAll('[data-theme-color]')){
+   const [mode,key]=input.dataset.themeColor.split('.');
+   if(input.value!==theme.custom[mode][key])input.value=theme.custom[mode][key];
+  }
+  custom.hidden=theme.active!=='custom';
+ }
  function restaurantRender(){
   const s=restaurantState.draft;
   if(!s)return;
@@ -482,6 +519,7 @@ function refreshHeader(){
   $('restaurantClosedMessage').value=String(s.closedMessage??'');
   $('restaurantClosedMessage').disabled=false;
   $('restaurantTemporaryClose').disabled=false;
+  restaurantDrawThemes();
   restaurantShowStatus();
   restaurantSetSaving();
  }
@@ -586,6 +624,7 @@ function refreshHeader(){
    }
    $('restaurantHoursView').hidden=button.dataset.restaurantTab!=='hours';
    $('restaurantContactView').hidden=button.dataset.restaurantTab!=='contact';
+   $('restaurantThemeView').hidden=button.dataset.restaurantTab!=='theme';
   }));
   $('restaurantWeeklyRows').addEventListener('change',event=>{
    if(!restaurantState.loaded)return;
@@ -609,6 +648,21 @@ function refreshHeader(){
    if(!restaurantState.loaded)return;
    const key=input.dataset.setting;restaurantState.draft[key]=input.value;restaurantMarkDirty(key);
   }));
+  $('restaurantThemeCards').addEventListener('change',event=>{
+   if(!restaurantState.loaded||!event.target.matches('[name="customerTheme"]'))return;
+   restaurantSetTheme({...restaurantTheme(),active:event.target.value});
+  });
+  $('restaurantThemeCustom').addEventListener('input',event=>{
+   const input=event.target.closest('[data-theme-color]');
+   if(!restaurantState.loaded||!input)return;
+   const theme=restaurantTheme(),[mode,key]=input.dataset.themeColor.split('.');
+   theme.custom[mode][key]=input.value;restaurantSetTheme(theme);
+  });
+  $('restaurantThemeCustom').addEventListener('click',event=>{
+   const button=event.target.closest('[data-theme-copy]');
+   if(!restaurantState.loaded||!button)return;
+   restaurantSetTheme({...restaurantTheme(),custom:clone(BOTheme.PRESETS[button.dataset.themeCopy])});
+  });
   $('restaurantTemporaryClose').addEventListener('click',restaurantToggleClose);
   $('restaurantSave').addEventListener('click',saveRestaurantSettings);
  }

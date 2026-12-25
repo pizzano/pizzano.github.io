@@ -145,6 +145,7 @@ async function fromFirebase(){
   const settings=readSharedSettings(payload?.changeFeed?.settingsRevision)||await read('settings');
   storeSharedSettings(settings);
   boShowStartupBrand(settings?.restaurantName);
+  if(settings)BOTheme.apply(settings.customerTheme);
   if(!payload || !payload.sections || !payload.optionGroups)
     throw Error('Meny mangler på /menu eller har ugyldig format');
   const data=normalize({...payload,settings:settings||payload.settings||{}});
@@ -1082,6 +1083,7 @@ function productCard(i){
 function updateRestaurantBrand(){
  const name=String(menu?.settings?.restaurantName||'BestillOnline').trim()||'BestillOnline';
  boShowStartupBrand(name);
+ BOTheme.apply(menu?.settings?.customerTheme);
  for(const id of ['brandName','fatih1ProfileRestaurantName']){
   const node=$(id);if(node)node.textContent=name;
  }

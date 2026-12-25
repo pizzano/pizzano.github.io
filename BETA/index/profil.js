@@ -16,7 +16,7 @@ function fatih1ApplyTheme(theme,persist=true){
   button.querySelector('.fatih1-theme-moon').hidden=!dark;
  }
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.content=dark?'#091f1b':'#133d32';
+ if(meta)meta.content=BOTheme.metaColor(dark);
  if(persist){
   try{localStorage.setItem(FATIH1_THEME_STORAGE_KEY,dark?'dark':'light')}catch{}
   showFatih1Toast(dark?'Mørk modus er aktivert':'Lys modus er aktivert','info');

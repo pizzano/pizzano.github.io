@@ -1,5 +1,5 @@
 /* Theme colours. The green values below are the default theme. */
-:root{--brand-36:#064b34;--brand-39:#0e543e;--brand-42:#105c44;--brand-45:#116649;--brand-48:#126b4f;--brand-52:#087b57;--brand-57:#368d6a;--brand-60:#1a9669;--brand-63:#19a477;--brand-66:#28aa76;--brand-69:#41b386;--brand-72:#64bb8f;--brand-78:#7ccaa1;--brand-81:#88d1a5;--brand-84:#8de0b9;--head-21:#081f1b;--head-24:#04231d;--head-27:#0c2a23;--head-30:#0f372d;--head-33:#0d3c31;--head-39:#124e40;--tone-21:#0c1c19;--tone-24:#0a241e;--tone-27:#102c24;--tone-30:#15372e;--tone-33:#173d31;--tone-36:#1d483a;--tone-39:#234e3e;--tone-42:#295846;--tone-45:#2c5f4c;--tone-48:#3e6857;--tone-51:#4b6c5d;--tone-54:#477864;--tone-57:#55826c;--tone-60:#638779;--tone-63:#689581;--tone-66:#739b87;--tone-72:#92a99f;--tone-75:#94b7a5;--tone-78:#a8bdb2;--tone-81:#a9cab9;--tone-84:#b5d4c4;--tone-87:#bedbcc;--tone-90:#c6e4d5;--tone-900:#cae8d8;--tone-915:#d3e9dc;--tone-930:#dcede3;--tone-945:#e0f2e7;--tone-960:#e7f6ed;--tone-975:#eefaf2;--tone-990:#f3fef7}
+:root{--picked:#319cf1;--glow-head-a:#085c48a6;--glow-head-b:#043c3280;--glow-day-a:#d8ece0ae;--glow-day-b:#dcefe2bb;--glow-night:#1d5138aa;--brand-36:#064b34;--brand-39:#0e543e;--brand-42:#105c44;--brand-45:#116649;--brand-48:#126b4f;--brand-52:#087b57;--brand-57:#368d6a;--brand-60:#1a9669;--brand-63:#19a477;--brand-66:#28aa76;--brand-69:#41b386;--brand-72:#64bb8f;--brand-78:#7ccaa1;--brand-81:#88d1a5;--brand-84:#8de0b9;--head-21:#081f1b;--head-24:#04231d;--head-27:#0c2a23;--head-30:#0f372d;--head-33:#0d3c31;--head-39:#124e40;--tone-21:#0c1c19;--tone-24:#0a241e;--tone-27:#102c24;--tone-30:#15372e;--tone-33:#173d31;--tone-36:#1d483a;--tone-39:#234e3e;--tone-42:#295846;--tone-45:#2c5f4c;--tone-48:#3e6857;--tone-51:#4b6c5d;--tone-54:#477864;--tone-57:#55826c;--tone-60:#638779;--tone-63:#689581;--tone-66:#739b87;--tone-72:#92a99f;--tone-75:#94b7a5;--tone-78:#a8bdb2;--tone-81:#a9cab9;--tone-84:#b5d4c4;--tone-87:#bedbcc;--tone-90:#c6e4d5;--tone-900:#cae8d8;--tone-915:#d3e9dc;--tone-930:#dcede3;--tone-945:#e0f2e7;--tone-960:#e7f6ed;--tone-975:#eefaf2;--tone-990:#f3fef7}
 /* Startup screen is loaded with the customer stylesheet to avoid an extra request. */
 html.bo-preparing #appViewport{visibility:hidden}
     #boStartup{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;
@@ -35,7 +35,7 @@ body{margin:0}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #e7bc48;outline-offset:2px}[hidden]{display:none!important}
 .app{max-width:var(--app-width);min-height:100dvh;margin:auto;background:var(--fatih1-page-bg);box-shadow:0 8px 36px #1c4e3620}
-.header{background:var(--dark);color:white;display:flex;align-items:center;justify-content:space-between;padding:13px 15px;position:sticky;top:0;z-index:20}
+.header{background:var(--head-33);color:white;display:flex;align-items:center;justify-content:space-between;padding:13px 15px;position:sticky;top:0;z-index:20}
 .brand{text-decoration:none;color:white;display:flex;align-items:center;gap:7px;font-weight:700}
 .brand-icon{font-size:22px}
 .header-actions{display:flex;gap:9px}
@@ -611,7 +611,7 @@ html[data-fatih1-theme="dark"] :is(.category-wrap,.category-bar,.category-track,
 html[data-fatih1-theme="dark"] :is(.category-bar nav button,.search-toggle,.search-field,.search-field input){background:var(--tone-33);color:var(--tone-975);border-color:var(--tone-48)}
 html[data-fatih1-theme="dark"] .category-bar nav button.active{background:var(--tone-39);color:var(--tone-945);border-color:var(--brand-66)}
 html[data-fatih1-theme="dark"] :is(.product-card,.cart-product-card,.cart-summary,.checkout-card,.checkout-contact,.checkout-pickup-option,.checkout-order-preview,.cart-suggestions-disclosure,.cart-footer,.draft-confirmation,.draft-active-order,.fatih1-profile-hero,.fatih1-profile-bonus,.fatih1-profile-menu,.fatih1-profile-panel){background:var(--tone-30);color:var(--tone-960);border-color:var(--tone-51)}
-html[data-fatih1-theme="dark"] :is(.cart-product-card,.checkout-pickup .draft-pickup-product,#productSheet .product-section){border-color:#319cf1}
+html[data-fatih1-theme="dark"] :is(.cart-product-card,.checkout-pickup .draft-pickup-product,#productSheet .product-section){border-color:var(--picked)}
 html[data-fatih1-theme="dark"] :is(.product-info h3,.section-title,.cart-product-name,.cart-summary strong,.checkout-contact h2,.checkout-pickup h2,.cart-header-line h2,.fatih1-profile-hero h2,.fatih1-profile-bonus h3,.fatih1-profile-panel label,.fatih1-profile-info-card h3,.fatih1-profile-menu-copy strong){color:var(--tone-975)}
 html[data-fatih1-theme="dark"] :is(.section-note,.product-info p,.allergens,.checkout-help,.cart-product-totalrow span,.cart-line-detail,.fatih1-profile-hero p,.fatih1-profile-bonus p,.fatih1-profile-menu-copy small,.fatih1-profile-explain,.fatih1-profile-empty){color:var(--tone-81)}
 html[data-fatih1-theme="dark"] :is(.cart-content-scroll,.sheet-scroll){background:var(--tone-27)}
@@ -782,7 +782,7 @@ html[data-fatih1-theme="dark"] #productSheet .sheet-intro{
 }
 html[data-fatih1-theme="dark"] #productSheet .sheet-intro h2{color:var(--tone-990)}
 html[data-fatih1-theme="dark"] #productSheet .product-section{
- background:var(--fatih1-panel);border-color:#319cf1;
+ background:var(--fatih1-panel);border-color:var(--picked);
 }
 html[data-fatih1-theme="dark"] #productSheet .product-section-heading,
 html[data-fatih1-theme="dark"] #productSheet .product-section-heading strong{color:var(--fatih1-ink)}
@@ -830,7 +830,7 @@ html[data-fatih1-theme="dark"] #productSheet .sheet-order-notice{
 }
 
 /* Cart totals, editable rows, suggestions and checkout controls. */
-html[data-fatih1-theme="dark"] .cart-product-card{border-color:#319cf1}
+html[data-fatih1-theme="dark"] .cart-product-card{border-color:var(--picked)}
 html[data-fatih1-theme="dark"] .cart-product-name,
 html[data-fatih1-theme="dark"] .cart-product-totalrow strong,
 html[data-fatih1-theme="dark"] .cart-line-detail :is(b,strong){color:var(--tone-990)}
@@ -1331,7 +1331,7 @@ html[data-fatih1-theme="dark"] .cache-actions .menu-refresh{
  max-height:none;
  border:0;
  border-radius:20px 20px 0 0;
- background:#faf9f7;
+ background:var(--fatih1-page-bg);
  color:var(--tone-36);
  font-size:var(--text-md);
  line-height:1.35;
@@ -1405,7 +1405,7 @@ html[data-fatih1-theme="dark"] .cache-actions .menu-refresh{
  overflow-x:hidden;
  overflow-y:auto;
  padding:8px 10px 18px;
- background:#faf9f7;
+ background:var(--fatih1-page-bg);
 }
 #productSheet .hero{
  height:clamp(115px,27vw,145px);
@@ -1790,9 +1790,9 @@ html[data-fatih1-theme="dark"] .cache-actions .menu-refresh{
  justify-content:center;
  min-width:0;
  padding:0 6px;
- border:1px solid var(--tone-48);
+ border:1px solid var(--brand-48);
  border-radius:15px;
- background:linear-gradient(145deg,var(--tone-54),var(--tone-45));
+ background:linear-gradient(110deg,var(--brand-52),var(--brand-45));
  color:#fff;
  font:inherit;
  font-size:var(--text-md);
@@ -1803,7 +1803,7 @@ html[data-fatih1-theme="dark"] .cache-actions .menu-refresh{
  overflow-wrap:normal;
  box-shadow:0 3px 8px #174f4220;
 }
-#productSheet .sheet-footer .primary:not(:disabled):active{background:var(--tone-42)}
+#productSheet .sheet-footer .primary:not(:disabled):active{background:var(--brand-42)}
 #productSheet .sheet-footer .primary:disabled{background:var(--tone-75);border-color:var(--tone-75);box-shadow:none}
 html[data-fatih1-theme="dark"] #productSheet{
  background:var(--tone-27);
@@ -1900,7 +1900,7 @@ html[data-fatih1-theme="dark"] #productSheet .option-choice.is-quantity:has(inpu
  bottom:-145%;
  transform:rotate(-27deg);
  border-radius:55% 55% 0 0;
- background:linear-gradient(125deg,#085c48a6,#043c3280);
+ background:linear-gradient(125deg,var(--glow-head-a),var(--glow-head-b));
  pointer-events:none;
 }
 #cartSheet .cart-topbar .cart-back{
@@ -1948,8 +1948,8 @@ html[data-fatih1-theme="dark"] #productSheet .option-choice.is-quantity:has(inpu
  flex:1;
  min-height:0;
  padding:13px 11px 23px;
- background:radial-gradient(ellipse 76% 25% at 78% 28%,#d8ece0ae,transparent 92%),
-  radial-gradient(ellipse 95% 35% at -25% 72%,#dcefe2bb,transparent 80%),
+ background:radial-gradient(ellipse 76% 25% at 78% 28%,var(--glow-day-a),transparent 92%),
+  radial-gradient(ellipse 95% 35% at -25% 72%,var(--glow-day-b),transparent 80%),
   linear-gradient(180deg,var(--tone-990) 0%,var(--tone-975) 72%,var(--tone-990) 100%);
 }
 #cartSheet .cart-steps{
@@ -2404,7 +2404,7 @@ html[data-fatih1-theme="dark"] #productSheet .option-choice.is-quantity:has(inpu
 }
 html[data-fatih1-theme="dark"] #cartSheet.cart-sheet{background:var(--tone-27);color:var(--tone-975)}
 html[data-fatih1-theme="dark"] #cartSheet .cart-content-scroll{
- background:radial-gradient(ellipse 92% 39% at 95% 31%,#1d5138aa,transparent 91%),
+ background:radial-gradient(ellipse 92% 39% at 95% 31%,var(--glow-night),transparent 91%),
   linear-gradient(180deg,var(--tone-27),var(--tone-24));
 }
 html[data-fatih1-theme="dark"] #cartSheet .cart-steps span{color:var(--tone-87);border-color:var(--tone-48)}

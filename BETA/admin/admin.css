@@ -356,6 +356,31 @@ a.admin-nav-orders:hover{background:#214c3c;color:#fff;border-color:#4a9c70}
 .restaurant-contact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 .restaurant-field{display:grid;align-content:start;gap:7px;min-width:0}
 .restaurant-field.is-wide{grid-column:1/-1}
+.theme-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.theme-card{position:relative;display:grid;gap:10px;padding:12px;border:2px solid #dce9e2;border-radius:14px;background:#fff;cursor:pointer}
+.theme-card:has(input:checked){border-color:#07835f;background:#f3faf6}
+.theme-card:has(input:focus-visible){outline:3px solid #e0bf68;outline-offset:2px}
+.theme-card input{position:absolute;top:13px;right:12px;width:18px;height:18px;margin:0;accent-color:#07835f}
+.theme-card-name{padding-right:26px;font-size:14px;font-weight:800;color:#183d30}
+.theme-phones{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.theme-phone{display:grid;align-content:start;gap:6px;overflow:hidden;padding-bottom:7px;border:1px solid #0002;border-radius:10px;font-size:11px}
+.theme-phone>span{margin:0 6px}
+.theme-phone .theme-phone-head{display:flex;align-items:center;justify-content:space-between;margin:0;padding:7px 8px;color:#fff;font-weight:800}
+.theme-phone-head i{width:12px;height:12px;border-radius:50%}
+.theme-phone-card{display:grid;gap:1px;padding:6px;border:1px solid;border-radius:7px}
+.theme-phone-card small{font-size:10px}
+.theme-phone-card em{font-style:normal;font-weight:700}
+.theme-phone-button{padding:6px 2px;border-radius:7px;color:#fff;font-weight:800;text-align:center}
+.theme-phone-mode{text-align:center;font-size:10px}
+.theme-custom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.theme-custom[hidden]{display:none}
+.theme-mode{display:grid;gap:8px;min-width:0;margin:0;padding:10px 14px 14px;border:1px solid #dce9e2;border-radius:14px}
+.theme-mode legend{padding:0 6px;font-size:13px;font-weight:800;color:#183d30}
+.theme-color{display:flex;align-items:center;gap:11px;min-height:44px;font-size:13px;font-weight:650;color:#33513e;cursor:pointer}
+.theme-color input{flex:none;width:52px;height:40px;padding:3px;border:1px solid #cddcd4;border-radius:10px;background:#fff;cursor:pointer}
+.theme-start{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#60766c}
+.theme-start button{min-height:40px;padding:8px 15px;border:1px solid #cddcd4;border-radius:10px;background:#fff;color:#183d30;font-size:13px;font-weight:700}
+.theme-hint{grid-column:1/-1;margin:0;font-size:12px;line-height:1.5;color:#60766c}
 .restaurant-form-message{margin:0;color:#087c53;font-size:12px;font-weight:650;min-height:16px}
 .restaurant-form-message.error{color:#bf3535}
 @media(max-width:700px){
@@ -378,5 +403,12 @@ a.admin-nav-orders:hover{background:#214c3c;color:#fff;border-color:#4a9c70}
  .restaurant-week-time input{min-height:34px;padding:5px 3px;font-size:11px}
  .restaurant-contact-grid{grid-template-columns:1fr;gap:12px}
  .restaurant-subtabs{width:100%}
- .restaurant-subtabs button{flex:1;min-width:0}
+ .restaurant-subtabs button{flex:1;min-width:0;padding-inline:8px}
+ .theme-cards{grid-template-columns:1fr 1fr;gap:9px}
+ .theme-card{padding:9px}
+ .theme-phones{gap:5px}
+ .theme-phone>span{margin:0 4px}
+ .theme-mode{padding:8px 8px 10px}
+ .theme-color{gap:8px;font-size:12px}
+ .theme-color input{width:44px}
 }

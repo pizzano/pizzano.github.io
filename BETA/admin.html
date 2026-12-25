@@ -6,9 +6,10 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#062d25">
 <title>BestillOnline · Menyadministrasjon</title>
-<link rel="stylesheet" href="./admin/admin.min.css?v=5784e28be7d84f3b">
+<link rel="stylesheet" href="./admin/admin.min.css?v=3ab16b1b3cf4fc46">
+<script src="./shared/theme.min.js?v=b82d87e5e60d2c10" defer></script>
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script><script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script><script src="./admin/admin.min.js?v=b9e761655a082bb7" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script><script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script><script src="./admin/admin.min.js?v=20909bbe72c48335" defer></script>
 </head>
 <body>
 <header class="top">
@@ -99,12 +100,13 @@
   </div>
   <section id="restaurantPage" class="restaurant-page" role="tabpanel" aria-labelledby="adminTabRestaurant" hidden>
    <div class="restaurant-page-header">
-    <div><span class="restaurant-overline">RESTAURANT</span><h1>Restaurantinnstillinger</h1><p>Åpningstider og kontaktinformasjon på ett sted.</p></div>
+    <div><span class="restaurant-overline">RESTAURANT</span><h1>Restaurantinnstillinger</h1><p>Åpningstider, kontaktinformasjon og farger på ett sted.</p></div>
     <div class="restaurant-save-tools"><span id="restaurantSaveStatus" role="status" aria-live="polite">Åpne fanen for å hente innstillinger</span><button id="restaurantSave" class="restaurant-save" type="button" disabled>Lagre innstillinger</button></div>
    </div>
    <nav class="restaurant-subtabs" aria-label="Restaurantinnstillinger" role="tablist">
     <button type="button" class="active" data-restaurant-tab="hours" role="tab" aria-selected="true">Åpen / stengt</button>
     <button type="button" data-restaurant-tab="contact" role="tab" aria-selected="false">Kontakt</button>
+    <button type="button" data-restaurant-tab="theme" role="tab" aria-selected="false">Farger</button>
    </nav>
    <section class="restaurant-view" id="restaurantHoursView">
     <div class="restaurant-setting-card">
@@ -132,6 +134,13 @@
       <label class="restaurant-field"><span>Hentetekst</span><input data-setting="pickupInfo" maxlength="180" placeholder="Henting i restauranten" disabled></label>
       <label class="restaurant-field"><span>Betalingstekst</span><input data-setting="paymentInfo" maxlength="180" placeholder="Betaling ved henting" disabled></label>
      </div>
+    </div>
+   </section>
+   <section class="restaurant-view" id="restaurantThemeView" hidden>
+    <div class="restaurant-setting-card">
+     <header class="restaurant-card-head"><div class="restaurant-card-icon">◐</div><div><h2>Farger på bestillingssiden</h2><p>Velg et ferdig tema eller lag ditt eget. Kundene ser det når du har lagret.</p></div></header>
+     <div id="restaurantThemeCards" class="theme-cards" role="radiogroup" aria-label="Fargetema"></div>
+     <div id="restaurantThemeCustom" class="theme-custom" hidden></div>
     </div>
    </section>
    <p class="restaurant-form-message" id="restaurantFormMessage" role="status" aria-live="polite"></p>
