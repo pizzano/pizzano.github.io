@@ -3,26 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#062d25">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <title>BestillOnline · Bestillinger</title>
-<link rel="stylesheet" href="./admin/orders.min.css?v=0da2f1232f775ffc">
+<link rel="stylesheet" href="./admin/orders.min.css?v=6484c49ebbb20853">
 <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
 <script src="./admin/epson.min.js?v=d15fa0b201dc6971" defer></script>
 <script src="./admin/approval-integrations.min.js?v=6a06ffa718f48114" defer></script>
-<script src="./admin/orders.min.js?v=abc0db4230f3b3c2" defer></script>
+<script src="./admin/orders.min.js?v=03321eee0acc314a" defer></script>
 </head>
 <body>
 <header class="orders-head">
-  <div class="orders-headline"><h1>Ordrer</h1><small>KØL Grill & Pizza</small></div>
-  <nav id="ordersPickupFilters" class="orders-pickup-filters" aria-label="Filtrer bestillinger etter hentetype" hidden>
-   <button type="button" data-pickup-filter="ALLE" aria-pressed="true" aria-controls="ordersList"><span>Alle <b data-filter-count>0</b></span></button>
-   <button type="button" data-pickup-filter="SNAREST" aria-pressed="false" aria-controls="ordersList"><span>Snarest <b data-filter-count>0</b></span></button>
-   <button type="button" data-pickup-filter="SENERE" aria-pressed="false" aria-controls="ordersList"><span>Senere <b data-filter-count>0</b></span></button>
-  </nav>
+  <div class="orders-headline"><h1>Bestillinger</h1><small>KØL Grill & Pizza</small></div>
   <div class="orders-top-actions orders-lightbar" aria-label="Bestillingssystem – status og kontroller">
    <button class="orders-light orders-light-net is-pending" id="ordersConnection" type="button" aria-label="Nett: kontrolleres" title="Nettverkstilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 8.7c5.7-5.1 13.5-5.1 19.2 0M5.7 12.2c3.7-3.3 8.9-3.3 12.6 0M9 15.7c1.8-1.5 4.2-1.5 6 0"/><circle cx="12" cy="19.2" r="1.05" fill="currentColor" stroke="none"/></svg><span class="orders-light-tooltip" id="ordersNetTooltip">Nett: kontrolleres</span></button>
    <button class="orders-light orders-light-firebase is-pending" id="ordersFirebaseStatus" type="button" aria-label="Firebase: kobler til" title="Firebase ordretilkobling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v12l8 4 8-4V6l-8-4Z"/><path d="M12 2v20M4 6l8 4 8-4M4 18l8-4 8 4"/></svg><span class="orders-light-tooltip" id="ordersFirebaseTooltip">Firebase: kobler til</span></button>
@@ -42,51 +37,70 @@
   </div>
  </section>
  <div id="ordersApp" hidden>
-  <p id="ordersSoundAlert" class="orders-sound-alert" role="status" aria-live="polite" hidden></p>
-  <p id="ordersFeedback" class="orders-feedback" role="status" aria-live="polite" hidden></p>
-  <div id="ordersEmpty" class="orders-empty"><strong>Ingen bestillinger</strong><small>Nye bestillinger vises automatisk.</small></div>
-  <div id="ordersList" class="orders-list" aria-label="Bestillingsliste"></div>
-  <button type="button" id="ordersLoadMore" class="orders-load-more" hidden>Hent 10 til</button>
+  <nav id="ordersPickupFilters" class="orders-pickup-filters" aria-label="Filtrer bestillinger etter hentetype" hidden>
+   <button type="button" data-pickup-filter="ALLE" aria-pressed="true" aria-controls="ordersList"><span>Alle <b data-filter-count>0</b></span></button>
+   <button type="button" data-pickup-filter="SNAREST" aria-pressed="false" aria-controls="ordersList"><span>Snarest <b data-filter-count>0</b></span></button>
+   <button type="button" data-pickup-filter="SENERE" aria-pressed="false" aria-controls="ordersList"><span>Senere <b data-filter-count>0</b></span></button>
+  </nav>
+  <div id="ordersScroll" class="orders-scroll">
+   <p id="ordersSoundAlert" class="orders-sound-alert" role="status" aria-live="polite" hidden></p>
+   <p id="ordersFeedback" class="orders-feedback" role="status" aria-live="polite" hidden></p>
+   <div id="ordersEmpty" class="orders-empty"><strong>Ingen bestillinger</strong><small>Nye bestillinger vises automatisk.</small></div>
+   <div id="ordersList" class="orders-list" aria-label="Bestillingsliste"></div>
+   <button type="button" id="ordersLoadMore" class="orders-load-more" hidden>Hent 10 til</button>
+  </div>
+  <button type="button" id="ordersMoreList" class="orders-more-below" hidden>Flere bestillinger nedenfor <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
  </div>
 </main>
-<button type="button" id="ordersMoreList" class="orders-more-below is-page" hidden>Flere bestillinger nedenfor <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
-<div id="ordersSheetOverlay" class="orders-sheet-overlay" hidden></div>
-<aside id="ordersSheet" class="orders-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle" tabindex="-1" hidden>
+<aside id="ordersSheet" class="orders-sheet" aria-labelledby="detailTitle" tabindex="-1" hidden>
  <div class="orders-sheet-header">
-  <div class="orders-sheet-heading"><h2 id="detailTitle"></h2><p id="detailSub"></p></div>
+  <button id="ordersClose" class="orders-sheet-button" type="button" aria-label="Tilbake til bestillingene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+  <div class="orders-sheet-heading"><h2 id="detailTitle"></h2><strong id="ordersTotal"></strong><p id="detailSub"></p></div>
   <button id="ordersPrint" type="button" class="orders-sheet-button" title="Skriv ut kjøkkenkvittering på nytt" aria-label="Skriv ut kopi av kjøkkenkvittering"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg></button>
-  <button id="ordersClose" class="orders-sheet-button" type="button" aria-label="Lukk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
  </div>
- <div id="ordersSheetBody" class="sheet-body">
-  <section class="sheet-items" aria-label="Produkter">
-   <div id="ordersDetail" class="sheet-lines" tabindex="0" aria-label="Produkter i bestillingen"></div>
-   <button type="button" id="ordersMoreItems" class="orders-more-below" hidden>Flere varer nedenfor <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
-   <div class="sheet-total"><span>Totalt</span><strong id="ordersTotal"></strong></div>
+ <p id="ordersState" class="sheet-state"></p>
+ <div id="ordersSheetBody" class="sheet-body" tabindex="0" aria-label="Bestillingen">
+  <section class="sheet-items" aria-labelledby="ordersItemsTitle">
+   <h3 id="ordersItemsTitle">Varer</h3>
+   <div id="ordersDetail" class="sheet-lines"></div>
+   <div class="sheet-total"><span>Totalt</span><strong id="ordersSum"></strong></div>
   </section>
-  <section id="ordersSheetSide" class="sheet-side" aria-label="Kunde og svar">
+  <section class="sheet-side" aria-label="Kunde og tider">
+   <div id="ordersCustomer" class="sheet-customer"></div>
    <dl id="ordersFacts" class="sheet-facts"></dl>
-   <form id="ordersAcceptForm" class="sheet-form" hidden>
-    <div id="ordersAcceptPrepBlock" class="sheet-form">
-     <h3>Klar om hvor mange minutter?</h3>
-     <input type="hidden" id="ordersPrep">
-     <div id="ordersPrepChoices" class="sheet-minutes"><button type="button" value="10" aria-pressed="false">10</button><button type="button" value="15" aria-pressed="false">15</button><button type="button" value="20" aria-pressed="false">20</button><button type="button" value="30" aria-pressed="false">30</button><button type="button" value="45" aria-pressed="false">45</button><button type="button" value="60" aria-pressed="false">60</button></div>
-     <div class="sheet-stepper"><button type="button" id="ordersPrepMinus" aria-label="Ett minutt mindre">−</button><span id="ordersPrepText">Velg tid</span><button type="button" id="ordersPrepPlus" aria-label="Ett minutt mer">+</button></div>
-    </div>
-    <div id="ordersAcceptScheduled" class="sheet-scheduled" hidden><span>Kunden har valgt hentetid</span><strong id="ordersAcceptScheduledTime"></strong><b id="ordersAcceptScheduledDay"></b></div>
-    <div class="sheet-buttons"><button type="button" id="ordersToReject" class="orders-danger-light">Avvis</button><button id="ordersConfirmAccept" class="orders-primary" type="submit">Godta</button></div>
-   </form>
-   <form id="ordersRejectForm" class="sheet-form" hidden>
-    <h3>Hvorfor avvises bestillingen?</h3>
-    <div id="ordersRejectChoices" class="sheet-reasons"><button type="button" aria-pressed="false">Utsolgt for en vare</button><button type="button" aria-pressed="false">For stor pågang akkurat nå</button><button type="button" aria-pressed="false">Vi har stengt</button></div>
-    <label for="ordersRejectReason">Eller skriv selv. Kunden får se begrunnelsen.</label>
-    <input type="text" id="ordersRejectReason" maxlength="180" autocomplete="off">
-    <div class="sheet-buttons"><button type="button" id="ordersCancelReject" class="orders-secondary">Tilbake</button><button id="ordersConfirmReject" class="orders-danger" type="submit">Avvis bestilling</button></div>
-   </form>
-   <div id="ordersActionBar" class="sheet-form"></div>
+   <div id="ordersNotify"></div>
   </section>
  </div>
  <button type="button" id="ordersMoreSheet" class="orders-more-below" hidden>Mer nedenfor <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
+ <div id="ordersAnswerBar" class="sheet-bar" hidden>
+  <button type="button" id="ordersToReject" class="orders-danger" aria-label="Avvis bestillingen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <button type="button" id="ordersToAccept" class="orders-primary">Godta <span class="answer-time" data-countdown-id></span></button>
+ </div>
+ <div id="ordersActionBar" class="sheet-bar"></div>
 </aside>
+<div id="ordersAnswer" class="orders-settings-overlay" hidden>
+ <div class="answer-dialog" role="dialog" aria-modal="true" aria-labelledby="ordersAnswerTitle">
+  <div class="answer-heading"><button type="button" id="ordersCancelAnswer" class="orders-sheet-button" aria-label="Tilbake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button><h2 id="ordersAnswerTitle"></h2></div>
+  <form id="ordersAcceptForm" class="sheet-form" hidden>
+   <div id="ordersAcceptPrepBlock" class="sheet-form">
+    <h3>Klar om hvor mange minutter?</h3>
+    <input type="hidden" id="ordersPrep">
+    <div class="sheet-stepper"><button type="button" id="ordersPrepMinus" aria-label="Ett minutt mindre">−</button><span class="stepper-value"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M12 14v-4M9.5 2.5h5M12 2.5v4"/></svg><b id="ordersPrepText">Velg tid</b></span><button type="button" id="ordersPrepPlus" aria-label="Ett minutt mer">+</button></div>
+    <div id="ordersPrepChoices" class="sheet-minutes"><button type="button" value="10" aria-pressed="false">10</button><button type="button" value="15" aria-pressed="false">15</button><button type="button" value="20" aria-pressed="false">20</button><button type="button" value="30" aria-pressed="false">30</button><button type="button" value="45" aria-pressed="false">45</button><button type="button" value="60" aria-pressed="false">60</button></div>
+    <p id="ordersPrepClock" class="answer-clock"></p>
+   </div>
+   <div id="ordersAcceptScheduled" class="sheet-scheduled" hidden><span>Kunden har valgt hentetid</span><strong id="ordersAcceptScheduledTime"></strong><b id="ordersAcceptScheduledDay"></b></div>
+   <button id="ordersConfirmAccept" class="orders-primary" type="submit">Godta <span class="answer-time" data-countdown-id></span></button>
+  </form>
+  <form id="ordersRejectForm" class="sheet-form" hidden>
+   <h3>Hvorfor avvises bestillingen?</h3>
+   <div id="ordersRejectChoices" class="sheet-reasons"><button type="button" aria-pressed="false">Utsolgt for en vare</button><button type="button" aria-pressed="false">For stor pågang akkurat nå</button><button type="button" aria-pressed="false">Vi har stengt</button></div>
+   <label for="ordersRejectReason">Eller skriv selv. Kunden får se begrunnelsen.</label>
+   <input type="text" id="ordersRejectReason" maxlength="180" autocomplete="off">
+   <button id="ordersConfirmReject" class="orders-danger" type="submit">Avvis bestilling</button>
+  </form>
+ </div>
+</div>
 <div id="ordersIntegrationPanel" class="orders-settings-overlay" hidden>
   <div class="orders-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="ordersSettingsTitle">
    <div class="orders-settings-heading"><h2 id="ordersSettingsTitle">Innstillinger</h2><button id="ordersIntegrationClose" type="button" aria-label="Lukk innstillinger">×</button></div>
