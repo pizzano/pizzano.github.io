@@ -74,16 +74,16 @@
   if(minutes<=0)return 'nå';
   return minutes>=60?'om '+Math.floor(minutes/60)+' t '+String(minutes%60)+' min':'om '+minutes+' min';
  }
- // New: the share of the answer time that is left. Approved: the minutes left as on a clock
- // face, where 60 minutes is the whole ring, so orders due together look the same.
- // The ring is full again when the time is up.
+ // New: the share of the answer time that is left. Approved: the ring fills up during the
+ // last hour, half full at 30 minutes and full when the time is up. The scale is the same
+ // for every order, so orders due together look the same. More than an hour left is a short arc.
  function progressShare(order,now){
   if(order.status==='mottatt'){
    const end=visibleApprovalDeadline(order),start=Number(order.createdAt)||0;
    return end>start?Math.min(1,Math.max(0,(end-now)/(end-start))):0;
   }
   const left=(Number(order.expectedReadyAt)||0)-now;
-  return left>0?Math.min(1,left/3600000):1;
+  return Math.min(1,Math.max(.08,1-left/3600000));
  }
  function updateCountdowns(){
   const now=Date.now();
