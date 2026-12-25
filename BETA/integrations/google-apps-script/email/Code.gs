@@ -331,7 +331,7 @@ function betaMail_(order, kind) {
 
 // MAILAPP PROVIDER
 
-// The orders page stores the finished subject and text with
+// The orders page stores the finished subject, text and HTML with
 // the pending receipt in Firebase, where only the admin
 // account can write them. The request itself can never
 // supply text. Without them the standard texts are used.
@@ -371,6 +371,8 @@ function betaProvider_(order, props, kind, receipt) {
     return 'failed';
   }
 
+  const html = betaText_(receipt?.html, 100000);
+
   MailApp.sendEmail({
     to: email,
     subject: betaText_(receipt?.subject, 200) ||
@@ -381,6 +383,7 @@ function betaProvider_(order, props, kind, receipt) {
       : 'Bestillingen er bekreftet') + ' – KØL Grill & Pizza',
     body: betaText_(receipt?.text, 20000) ||
       betaMail_(order, kind),
+    ...(html ? { htmlBody: html } : {}),
     name: 'KØL Grill & Pizza'
   });
 

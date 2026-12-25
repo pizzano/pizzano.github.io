@@ -122,10 +122,54 @@ function emailText(key,order,config,at){
   (key==='textAccepted'?'\n\n'+orderLines(order):'')+
   (key==='textAccepted'||key==='textReady'?'\n\nTotalt: '+Number(order.total||0)+' kr':'');
 }
+// HTML version of the same message. Mail programs need tables and inline styles.
+// Everything from the order or the settings is escaped before it is inserted.
+const SHOP={name:'KØL Grill & Pizza',address:'Øgardsvegen 44, 2100 Skarnes',phone:'41 14 53 53'};
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>'&#'+char.charCodeAt(0)+';');
+const kr=value=>Number(value||0).toLocaleString('nb-NO').replace(/\s/g,' ')+' kr';
+function emailRows(order){
+ const cell='padding:12px 0;border-bottom:1px solid #e3e9e6;vertical-align:top;font-size:16px;line-height:1.4;';
+ return (Array.isArray(order.items)?order.items:[]).map((item,index)=>{
+  const qty=Number(item.qty)||0;
+  const choices=(Array.isArray(item.choices)?item.choices:[]).flatMap(group=>(Array.isArray(group.options)?group.options:[]).map(option=>
+   (Number(option.count)>1?option.count+' × ':'')+String(option.label||''))).filter(Boolean);
+  const notes=[...(Array.isArray(item.quickNotes)?item.quickNotes:[]),item.comment].filter(Boolean);
+  const small=[choices.join(', '),item.removedIngredients?.length?'Uten '+item.removedIngredients.join(', '):'',notes.join(' · ')].filter(Boolean)
+   .map(line=>'<br><span style="color:#5b6b64;font-size:14px">'+esc(line)+'</span>').join('');
+  const bonus=order.pizzaBonus?.index===index?'<br><span style="color:#08704f;font-size:14px">Pizzabonus: 1 stor pizza gratis (−'+kr(order.pizzaBonus.discount)+')</span>':'';
+  return '<tr><td style="'+cell+'"><b>'+qty+' ×</b> '+esc(item.name||'Produkt')+(item.size?.label?' ('+esc(item.size.label)+')':'')+small+bonus+
+   '</td><td align="right" style="'+cell+'padding-left:12px;white-space:nowrap">'+kr(qty*(Number(item.unitPrice)||0))+'</td></tr>';
+ }).join('');
+}
+function emailHtml(key,order,config,at){
+ const cancelled=key==='textTimeout'||key==='textRejected',approved=key==='textAccepted';
+ // The button, the facts and the footer already show the link, the number and the name.
+ const template=(config.texts?.[key]||TEXTS[key]).replace(/[^.!?{}]*\{lenke\}[.!]?/g,' ').replace(/\bOrdre \{ordre\}\.?/g,' ').replace(/\s+/g,' ').trim();
+ const body=template.endsWith(SHOP.name)?template.slice(0,-SHOP.name.length).trim():template;
+ const message=messageText(key,order,{texts:{[key]:body||template||TEXTS[key]}},at);
+ const color=cancelled?'#8c2a20':'#08704f',time=cancelled?'':pickupText({...order,prepMinutes:0},at);
+ const fact=(label,value)=>'<td width="50%" style="padding:14px 16px;font-size:14px;color:#4a5f57">'+label+'<br><b style="font-size:22px;line-height:1.3;color:#12261f">'+esc(value)+'</b></td>';
+ const wide='padding:0 28px';
+ return '<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+esc(SUBJECTS[key])+'</title></head>'+
+  '<body style="margin:0;padding:0;background:#eef2f0">'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f0"><tr><td align="center" style="padding:20px 10px">'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#12261f">'+
+  '<tr><td style="padding:18px 28px;background:#062d25;color:#ffffff;font-size:19px;font-weight:bold">'+esc(SHOP.name)+'</td></tr>'+
+  '<tr><td style="padding:28px 28px 8px;font-size:26px;line-height:1.25;font-weight:bold;color:'+color+'">'+esc(SUBJECTS[key])+'</td></tr>'+
+  '<tr><td style="padding:0 28px 20px;font-size:17px;line-height:1.5">'+esc(message)+'</td></tr>'+
+  '<tr><td style="'+wide+'"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef5f1;border-radius:10px"><tr>'+
+   (time?fact('Hentetid',time):'')+fact('Ordrenummer','#'+String(order.id).slice(-6).toUpperCase())+'</tr></table></td></tr>'+
+  (cancelled?'':'<tr><td style="padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#08704f" style="border-radius:10px">'+
+   '<a href="'+esc(statusLink(order.id))+'" style="display:block;padding:15px 20px;color:#ffffff;font-size:17px;font-weight:bold;text-decoration:none">Følg bestillingen</a></td></tr></table></td></tr>')+
+  (approved?'<tr><td style="padding:18px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'+emailRows(order)+'</table></td></tr>':'')+
+  (cancelled?'':'<tr><td style="padding:14px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-size:18px;font-weight:bold">Totalt</td><td align="right" style="font-size:20px;font-weight:bold">'+kr(order.total)+'</td></tr></table></td></tr>')+
+  '<tr><td style="padding:26px 28px 26px;font-size:14px;line-height:1.6;color:#4a5f57">'+(cancelled?'':'Betaling ved henting.<br>')+esc(SHOP.name)+', '+esc(SHOP.address)+'<br>Telefon <a href="tel:+47'+SHOP.phone.replace(/\s/g,'')+'" style="color:#08704f">'+SHOP.phone+'</a></td></tr>'+
+  '</table></td></tr></table></body></html>';
+}
 // The script removes the text again when it has taken the job.
 function withTexts(event,key,order,config,at,smsKey='sms',emailKey='email'){
  if(event[smsKey].state==='queued')event[smsKey].text=smsText(key,order,config,at);
- if(event[emailKey].state==='queued')Object.assign(event[emailKey],{subject:SUBJECTS[key]+' – KØL Grill & Pizza',text:emailText(key,order,config,at)});
+ if(event[emailKey].state==='queued')Object.assign(event[emailKey],{subject:SUBJECTS[key]+' – KØL Grill & Pizza',text:emailText(key,order,config,at),html:emailHtml(key,order,config,at)});
  return event;
 }
 const TIMEOUT_REASON='Ikke bekreftet innen 5 minutter';
@@ -179,6 +223,6 @@ async function dispatch(order,config,fetcher=root.fetch){
  return true;
 }
 
-const api={TEXTS,smsText,emailText,smsParts,statusLink,settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,prepareReady,queued,eligible,notifiable,dispatch};
+const api={TEXTS,smsText,emailText,emailHtml,smsParts,statusLink,settings,saveSettings,dropLegacySettings,normalizeConfig,normalizeShared,sharedChanges,sharedConfig,applySharedEvent,webhookURL,prepare,prepareReady,queued,eligible,notifiable,dispatch};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BOApprovalIntegrations=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

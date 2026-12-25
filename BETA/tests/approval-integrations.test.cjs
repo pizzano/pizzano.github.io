@@ -41,14 +41,14 @@ function gateway(source=order){
  const order=source,kind=order.readyAt?'ready':order.status==='avvist'?'rejected':'accepted',at=order.readyAt||order.acceptedAt||order.rejectedAt;
  const events=kind==='ready'?{...order.integrations,...integration.prepareReady(order,config,eventId,at)}:integration.prepare(order,config,eventId,at),record=JSON.parse(JSON.stringify({...order,integrations:events}));
  const values={BETA_MODE:'TEST',BETA_ACTIVE_SINCE:String(at-1),TEST_PHONE:order.phone,TEST_EMAIL:order.email,TRACCAR_TOKEN:'fake'};
- const calls=[],texts=[];let version=0,failSMS=false,loseReceipt=false;
+ const calls=[],texts=[],htmls=[];let version=0,failSMS=false,loseReceipt=false;
  const response=(code,body,headers={})=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(body),getAllHeaders:()=>headers});
  const context={console,Date:class extends Date{static now(){return at+1000}},PropertiesService:{getScriptProperties:()=>({getProperty:key=>values[key]||''})},
  CacheService:{getScriptCache:()=>({get:()=> 'dummy-token'})},Utilities:{formatDate:(date,zone,pattern)=>{
   const part=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(+date)).map(p=>[p.type,p.value]));
   return pattern.replace('dd',part.day).replace('MM',part.month).replace('yyyy',part.year).replace('HH',part.hour).replace('mm',part.minute)}},
  ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})},
- MailApp:{getRemainingDailyQuota:()=>10,sendEmail:mail=>{calls.push('email');texts.push(mail.subject+'\n'+mail.body)}},
+ MailApp:{getRemainingDailyQuota:()=>10,sendEmail:mail=>{calls.push('email');htmls.push(mail.htmlBody);texts.push(mail.subject+'\n'+mail.body)}},
  UrlFetchApp:{fetch:(url,options)=>{
   if(url==='https://www.traccar.org/sms/'){calls.push('sms');texts.push(JSON.parse(options.payload).message);if(failSMS)throw Error('timeout after submit');return response(200,{successCount:1,failureCount:0})}
   const match=url.match(/ORDERS\/[^/]+\/integrations\/(sms|email|readySms|readyEmail)\.json/);
@@ -65,7 +65,7 @@ function gateway(source=order){
  const api=Object.fromEntries(['sms','email'].map(ch=>[ch,vm.runInNewContext(gas[ch]+';({doPost})',{...context})]));
  const send=(channel,nonce=eventId,declaredChannel=channel)=>api[channel].doPost({postData:{contents:JSON.stringify({orderId:order.id,eventId:nonce,kind,channel:declaredChannel})}});
  const fire=(nonce=eventId)=>{const a=send('sms',nonce),b=send('email',nonce);return {state:a.state,sms:a,email:b}};
- return {send,fire,record,calls,texts,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
+ return {send,fire,record,calls,texts,htmls,fail:()=>{failSMS=true},lose:()=>{loseReceipt=true},values,api};
 }
 test('Apps Script verifies capability and accepts each channel once even on duplicate webhook',()=>{
  const g=gateway();assert.equal(g.fire('11234567-89ab-4def-8abc-0123456789ab').state,'not_eligible');
@@ -221,4 +221,17 @@ test('the customer page reads the same order ID from the link',()=>{
  const linkedOrderId=vm.runInNewContext(source.match(/function linkedOrderId[\s\S]*?\n}/)[0]+';linkedOrderId');
  assert.equal(linkedOrderId((1798110000000).toString(36)+'aabbccddeeff'),order.id);
  for(const bad of ['',null,'x','zzzzzzzzaabbccddeefg','../../menu',order.id])assert.equal(linkedOrderId(bad),'');
+});
+
+test('e-mail has an HTML version with escaped order text, and plain text without it',()=>{
+ const evil={...order,name:'<img src=x onerror=alert(1)>',items:[{...order.items[0],name:'Pizza & "ost"',comment:'<script>x</script>'}]};
+ const g=gateway(evil);g.fire();const html=g.htmls[0];
+ assert.match(html,/^<!DOCTYPE html>/);assert.ok(!/<img|<script/i.test(html));assert.match(html,/Pizza &#38; &#34;ost&#34;/);
+ assert.ok(html.includes('href="https://bestill.online/BETA/?o='));assert.match(html,/458 kr/);
+ assert.equal(g.record.integrations.email.html,undefined);
+ const plain=gateway();delete plain.record.integrations.email.html;plain.fire();assert.equal(plain.htmls[0],undefined);
+ for(const key of ['textTimeout','textRejected']){
+  const cancelled=integration.emailHtml(key,{...rejectedOrder,rejectReason:'Utsolgt'},config,rejectedOrder.rejectedAt);
+  assert.doesNotMatch(cancelled,/Følg bestillingen|Totalt|Hentetid|\{/);
+ }
 });
