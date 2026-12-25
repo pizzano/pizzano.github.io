@@ -174,6 +174,11 @@
  // Only terminal orders are persisted. Active orders remain authoritative in SSE.
  const HISTORY_DB='bestillonline-admin-history-v1:'+encodeURIComponent(DB)+':'+ADMIN_UID;
  const HISTORY_STORE='terminal';
+ // Left the work list by itself (AUTO_READY_AFTER): the customer was never told that the
+ // food is ready, so the order window keeps the button until someone has pressed it.
+ const canStillNotify=o=>o?.status==='klar'&&Number(o.acceptedAt)>0&&!o.integrations?.readyAt;
+ // Someone pressed Klar: the button stays in the list, inactive, to show that it was sent.
+ const pressedReady=o=>o?.status==='klar'&&Boolean(o.integrations?.readyAt);
  const terminalOrder=o=>o?.status==='klar'||o?.status==='avvist';
  let historyDBTask=null,historyCacheDisabled=false,historyForceRefresh=false;
  function openHistoryDB(){
@@ -1417,7 +1422,9 @@
   const time=order.status==='klar'&&Number(order.expectedReadyAt)||Number(order.createdAt)||0;
   const when=time?safe(Math.abs(Date.now()-time)<18*3600000?fmtTime(time):dayLabel(time)||fmtTime(time)):'—';
   return orderRow(order,when,finishedStatus(order),
-   '<div class="row-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</div>'+integrationReceipts(order,true));
+   '<div class="row-items">'+safe(orderItems(order).map(line=>lineQuantity(line)+' × '+String(line.name||'Produkt')).join(', '))+'</div>',
+   pressedReady(order)?'<div class="row-action">'+(integrationReceipts(order,true)||'<span></span>')+
+    '<div class="row-finish"><button class="order-ready" type="button" disabled>'+icon(ICONS.check,3)+'Klar</button></div></div>':integrationReceipts(order,true));
  }
  // Tablets hide their scrollbars, so say in words that there is more below.
  const SCROLL_HINTS=[['ordersMoreList',()=>$('ordersScroll')],['ordersMoreSheet',()=>$('ordersSheetBody')]];
@@ -1532,7 +1539,7 @@
    text('ordersAcceptScheduledDay',wish?dayLabel(wish)||'i dag':'');
   }
   $('ordersActionBar').hidden=pending;
-  $('ordersActionBar').innerHTML=pending?'':working?
+  $('ordersActionBar').innerHTML=pending?'':working||canStillNotify(o)?
    '<div class="sheet-ready">'+icon('<circle cx="12" cy="14" r="7.5"/><path d="M12 14v-4M9.5 2.5h5M12 2.5v4"/>')+'<strong>'+fmtTime(o.expectedReadyAt)+'</strong><b data-countdown-id="'+safe(o.id)+'"></b></div>'+
    // Locked right after approval: a double tap on Godta must not also mark it ready.
    '<button class="orders-primary" type="button" data-action="ready"'+(completedId===o.id?' disabled':'')+'>Klar til henting</button>':
@@ -1617,7 +1624,8 @@
   if(!old)throw Error('Bestillingen finnes ikke lenger.');
   if(status==='godkjent'&&old.status!=='mottatt')throw Error('Bestillingen er allerede behandlet.');
   if(status==='godkjent'&&approvalDeadline(old)>0&&Date.now()>=approvalDeadline(old))throw Error('Bekreftelsesfristen er utløpt.');
-  if(status==='klar'&&old.status!=='godkjent')throw Error('Bare godkjente bestillinger kan markeres klare.');
+  const late=status==='klar'&&!automatic&&canStillNotify(old);
+  if(status==='klar'&&old.status!=='godkjent'&&!late)throw Error('Bare godkjente bestillinger kan markeres klare.');
   if(status==='avvist'&&old.status!=='mottatt')throw Error('Bare nye bestillinger kan avvises.');
   let finished;pendingActionDone=new Promise(resolve=>{finished=resolve});
   pendingAction=true;localStatusWriteId=id;feedback('');
@@ -1627,7 +1635,9 @@
    else if(status==='avvist'||status==='klar'&&!automatic)await ensureSharedSettings();
    const bonusMode=status==='godkjent'&&bonusRulesEnabled;
    if(status==='godkjent'&&!bonusMode)throw Error('Pizzabonus kunne ikke aktiveres. Kontroller at nye Firebase-regler er publisert (pizzaBonusV1), og prøv igjen. Bestillingen er ikke godkjent.');
-   const patchMode=(statusPatchEnabled||bonusMode)&&Number.isFinite(old.statusPublic?.updatedAt)&&typeof crypto.randomUUID==='function';
+   // The status rules only cover a change of status. A late button press keeps it, so it is
+   // written under the ETag of the whole order instead.
+   const patchMode=!late&&(statusPatchEnabled||bonusMode)&&Number.isFinite(old.statusPublic?.updatedAt)&&typeof crypto.randomUUID==='function';
    if(bonusMode&&!patchMode)throw Error('Ordren mangler gyldig statusversjon. Oppdater siden.');
    let current=old,etag=null;
    if(!patchMode||(adminSharing&&!adminLeader)){
@@ -1637,6 +1647,7 @@
     if(!etag)throw Error('Firebase returnerte ikke ETag. Bestillingen ble ikke endret.');
     current=await response.json();
    }
+   if(late&&current?.integrations?.readyAt){mergeOrder(current);render();throw Error('Kunden har allerede fått beskjed.');}
    if(!current||current.status!==old.status)throw Error('Bestillingen ble endret av en annen administrator. Oppdater siden.');
    if(automatic){
     const ready=status==='klar'&&current.status==='godkjent'&&Number(current.expectedReadyAt)>0&&Number(current.expectedReadyAt)+AUTO_READY_AFTER<=Date.now();
