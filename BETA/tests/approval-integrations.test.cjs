@@ -230,8 +230,21 @@ test('e-mail has an HTML version with escaped order text, and plain text without
  assert.ok(html.includes('href="https://bestill.online/BETA/?o='));assert.match(html,/458 kr/);
  assert.equal(g.record.integrations.email.html,undefined);
  const plain=gateway();delete plain.record.integrations.email.html;plain.fire();assert.equal(plain.htmls[0],undefined);
- for(const key of ['textTimeout','textRejected']){
+ for(const key of ['emailTimeout','emailRejected']){
   const cancelled=integration.emailHtml(key,{...rejectedOrder,rejectReason:'Utsolgt'},config,rejectedOrder.rejectedAt);
   assert.doesNotMatch(cancelled,/Følg bestillingen|Totalt|Hentetid|\{/);
  }
+});
+test('e-mail texts are separate from the SMS texts and escaped in the HTML version',()=>{
+ const saved=integration.normalizeShared({...shared,textAccepted:'SMS {tid}',emailAcceptedTitle:'Takk {navn}',emailAccepted:' Linje 1 <b>\r\n\n\n\nSe {lenke}  nå ',emailButton:'Åpne',emailPhone:'+47 99 88 77 66',emailReady:integration.EMAIL_TEXTS.emailReady});
+ assert.equal(saved.emailAccepted,'Linje 1 <b>\n\nSe {lenke} nå');assert.equal(saved.emailReady,null);
+ const event=integration.prepare(order,{...config,...integration.sharedConfig(saved)},eventId,order.acceptedAt);
+ assert.match(event.sms.text,/^SMS 12:20/);assert.equal(event.email.subject,'Takk Testkunde – KØL Grill & Pizza');
+ assert.doesNotMatch(event.email.text+event.email.html,/SMS/);
+ assert.ok(event.email.html.includes('Linje 1 &#60;b&#62;<br><br>Se <a href="'+link+'"'));
+ assert.match(event.email.html,/>Åpne<\/a>/);assert.match(event.email.html,/href="tel:\+4799887766"/);
+ assert.match(event.email.text,/Åpne: https:/);
+ assert.throws(()=>integration.normalizeShared({...shared,emailPhone:'ring oss'}),/^Error: E-post/);
+ assert.throws(()=>integration.normalizeShared({...shared,emailReady:'{x}'}),/^Error: E-post: Ukjent/);
+ for(const key of Object.keys(integration.EMAIL_TEXTS))assert.equal(integration.normalizeShared({...shared,[key]:integration.EMAIL_TEXTS[key]})[key],null);
 });

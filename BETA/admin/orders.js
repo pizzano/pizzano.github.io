@@ -468,21 +468,24 @@
  function fillSharedForm(force=false){
   if($('ordersIntegrationPanel').hidden||sharedSaving||sharedFormDirty&&!force)return;
   sharedFormReady=sharedKnown;
-  $('integrationSharedFields').disabled=$('integrationTextFields').disabled=!sharedKnown;
+  for(const id of ['integrationSharedFields','integrationTextFields','integrationEmailFields'])$(id).disabled=!sharedKnown;
   if(!sharedKnown)return;
   const value=sharedSettings||{};sharedFormBase=sharedSettings;sharedFormDirty=false;
   $('integrationSms').checked=value.smsEnabled===true;$('integrationEmail').checked=value.emailEnabled===true;
   $('integrationSmsWebhook').value=String(value.smsWebAppUrl||'');$('integrationEmailWebhook').value=String(value.emailWebAppUrl||'');
-  for(const field of messageFields())field.value=String(value[field.id]||BOApprovalIntegrations.TEXTS[field.id]);
-  updateMessageLengths();
+  for(const field of messageFields())field.value=String(value[field.id]||BOApprovalIntegrations.STANDARD[field.id]);
+  updateMessagePreviews();
  }
  const messageFields=()=>[...document.querySelectorAll('[data-message-text]')];
- // Measured on an example order, because the link and the time are filled in later.
- function updateMessageLengths(){
-  const now=Date.now(),sample={id:'ord_'+now+'_0123456789ab',name:'Kristian',prepMinutes:15,expectedReadyAt:now+15*60000,rejectReason:'Utsolgt for en vare'};
-  for(const field of messageFields()){
-   const text=BOApprovalIntegrations.smsText(field.id,sample,{texts:{[field.id]:field.value.trim()}},now),parts=BOApprovalIntegrations.smsParts(text);
-   document.querySelector('[data-message-length="'+field.id+'"]').textContent='Ca. '+text.length+' tegn, '+parts+' SMS per kunde';
+ // Shown on an example order, because the link and the time are filled in later.
+ function updateMessagePreviews(){
+  const now=Date.now(),sample={id:'ord_'+now+'_0123456789ab',name:'Kristian',prepMinutes:15,expectedReadyAt:now+15*60000,rejectReason:'Utsolgt for en vare',total:324,items:[{name:'Classico',qty:1,unitPrice:229,size:{label:'Stor'}},{name:'Kebabtallerken',qty:1,unitPrice:95}]};
+  const texts=Object.fromEntries(messageFields().map(field=>[field.id,field.value.trim()]));
+  const part=document.querySelector('#settingsEmail [role=tab][aria-selected=true]').id.replace('emailTab','email');
+  $('emailPreview').srcdoc=BOApprovalIntegrations.emailHtml(part==='emailCommon'?'emailAccepted':part,sample,{texts},now).replace('</head>','<style>html{zoom:.85}a{pointer-events:none}</style></head>');
+  for(const node of document.querySelectorAll('[data-message-length]')){
+   const text=BOApprovalIntegrations.smsText(node.dataset.messageLength,sample,{texts},now),parts=BOApprovalIntegrations.smsParts(text);
+   node.textContent='Ca. '+text.length+' tegn, '+parts+' SMS per kunde';
   }
  }
  async function saveSharedSettings(button=$('integrationSharedSave')){
@@ -589,6 +592,22 @@
   overlayReturnFocus=null;
  }
  let settingsEpsonDirty=false;
+ // Only the chosen category is shown. Arrow keys move between the categories.
+ function selectTab(tab,focus=false){
+  for(const other of tab.parentElement.children){
+   const on=other===tab;
+   other.setAttribute('aria-selected',on);other.tabIndex=on?0:-1;$(other.getAttribute('aria-controls')).hidden=!on;
+  }
+  if(focus)tab.focus();
+ }
+ function setupTabs(list,changed=()=>{}){
+  list.addEventListener('click',event=>{const tab=event.target.closest('[role=tab]');if(tab){selectTab(tab);changed()}});
+  list.addEventListener('keydown',event=>{
+   const step={ArrowRight:1,ArrowLeft:-1}[event.key],tabs=[...list.children];
+   if(!step)return;
+   event.preventDefault();selectTab(tabs[(tabs.indexOf(event.target)+step+tabs.length)%tabs.length],true);changed();
+  });
+ }
  function closeSettings(){
   sharedFormDirty=settingsEpsonDirty=false;closeOverlay($('ordersIntegrationPanel'));
  }
@@ -688,6 +707,7 @@
    if(!authReady())return;
    const c=BOApprovalIntegrations.settings();
    $('integrationHost').value=c.host;$('integrationScheme').value=c.scheme;$('integrationDevice').value=c.deviceId;$('integrationPrint').checked=c.print;
+   selectTab($('settingsTabMain'));selectTab($('emailTabAccepted'));
    settingsEpsonDirty=false;openOverlay(panel);fillSharedForm(true);
    if(!await ensureSharedSettings()&&!panel.hidden)popup('error','Felles innstillinger','SMS- og e-postinnstillingene kunne ikke hentes fra Firebase. '+(sharedError||'')+'.',true);
   }
@@ -698,8 +718,9 @@
   panel.addEventListener('pointerdown',event=>{if(event.target===panel&&!sharedFormDirty&&!settingsEpsonDirty)closeSettings()});
   for(const id of ['integrationPrint','integrationHost','integrationScheme','integrationDevice'])$(id).addEventListener('input',()=>{settingsEpsonDirty=true});
   $('integrationSharedFields').addEventListener('input',()=>{sharedFormDirty=true});
-  $('integrationTextFields').addEventListener('input',()=>{sharedFormDirty=true;updateMessageLengths()});
-  $('integrationTextSave').onclick=()=>void saveSharedSettings($('integrationTextSave'));
+  for(const id of ['integrationTextFields','integrationEmailFields'])$(id).addEventListener('input',()=>{sharedFormDirty=true;updateMessagePreviews()});
+  for(const id of ['integrationTextSave','integrationEmailSave'])$(id).onclick=()=>void saveSharedSettings($(id));
+  setupTabs($('settingsTabMain').parentElement);setupTabs($('emailTabAccepted').parentElement,updateMessagePreviews);
   $('integrationSharedSave').onclick=()=>void saveSharedSettings();
   $('ordersPopupOk').onclick=closePopup;
   $('integrationSave').onclick=()=>{
