@@ -13,7 +13,7 @@ function storeSharedSettings(value){
 const CACHE_DB='kol-beta-public-kol1-v1';
 const MENU_CACHE_FORMAT=4;
 const MENU_FALLBACK_KEY='kol-beta-menu-fallback-kol1-v1', IMAGE_PRELOAD_COUNT=6;
-let refreshPending=false,activeCategory=null,allergensVisible=true,scrollObserver=null,draggedCategories=false;
+let refreshPending=false,activeCategory=null,allergensVisible=true,categoryPinned=false,draggedCategories=false;
 let changeStream=null,settingsStream=null,changeCacheTimer=null,liveRevision=0;
 let sharedChannel=null,sharedLeader=false,sharedLockPending=false,sharedLockController=null,sharedLockRelease=null;
 const $=id=>document.getElementById(id), money=n=>Math.round(Number(n)||0)+' kr';
@@ -930,21 +930,31 @@ function moveCategoryButtonIntoView(target){
  const targetLeft=target.offsetLeft-(nav.clientWidth-target.offsetWidth)/2;
  nav.scrollTo({left:Math.max(0,targetLeft),behavior:'smooth'});
 }
-function watchSections(){
- if(scrollObserver)scrollObserver.disconnect();
- if(!('IntersectionObserver' in window))return;
- const scrollRoot=window.matchMedia('(pointer:fine)').matches?$('appViewport'):null;
- scrollObserver=new IntersectionObserver(entries=>{
-   const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
-   if(!visible.length)return;
-   const id=visible[0].target.id.slice('category-'.length);
-   if(activeCategory===id)return;activeCategory=id;
-   const buttons=[...$('categories').querySelectorAll('[data-scroll]')];
-   buttons.forEach(b=>b.classList.toggle('active',b.dataset.scroll===id));
-   const target=buttons.find(b=>b.dataset.scroll===id);
-   if(target)moveCategoryButtonIntoView(target);
- },{root:scrollRoot,rootMargin:'-115px 0px -55% 0px'});
- $('menu').querySelectorAll('.menu-section').forEach(el=>scrollObserver.observe(el));
+function showActiveCategory(id){
+ activeCategory=id;
+ const buttons=[...$('categories').querySelectorAll('[data-scroll]')],target=buttons.find(b=>b.dataset.scroll===id);
+ if(!target||target.classList.contains('active'))return;
+ buttons.forEach(b=>b.classList.toggle('active',b===target));
+ moveCategoryButtonIntoView(target);
+}
+// The highlighted category always follows from the current position, so it is
+// right in both directions. A section counts once its title has passed the upper
+// third of the list; near the page end that line moves down to the last section.
+function updateActiveCategory(){
+ // The background lock moves the page to 0 while a dialog is open.
+ if(categoryPinned||!$('overlay').hidden)return;
+ const sections=[...$('menu').querySelectorAll('.menu-section')];
+ if(!sections.length)return;
+ const app=$('appViewport'),scroller=window.matchMedia('(pointer:fine)').matches?app:document.documentElement;
+ const top=document.querySelector('.category-wrap').getBoundingClientRect().bottom,height=window.innerHeight-top;
+ const remaining=Math.max(0,scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop),reach=height*2/3;
+ const line=top+height/3+Math.max(0,reach-remaining);
+ const passed=sections.filter(el=>el.getBoundingClientRect().top<=line);
+ showActiveCategory((passed.at(-1)||sections[0]).id.slice('category-'.length));
+}
+let categoryFrame=0;
+function queueActiveCategory(){
+ if(!categoryFrame)categoryFrame=requestAnimationFrame(()=>{categoryFrame=0;updateActiveCategory()});
 }
 
 function getGroup(id){return menu.optionGroups.find(g=>String(g.id)===String(id))}
@@ -1113,7 +1123,7 @@ function render(){
   }
  }
  refreshCartAfterMenuRender();
- requestAnimationFrame(watchSections);
+ queueActiveCategory();
 }
 function showSheet(id,editIndex=null){
  const item=productById(id);if(!item||item.soldOut)return;
@@ -1483,7 +1493,11 @@ function attemptStartupBrowserScroll(){
   }
  },{passive:false});
 }
-window.addEventListener('resize',watchSections);
+window.addEventListener('resize',queueActiveCategory);
+// The page scrolls on phones, the app frame on computers.
+for(const target of [window,$('appViewport')])target.addEventListener('scroll',queueActiveCategory,{passive:true});
+// A tapped category stays highlighted until the customer scrolls again.
+for(const type of ['wheel','touchmove','keydown','pointerdown'])window.addEventListener(type,()=>{categoryPinned=false},{passive:true,capture:true});
 function setSearchOpen(open){
  $('searchArea').hidden=!open;
  $('searchToggle').innerHTML=open?'×':'<svg viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.5 15.5 5 5"/></svg>';
@@ -1500,7 +1514,7 @@ $('search').addEventListener('input',()=>{
 $('searchClear').addEventListener('click',()=>{
  $('search').value='';$('searchClear').hidden=true;render();$('search').focus();
 });
-$('categories').addEventListener('click',e=>{if(draggedCategories){draggedCategories=false;return}const b=e.target.closest('[data-scroll]');if(!b)return;$('categories').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const section=document.getElementById('category-'+b.dataset.scroll);if(!section)return;const app=$('appViewport');const offset=document.querySelector('.header').offsetHeight+document.querySelector('.category-wrap').offsetHeight+10;const desktop=window.matchMedia('(pointer:fine)').matches;const target=desktop?Math.max(0,section.getBoundingClientRect().top-app.getBoundingClientRect().top+app.scrollTop-offset):Math.max(0,section.getBoundingClientRect().top+window.scrollY-offset);if(desktop)app.scrollTo({top:target,behavior:'smooth'});else window.scrollTo({top:target,behavior:'smooth'});activeCategory=b.dataset.scroll;moveCategoryButtonIntoView(b)});
+$('categories').addEventListener('click',e=>{if(draggedCategories){draggedCategories=false;return}const b=e.target.closest('[data-scroll]');if(!b)return;const section=document.getElementById('category-'+b.dataset.scroll);if(!section)return;const app=$('appViewport');const offset=document.querySelector('.header').offsetHeight+document.querySelector('.category-wrap').offsetHeight+10;const desktop=window.matchMedia('(pointer:fine)').matches;const target=desktop?Math.max(0,section.getBoundingClientRect().top-app.getBoundingClientRect().top+app.scrollTop-offset):Math.max(0,section.getBoundingClientRect().top+window.scrollY-offset);if(desktop)app.scrollTo({top:target,behavior:'smooth'});else window.scrollTo({top:target,behavior:'smooth'});categoryPinned=true;showActiveCategory(b.dataset.scroll)});
 $('menu').addEventListener('click',e=>{
  const card=e.target.closest('[data-product-card]');
  if(!card||card.getAttribute('aria-disabled')==='true')return;
