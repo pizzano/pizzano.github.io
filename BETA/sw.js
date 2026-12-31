@@ -1,19 +1,19 @@
 /* BETA: static app shell only. Menu, images, Firebase and orders bypass SW. */
 'use strict';
-const CACHE_NAME='fatih1-static-opt-c8e72989ed456c6b';
+const CACHE_NAME='fatih1-static-opt-b7199ae0724b7bcb';
 const CACHE_PREFIX='fatih1-static-';
 const LEGACY_CACHE_PREFIX='kol-beta-static-';
 const ROOT=new URL(self.registration.scope);
 const INDEX_URL=new URL('index.html',ROOT).href;
 const STATIC_URLS=[
   'index.html',
-  'index/style.min.css?v=2cae76c7a6d43801',
+  'index/style.min.css?v=abc0673bc2027bd7',
   'shared/theme.min.js?v=b82d87e5e60d2c10',
   'shared/firebase-io.min.js?v=cb0b7ee328faadaa',
   'shared/bonus.min.js?v=8aaf3f3ed5930626',
   'index/sepet.min.js?v=15157e639ad6fabf',
-  'index/app.min.js?v=4cd7e0d73e05add4',
-  'index/profil.min.js?v=9da2dae57d2b2e41',
+  'index/app.min.js?v=2596c3ca97836ebc',
+  'index/profil.min.js?v=9006c9caa1164332',
 ].map(path=>new URL(path,ROOT).href);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

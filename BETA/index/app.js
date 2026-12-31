@@ -1359,6 +1359,8 @@ function fatih1UnlockBackground(){
  body.style.width=saved.width;
  document.documentElement.classList.remove('fatih1-modal-open');
  window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});
+ // Restoring the position is not a scroll down: keep the category row as it was.
+ autoNavLastY=Math.max(0,window.scrollY);autoNavAccum=0;
 }
 // Browser/app history: Android system Back, browser Back and iOS Safari's
 // native edge-swipe all return through the same UI states.
@@ -1504,11 +1506,13 @@ function attemptStartupBrowserScroll(){
 // The compact header and category row hide when scrolling down and reappear up.
 let autoNavLastY=Math.max(0,window.scrollY),autoNavAccum=0,autoNavDirection=0,autoNavScrollUntil=0;
 function updateAutoHideNav(){
+ // The background lock moves the page to 0 while a dialog is open.
+ if(!$('overlay').hidden)return;
  const y=Math.max(0,window.scrollY),delta=y-autoNavLastY;
  autoNavLastY=y;
  const app=$('appViewport');
  if(y<45){app.classList.remove('nav-hidden');autoNavAccum=0;return}
- if(!$('overlay').hidden||Date.now()<autoNavScrollUntil)return;
+ if(Date.now()<autoNavScrollUntil)return;
  const dir=Math.sign(delta);
  if(!dir)return;
  if(dir!==autoNavDirection){autoNavDirection=dir;autoNavAccum=0}

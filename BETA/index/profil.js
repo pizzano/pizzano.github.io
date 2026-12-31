@@ -409,7 +409,7 @@ function fatih1ProfileOpen(){
 }
 function fatih1ProfileClose(){
  fatih1HistoryToMenu();
- $('btnProfile').focus();
+ $('btnProfile').focus({preventScroll:true});
 }
 async function fatih1ProfileSaveContact(event){
  event.preventDefault();
