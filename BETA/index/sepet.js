@@ -12,10 +12,9 @@ function cartBonusPlan(){
  const phone=fatih1BonusPhone(),cache=fatih1BonusCached(phone);
  return fatih1BonusConsentEnabled()&&cache?.verified&&bonusCanRedeem(bonusBalance(cache.count,cache.lastOrderAt),plan.count)?plan:{...plan,index:-1,discount:0};
 }
-// The amount is subtracted once, inside the free pizza's own line. This box only
-// says that the bonus was used, so it carries no minus amount of its own.
-function cartBonusNote(plan){
- return plan.discount?'<div class="basket-bonus">'+pickIcon('check')+'<span><strong>1 gratis stor pizza brukt</strong><small>Du sparer '+money(plan.discount)+'</small></span></div>':'';
+// The bonus is shown once: inside the free pizza, with its amount in the price column.
+function cartBonusNote(discount){
+ return '<div class="basket-bonus">'+pickIcon('check')+'<strong>1 gratis stor pizza brukt</strong><b>− '+money(discount)+'</b><small>Du sparer '+money(discount)+'</small></div>';
 }
 async function refreshCartBonus(){
  const phone=fatih1BonusPhone();
@@ -185,7 +184,7 @@ function cartLineMarkup(line,discount=0,actions='',warning=''){
  for(const name of line.removedIngredients||[])row('Uten '+String(name).toLocaleLowerCase('no'),'','is-removed');
  const comment=String(line.comment||'').split(/\r?\n/).map(note=>note.trim()).filter(Boolean).join(' · ');
  if(comment)row('Kommentar: '+comment);
- if(discount)row('1 pizza gratis','− '+money(discount),'is-free');
+ if(discount)rows+=cartBonusNote(discount);
  const sum=(extras||discount)&&!warning?'<span class="basket-sum"><small>Sum</small>'+money(total-discount)+'</span>':'';
  return '<div class="basket-title"><strong>'+esc(line.name)+(about?' <span>'+esc(about)+'</span>':'')+'</strong>'+
   '<span class="basket-price'+(sum?'':' is-total')+'">'+(warning?'Må kontrolleres':money(total-extras))+'</span></div>'+rows+
@@ -277,7 +276,6 @@ function sortedCartEntries(){
 function renderCartContents(){
  const review=reconcileCartWithMenu();
  const bonus=cartBonusPlan(),total=calculateCartTotal(cart)-bonus.discount;
- $('cartBonus').innerHTML=review.issues.length?'':cartBonusNote(bonus);
  $('cartFooterAmount').textContent=review.issues.length?'Kontroller':money(total);
  const warning=$('cartPriceNotice');
  warning.hidden=!review.issues.length&&!cartPricesChanged;
@@ -315,7 +313,7 @@ function pickupSummary(){
  const count=cart.reduce((sum,line)=>sum+(Number(line.qty)||0),0);
  $('draftPickupItemCount').textContent=count+' '+(count===1?'vare':'varer');
  $('draftPickupOrderItems').innerHTML=sortedCartEntries().map(({line,index})=>'<article class="basket-line">'+cartLineMarkup(line,bonus.index===index?bonus.discount:0)+'</article>').join('')+
- cartBonusNote(bonus)+'<div class="draft-pickup-line is-total"><strong>Totalt</strong><strong>'+money(calculateCartTotal(cart)-bonus.discount)+'</strong></div>';
+ '<div class="draft-pickup-line is-total"><strong>Totalt</strong><strong>'+money(calculateCartTotal(cart)-bonus.discount)+'</strong></div>';
 }
 function showCart(){$('cartSuggestionsDisclosure').open=false;renderCartContents();show('cartSheet');checkoutNavigate('cart');updateOrderingControls();void refreshCartBonus()}
 
@@ -689,7 +687,7 @@ function orderOverviewMarkup(order){
    (item.size?.label?'<small>Størrelse: '+esc(item.size.label)+'</small>':'')+
    choices+(item.removedIngredients?.length?'<small>Uten: '+esc(item.removedIngredients.join(', '))+'</small>':'')+
    (notes?'<small>Kommentar: '+esc(notes)+'</small>':'')+
-   (discount?'<small>1 pizza gratis: − '+money(discount)+'</small>':'')+
+   (discount?'<small>1 gratis stor pizza brukt: − '+money(discount)+'</small>':'')+
    '</span><b>'+money(count*(Number(item.unitPrice)||0)-discount)+'</b></div>';
  }).join('');
  // Green "Klar" is only visual when the estimated pickup time has passed.
