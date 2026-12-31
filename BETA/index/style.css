@@ -1992,7 +1992,6 @@ html[data-fatih1-theme="dark"] :is(#productSheet,#cartSheet){--s-bg:var(--tone-2
 :is(#productSheet,#cartSheet) :is(button,textarea){font-family:inherit}
 :is(#productSheet,#cartSheet) .pick-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:42px;padding:0 14px;border:1.5px solid var(--s-accent);border-radius:99px;background:transparent;color:var(--s-accent);font-size:var(--text-mid);font-weight:600;white-space:nowrap}
 :is(#productSheet,#cartSheet) .pick-button svg{width:15px;height:15px;flex:none}
-:is(#productSheet,#cartSheet) .pick-button.is-chosen{border-color:var(--brand-52);background:var(--brand-52);color:#fff}
 :is(#productSheet,#cartSheet) :is(.pick-button,.pick-quantity button,.pick-chip):active{background:var(--s-chosen);color:var(--s-accent)}
 :is(#productSheet,#cartSheet) .pick-quantity{display:inline-flex;align-items:center;flex:none;height:42px;border:1px solid var(--s-frame);border-radius:99px;background:var(--s-bg);overflow:hidden}
 :is(#productSheet,#cartSheet) .pick-quantity button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;background:transparent;color:var(--s-accent)}
@@ -2015,7 +2014,8 @@ html[data-fatih1-theme="dark"] :is(#productSheet,#cartSheet){--s-bg:var(--tone-2
 #productSheet .pick-row{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 14px;font-size:var(--text-mid)}
 #productSheet .pick-row+.pick-row{border-top:1px solid var(--s-line)}
 #productSheet .pick-row.is-chosen{background:var(--s-chosen)}
-#productSheet label.pick-row{cursor:pointer}
+#productSheet .pick-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:42px}
+#productSheet :is(label.pick-row,.pick-main){cursor:pointer}
 #productSheet label.pick-row:has(input:disabled){opacity:.55;cursor:not-allowed}
 #productSheet .pick-row input{appearance:none;flex:none;width:22px;height:22px;margin:0;border:2px solid var(--tone-66);border-radius:50%;background:var(--s-bg)}
 #productSheet .pick-row input:checked{border:7px solid var(--brand-52);background:#fff}
