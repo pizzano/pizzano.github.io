@@ -2017,8 +2017,10 @@ html[data-fatih1-theme="dark"] :is(#productSheet,#cartSheet){--s-bg:var(--tone-2
 #productSheet .pick-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:42px}
 #productSheet :is(label.pick-row,.pick-main){cursor:pointer}
 #productSheet label.pick-row:has(input:disabled){opacity:.55;cursor:not-allowed}
-#productSheet .pick-row input{appearance:none;flex:none;width:22px;height:22px;margin:0;border:2px solid var(--tone-66);border-radius:50%;background:var(--s-bg)}
-#productSheet .pick-row input:checked{border:7px solid var(--brand-52);background:#fff}
+/* The same switch in every group; the knob is the round gradient. */
+#productSheet .pick-row input{--knob:13px;appearance:none;flex:none;width:44px;height:26px;margin:0;border:0;border-radius:99px;background:radial-gradient(circle at var(--knob) 13px,#fff 10px,transparent 10.7px) var(--tone-78);cursor:inherit}
+html[data-fatih1-theme="dark"] #productSheet .pick-row input{background-color:var(--tone-51)}
+#productSheet .pick-row input:checked,html[data-fatih1-theme="dark"] #productSheet .pick-row input:checked{--knob:31px;background-color:var(--brand-52)}
 #productSheet .pick-row input:focus-visible{outline:2px solid var(--s-accent);outline-offset:2px}
 #productSheet .pick-label{flex:1;min-width:0;overflow-wrap:anywhere}
 #productSheet .is-chosen .pick-label{font-weight:600}
@@ -2110,3 +2112,8 @@ html[data-fatih1-theme="dark"] #productSheet .pick-group.kitchen-panel #comment{
 #productSheet .pick-title{flex:1;min-width:0}
 #productSheet .pick-title :is(strong,small){display:block}
 #productSheet .pick-title small{margin-top:2px;color:var(--s-removed);font-size:var(--text-md);font-weight:600;overflow-wrap:anywhere}
+@media(max-width:380px){
+ #productSheet .pick-row{gap:8px;padding-inline:12px}
+ #productSheet .pick-main{gap:8px}
+ #productSheet .pick-quantity button{width:36px}
+}

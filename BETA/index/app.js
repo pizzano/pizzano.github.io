@@ -1251,7 +1251,7 @@ function initializeOptions(){
   selection[key]=group.selectionMode==='multiple'?defaults.slice(0,Math.max(1,Number(group.maxSelections)||1)):defaults.slice(0,1);
  }
 }
-// Every choice is a row with a round mark on the left. Optional choices are checkboxes: a second tap clears them.
+// Every choice is a row with a switch on the left. Optional choices are checkboxes: a second tap clears them.
 function pickMark(type,name,value,label,note,priceText,chosen,disabled){
  return '<input type="'+type+'" name="'+esc(name)+'" value="'+esc(value)+'"'+(chosen?' checked':'')+(disabled?' disabled':'')+'>'+
   '<span class="pick-label">'+esc(label)+(note?' <small>'+esc(note)+'</small>':'')+'</span>'+(priceText?'<span class="pick-price">'+priceText+'</span>':'');
