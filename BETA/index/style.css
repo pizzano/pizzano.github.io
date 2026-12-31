@@ -1749,8 +1749,10 @@ html[data-fatih1-theme="dark"] :is(#productSheet,#cartSheet){--s-bg:var(--tone-2
 #productSheet,#productSheet :is(.sheet-scroll,.product-topbar){background:var(--s-bg)}
 #productSheet .sheet-scroll{padding:0 0 18px}
 #productSheet .hero{border-radius:0}
-#productSheet .sheet-intro{padding:10px 16px 0}
-#productSheet .sheet-intro p{color:var(--s-soft-ink);font-size:var(--text-mid)}
+#productSheet .sheet-intro{padding:12px 14px 0}
+#productSheet .sheet-intro p{padding:12px 14px;border:1.5px solid var(--s-frame);border-radius:16px;background:var(--s-strip);font-size:var(--text-lg);line-height:1.45;overflow-wrap:break-word}
+#productSheet .sheet-intro p,html[data-fatih1-theme="dark"] #productSheet .sheet-intro p{color:var(--s-ink)}
+#productSheet .sheet-intro:has(p:empty){display:none}
 #productSheet #sizeOptions{display:contents}
 #productSheet .pick-group{margin:12px 14px 0;border:1.5px solid var(--s-frame);border-radius:16px;background:var(--s-bg);color:var(--s-ink);overflow:hidden}
 #productSheet .pick-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--s-line);background:var(--s-strip)}
