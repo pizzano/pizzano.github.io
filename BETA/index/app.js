@@ -1317,8 +1317,6 @@ function fatih1UnlockBackground(){
  body.style.width=saved.width;
  document.documentElement.classList.remove('fatih1-modal-open');
  window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});
- // Restoring the position is not a scroll down: keep the category row as it was.
- autoNavLastY=Math.max(0,window.scrollY);autoNavAccum=0;
 }
 // Browser/app history: Android system Back, browser Back and iOS Safari's
 // native edge-swipe all return through the same UI states.
@@ -1448,38 +1446,15 @@ function attemptStartupBrowserScroll(){
      !$('overlay').hidden){finishStartupScroll();return}
   const distance=Math.min(240,document.documentElement.scrollHeight-window.innerHeight);
   if(distance<180){finishStartupScroll();return}
-  autoNavScrollUntil=Date.now()+1100;
   window.scrollTo({top:distance,behavior:'instant'});
   window.setTimeout(()=>{
    if(!startupScrollInterrupted&&document.visibilityState==='visible'){
     window.scrollTo({top:0,behavior:'instant'});
-    $('appViewport').classList.remove('nav-hidden');
-    autoNavLastY=0;autoNavAccum=0;
    }
    finishStartupScroll();
   },160);
  },180);
 }
-// Scroll the page itself so mobile browsers can collapse their URL bars.
-// The compact header and category row hide when scrolling down and reappear up.
-let autoNavLastY=Math.max(0,window.scrollY),autoNavAccum=0,autoNavDirection=0,autoNavScrollUntil=0;
-function updateAutoHideNav(){
- // The background lock moves the page to 0 while a dialog is open.
- if(!$('overlay').hidden)return;
- const y=Math.max(0,window.scrollY),delta=y-autoNavLastY;
- autoNavLastY=y;
- const app=$('appViewport');
- if(y<45){app.classList.remove('nav-hidden');autoNavAccum=0;return}
- if(Date.now()<autoNavScrollUntil)return;
- const dir=Math.sign(delta);
- if(!dir)return;
- if(dir!==autoNavDirection){autoNavDirection=dir;autoNavAccum=0}
- autoNavAccum+=Math.abs(delta);
- if(autoNavAccum<18)return;
- app.classList.toggle('nav-hidden',dir>0);
- autoNavAccum=0;
-}
-window.addEventListener('scroll',updateAutoHideNav,{passive:true});
 /* Mouse dragging works alongside normal tab clicks. */
 {
  const nav=$('categories');
@@ -1525,7 +1500,7 @@ $('search').addEventListener('input',()=>{
 $('searchClear').addEventListener('click',()=>{
  $('search').value='';$('searchClear').hidden=true;render();$('search').focus();
 });
-$('categories').addEventListener('click',e=>{if(draggedCategories){draggedCategories=false;return}const b=e.target.closest('[data-scroll]');if(!b)return;$('categories').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const section=document.getElementById('category-'+b.dataset.scroll);if(!section)return;const app=$('appViewport');app.classList.remove('nav-hidden');autoNavScrollUntil=Date.now()+900;const offset=document.querySelector('.header').offsetHeight+document.querySelector('.category-wrap').offsetHeight+10;const desktop=window.matchMedia('(pointer:fine)').matches;const target=desktop?Math.max(0,section.getBoundingClientRect().top-app.getBoundingClientRect().top+app.scrollTop-offset):Math.max(0,section.getBoundingClientRect().top+window.scrollY-offset);if(desktop)app.scrollTo({top:target,behavior:'smooth'});else window.scrollTo({top:target,behavior:'smooth'});activeCategory=b.dataset.scroll;moveCategoryButtonIntoView(b)});
+$('categories').addEventListener('click',e=>{if(draggedCategories){draggedCategories=false;return}const b=e.target.closest('[data-scroll]');if(!b)return;$('categories').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));const section=document.getElementById('category-'+b.dataset.scroll);if(!section)return;const app=$('appViewport');const offset=document.querySelector('.header').offsetHeight+document.querySelector('.category-wrap').offsetHeight+10;const desktop=window.matchMedia('(pointer:fine)').matches;const target=desktop?Math.max(0,section.getBoundingClientRect().top-app.getBoundingClientRect().top+app.scrollTop-offset):Math.max(0,section.getBoundingClientRect().top+window.scrollY-offset);if(desktop)app.scrollTo({top:target,behavior:'smooth'});else window.scrollTo({top:target,behavior:'smooth'});activeCategory=b.dataset.scroll;moveCategoryButtonIntoView(b)});
 $('menu').addEventListener('click',e=>{
  const card=e.target.closest('[data-product-card]');
  if(!card||card.getAttribute('aria-disabled')==='true')return;

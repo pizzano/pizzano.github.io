@@ -77,7 +77,6 @@ main{padding:10px 12px 100px}
 /* Native page scrolling allows mobile browsers to collapse their browser chrome. */
 html,body{min-height:100%;overflow-x:clip}
 
-.app.nav-hidden .category-wrap{transform:translate3d(0,-100%,0);pointer-events:none}
 
 /* Keep the original menu compact without the removed bottom cart overlay. */
 .app main{padding-bottom:22px}
@@ -1897,9 +1896,7 @@ html[data-fatih1-theme="dark"] .app{--m-box:var(--tone-33);--m-ink:var(--tone-97
 main{padding:8px 4px 32px}
 .search-area{padding:8px 4px}
 
-.category-wrap{position:sticky;top:calc(var(--fatih1-topbar-height) - 2px);z-index:12;background:var(--m-box);border-bottom:1px solid var(--m-line);transition:transform .2s ease}
-.app.nav-hidden .category-wrap{transform:translate3d(0,-100%,0);pointer-events:none}
-@media(prefers-reduced-motion:reduce){.category-wrap{transition:none}}
+.category-wrap{position:sticky;top:calc(var(--fatih1-topbar-height) - 2px);z-index:12;background:var(--m-box);border-bottom:1px solid var(--m-line)}
 .category-bar{display:flex;height:50px}
 .category-bar .search-toggle{display:grid;place-items:center;flex:none;width:50px;height:50px;padding:0;border:0;border-radius:0;background:none;color:var(--m-accent);font-size:24px}
 .category-bar .search-toggle svg{display:block;width:22px;height:22px}
@@ -1943,6 +1940,9 @@ html[data-fatih1-theme="dark"] .status-banner.is-closed strong{color:#ffaaa8}
 .product-card:focus-visible{outline:3px solid #e7bc48;outline-offset:-3px;border-radius:14px}
 .product-card.is-soldout{cursor:default;opacity:.65}
 .product-card.is-in-cart{background:var(--m-chosen);box-shadow:inset 4px 0 var(--m-accent)}
+/* Neighbours in the cart stay two separate products. */
+.product-card.is-in-cart+.is-in-cart{min-height:91px;border-top:5px solid var(--m-box)}
+.product-card.is-in-cart+.is-in-cart:before{display:none}
 .product-photo{position:relative;display:grid;place-items:center;flex:none;width:72px;height:72px;overflow:hidden;border-radius:10px;background:var(--m-line);font-size:28px}
 .product-photo img{display:block;width:100%;height:100%;object-fit:cover}
 .product-info{min-width:0;padding:7px 0 26px;line-height:1.35}

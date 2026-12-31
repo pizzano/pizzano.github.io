@@ -1547,7 +1547,7 @@ function checkoutBack(){
 function scrollToHeaderAfterOrder(){
  const scroll=()=>{
   const app=$('appViewport');
-  if(app){app.scrollTop=0;app.classList.remove('nav-hidden')}
+  if(app)app.scrollTop=0;
   document.documentElement.scrollTop=0;
   document.body.scrollTop=0;
   window.scrollTo({left:0,top:0,behavior:'instant'});
@@ -1561,7 +1561,6 @@ function returnToMenu(){
  fatih1HistoryToMenu();
  $('appViewport').scrollTo({top:0,behavior:'instant'});
  window.scrollTo({top:0,behavior:'instant'});
- $('appViewport').classList.remove('nav-hidden');
 }
 
 function initCheckoutEvents(){
