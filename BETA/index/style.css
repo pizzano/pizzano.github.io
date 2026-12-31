@@ -2101,3 +2101,12 @@ html[data-fatih1-theme="dark"] #cartSheet .cart-buttons .cart-footer-total:not([
 html[data-fatih1-theme="dark"] #cartSheet #cartCartStep .cart-clear-btn{border:0;background:transparent;color:var(--s-soft-ink)}
 html[data-fatih1-theme="dark"] #productSheet .pick-group.kitchen-panel #comment{border:0;background:transparent}
 #cartSheet #draftPickupOrderItems .basket-line:last-child{border-bottom:0}
+#productSheet summary.pick-head{min-height:52px;list-style:none;cursor:pointer}
+#productSheet summary.pick-head::-webkit-details-marker{display:none}
+#productSheet details.pick-group:not([open])>summary{border-bottom:0}
+#productSheet summary.pick-head:focus-visible{outline-offset:-3px;border-radius:14px}
+#productSheet summary.pick-head>svg{flex:none;width:20px;height:20px;color:var(--s-accent)}
+#productSheet details[open]>summary.pick-head>svg{transform:rotate(180deg)}
+#productSheet .pick-title{flex:1;min-width:0}
+#productSheet .pick-title :is(strong,small){display:block}
+#productSheet .pick-title small{margin-top:2px;color:var(--s-removed);font-size:var(--text-md);font-weight:600;overflow-wrap:anywhere}

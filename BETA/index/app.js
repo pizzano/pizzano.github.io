@@ -1159,7 +1159,7 @@ function render(){
 }
 function showSheet(id,editIndex=null){
  const item=productById(id);if(!item||item.soldOut)return;
- current=item;qty=1;selection={};removedIngredients=new Set();selectedKitchenNotes=new Set();resetCartEditState();
+ current=item;qty=1;selection={};removedIngredients=new Set();selectedKitchenNotes=new Set();$('sheetIngredients').innerHTML='';resetCartEditState();
  $('addLabel').textContent='Legg i kurven';$('quantity').textContent=qty;$('comment').value='';
  $('sheetTitle').textContent=item.name;$('sheetDesc').textContent=item.description||'';
  const hero=$('sheetHero');hero.querySelectorAll('img').forEach(n=>n.remove());
@@ -1190,7 +1190,7 @@ function showSheet(id,editIndex=null){
  // Menu revisions and manual refresh keep the catalogue current.
 }
 let removedIngredients=new Set(),selectedKitchenNotes=new Set();
-const PICK_ICONS={plus:'M12 5v14M5 12h14',minus:'M5 12h14',check:'m5 12 5 5 9-10',cross:'M18 6 6 18M6 6l12 12'};
+const PICK_ICONS={plus:'M12 5v14M5 12h14',minus:'M5 12h14',check:'m5 12 5 5 9-10',cross:'M18 6 6 18M6 6l12 12',down:'m6 9 6 6 6-6'};
 function pickIcon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+PICK_ICONS[name]+'"/></svg>'}
 // One thin frame per group: the heading and everything that belongs to it.
 function pickGroup(title,required,body){
@@ -1220,13 +1220,17 @@ function removableIngredientRules(item){
   if(seen.has(key))return false;seen.add(key);return true;
  }).map(x=>String(x.name).trim());
 }
+// Closed until the customer taps it. The closed row still tells what is removed.
 function ingredientEditor(){
- const names=removableIngredientRules(current);
- $('sheetIngredients').innerHTML=names.length?pickGroup('Fjern ingredienser',false,'<div class="pick-chips">'+names.map(name=>{
+ const names=removableIngredientRules(current),box=$('sheetIngredients');
+ const open=box.querySelector('details')?.open===true;
+ const gone=names.filter(name=>removedIngredients.has(name)).map(name=>name.toLocaleLowerCase('no'));
+ box.innerHTML=names.length?'<details class="pick-group"'+(open?' open':'')+'><summary class="pick-head"><span class="pick-title"><strong>Fjern ingredienser</strong>'+
+  (gone.length?'<small>Uten '+esc(gone.join(', '))+'</small>':'')+'</span><span class="pick-flag">Valgfritt</span>'+pickIcon('down')+'</summary><div class="pick-chips">'+names.map(name=>{
   const removed=removedIngredients.has(name);
   return '<button type="button" class="pick-chip'+(removed?' is-removed':'')+'" data-ingredient="'+esc(name)+'" aria-pressed="'+!removed+'">'+
    pickIcon(removed?'cross':'check')+(removed?'Uten '+esc(name.toLocaleLowerCase('no')):esc(name[0].toLocaleUpperCase('no')+name.slice(1)))+'</button>';
- }).join('')+'</div>'):'';
+ }).join('')+'</div></details>':'';
 }
 function chosenSize(){
  const sizes=list(current?.sizes);
