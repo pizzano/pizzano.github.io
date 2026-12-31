@@ -324,7 +324,7 @@ function updateCartBadges(){
   const count=totals.get(String(card.dataset.productCard))||0;
   card.classList.toggle('is-in-cart',count>0);
   card.querySelector('.in-cart')?.remove();
-  card.querySelector('.product-price')?.insertAdjacentHTML('beforeend',cartBadgeMarkup(count));
+  card.querySelector('.product-info')?.insertAdjacentHTML('beforeend',cartBadgeMarkup(count));
  }
 }
 function restoreCartLineForEdit(line,index){
