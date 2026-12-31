@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#103d32">
   <title>Bestilling · Laster meny</title>
-  <link rel="stylesheet" href="./index/style.min.css?v=ff0305e63a77ed8d">
+  <link rel="stylesheet" href="./index/style.min.css?v=e558602545f7bff4">
   <script src="./shared/theme.min.js?v=b82d87e5e60d2c10"></script>
   <script>BOTheme.applyCached()</script>
   <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
-  <script src="./index/sepet.min.js?v=3b310bc1e8d03492" defer></script>
-  <script src="./index/app.min.js?v=331863ffb6ffd37f" defer></script>
+  <script src="./index/sepet.min.js?v=2f95c923cafbef2c" defer></script>
+  <script src="./index/app.min.js?v=8b78078132bc99cd" defer></script>
   <script src="./index/profil.min.js?v=9da2dae57d2b2e41" defer></script>
 </head>
 <body>
@@ -51,8 +51,8 @@
   </div>
   <div class="overlay" id="overlay" hidden></div>
   <section id="productSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
-    <header class="product-topbar"><button id="sheetFavorite" class="sheet-favorite" type="button" aria-label="Legg til favoritter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="close" type="button" aria-label="Lukk produktdetaljer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="sheet-scroll"><div class="hero" id="sheetHero"><div class="hero-fallback">🍕</div></div><div class="sheet-intro"><p id="sheetDesc"></p></div><div id="sheetIngredients"></div><div id="options"></div><section class="detail-panel kitchen-panel product-section"><div class="product-section-heading"><strong>Kommentar til kjøkkenet</strong><span class="product-section-flag">Valgfritt</span></div><div class="product-section-body"><div id="quickNotesPanel" hidden><p class="panel-caption">Raske beskjeder (valgfritt)</p><div id="quickNotes" class="quick-notes"></div></div><textarea id="comment" rows="2" maxlength="500" placeholder="Egen kommentar (valgfritt)…"></textarea></div></section><section class="detail-panel allergens-panel product-section"><div class="product-section-heading"><strong>Allergener</strong></div><div id="allergenInfo" class="product-section-body"></div></section><p id="sheetOrderNotice" class="sheet-order-notice" hidden></p></div>
-    <footer class="sheet-footer"><div class="qty"><button id="minus" aria-label="Reduser antall" type="button">−</button><b id="quantity">1</b><button id="plus" aria-label="Øk antall" type="button">+</button></div><div class="product-total"><span>Totalt</span><strong id="addPrice"></strong></div><button id="add" class="primary" type="button">Legg til</button></footer>
+    <header class="product-topbar"><button id="sheetFavorite" class="sheet-favorite" type="button" aria-label="Legg til favoritter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button><h2 id="sheetTitle"></h2><button id="sheetClose" class="close" type="button" aria-label="Lukk produktdetaljer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><div class="sheet-scroll"><div class="hero" id="sheetHero"><div class="hero-fallback">🍕</div></div><div class="sheet-intro"><p id="sheetDesc"></p></div><div id="sizeOptions"></div><div id="sheetIngredients"></div><div id="options"></div><section class="pick-group kitchen-panel"><div class="pick-head"><strong>Kommentar til kjøkkenet</strong><span class="pick-flag">Valgfritt</span></div><div class="pick-body"><div id="quickNotesPanel" hidden><p class="panel-caption">Raske beskjeder (valgfritt)</p><div id="quickNotes" class="quick-notes"></div></div><textarea id="comment" rows="2" maxlength="500" placeholder="Skriv her…" aria-label="Kommentar til kjøkkenet"></textarea></div></section><section class="pick-group allergens-panel"><div class="pick-head"><strong>Allergener</strong></div><div id="allergenInfo" class="pick-body"></div></section><p id="sheetOrderNotice" class="sheet-order-notice" hidden></p></div>
+    <footer class="sheet-footer"><div class="qty"><button id="minus" aria-label="Reduser antall" type="button">−</button><b id="quantity">1</b><button id="plus" aria-label="Øk antall" type="button">+</button></div><button id="add" class="primary" type="button"><span id="addLabel">Legg i kurven</span><strong id="addPrice"></strong></button></footer>
   </section>
   <section id="cartSheet" class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cartTitle" hidden>
     <header class="cart-topbar">
@@ -69,8 +69,7 @@
       <div id="cartCartStep" class="checkout-step">
       <div class="cart-header-line"><h2 id="cartTitle">Handlekurv</h2><button id="cartClear" class="cart-clear-btn" type="button" aria-label="Tøm handlekurv"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"/></svg><span>Tøm handlekurv</span></button></div>
       <div id="cartItems" class="cart-items"></div><p id="cartPriceNotice" class="cart-price-notice" role="status" aria-live="polite" hidden></p>
-      <div class="cart-summary" id="cartSummary"><span>Totalt</span><strong id="cartTotal">0 kr</strong></div>
-      <section id="cartRecommendations" class="cart-recommendations" aria-label="Anbefalt til handlekurven" hidden><details id="cartSuggestionsDisclosure" class="cart-suggestions-disclosure"><summary class="cart-suggestions-preview"><span id="cartSuggestionsThumbnails" class="cart-suggestions-thumbnails" aria-hidden="true"></span><span class="cart-suggestions-label">Vil du ha noe ved siden av?</span><svg class="cart-suggestions-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div id="cartRecommendationsItems" class="cart-recommendations-items"></div></details></section>
+      <section id="cartRecommendations" class="basket-extras" aria-label="Anbefalt til handlekurven" hidden><details id="cartSuggestionsDisclosure"><summary><span>Vil du ha noe ved siden av?</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div id="cartRecommendationsItems"></div></details></section>
       </div>
       <form id="cartContactStep" class="checkout-step checkout-contact checkout-card" novalidate hidden>
         <h2>Kontaktinformasjon</h2>

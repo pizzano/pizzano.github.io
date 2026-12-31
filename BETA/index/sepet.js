@@ -12,7 +12,7 @@ function cartBonusPlan(){
  const phone=fatih1BonusPhone(),cache=fatih1BonusCached(phone);
  return fatih1BonusConsentEnabled()&&cache?.verified&&bonusCanRedeem(bonusBalance(cache.count,cache.lastOrderAt),plan.count)?plan:{...plan,index:-1,discount:0};
 }
-function cartBonusNote(plan){return plan.discount?'<div class="cart-line-detail" style="color:#16804f"><strong>Pizzabonus · 1 stor pizza gratis</strong><strong>− '+money(plan.discount)+'</strong></div>':''}
+function cartBonusNote(plan){return plan.discount?'<div class="basket-bonus"><strong>Pizzabonus · 1 stor pizza gratis</strong><strong>− '+money(plan.discount)+'</strong></div>':''}
 async function refreshCartBonus(){
  const phone=fatih1BonusPhone();
  if(phone&&fatih1BonusConsentEnabled()&&bonusPlan(cart,menu?.sections).count)await fatih1BonusGetOnce(phone);
@@ -143,58 +143,37 @@ function suggestedCartItems(){
 function renderCartRecommendations(){
  const host=$('cartRecommendations'),items=$('cartRecommendationsItems');
  const disclosure=$('cartSuggestionsDisclosure');
- const thumbnails=$('cartSuggestionsThumbnails');
  const suggestions=suggestedCartItems();
  host.hidden=!suggestions.length;
  if(!suggestions.length){
   disclosure.open=false;
-  thumbnails.replaceChildren();
   items.replaceChildren();
   return;
  }
- const preview=suggestions.slice(0,4);
- thumbnails.innerHTML=preview.map(({item})=>
-  '<span class="cart-suggestion-thumb">'+imgEl(item.imageUrl,item.name,'suggestion-photo')+'</span>'
- ).join('');
- thumbnails.querySelectorAll('img[data-image]').forEach(img=>void setCachedImage(img,img.dataset.image));
- // Do not build or fetch full-size suggestions until the guest asks to see them.
- if(!disclosure.open){items.replaceChildren();return}
- items.innerHTML=suggestions.map(({item})=>'<article class="cart-recommendation">'+
-  '<div class="cart-suggestion-image">'+imgEl(item.imageUrl,'','suggestion-photo')+'</div>'+
-  '<div class="cart-recommendation-copy"><strong>'+esc(item.name)+'</strong><span>'+money(basePrice(item))+'</span></div>'+
-  '<button type="button" class="cart-suggest-add" data-suggest-add="'+esc(item.id)+'" aria-label="Legg til '+esc(item.name)+'">+</button>'+
-  '</article>').join('');
- items.querySelectorAll('img[data-image]').forEach(img=>void setCachedImage(img,img.dataset.image));
+ // Closed by default: one slim row. The plain list is built when it is opened.
+ items.innerHTML=disclosure.open?suggestions.map(({item})=>'<div class="basket-extra"><span>'+esc(item.name)+' <small>'+money(basePrice(item))+'</small></span>'+
+  '<button type="button" class="pick-button" data-suggest-add="'+esc(item.id)+'" aria-label="Legg til '+esc(item.name)+'">'+pickIcon('plus')+'Legg til</button></div>').join(''):'';
 }
 const cartTrashIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"/></svg>';
-const cartEditIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 4 4 4-9.4 9.4-4.1 1.1 1.1-4.1L17 5a2.1 2.1 0 0 1 3 3"/></svg>';
+const cartEditIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 // A question keeps its question mark; other titles get a colon.
 function choiceTitle(title){const label=String(title||'').replace(/[\s:;]+$/,'')||'Valg';return label+(/[?!]$/.test(label)?'':':')}
+// "Ja, takk!" says nothing in the cart, so a yes shows the question itself.
+function choiceText(group,option){
+ const label=String(option.label||''),count=Math.max(1,Number(option.count)||1);
+ if(/^ja(?![a-zæøå])/i.test(label.trim()))return String(group.group||'').replace(/\s*\([^)]*\)/g,'').replace(/[\s?!:;]+$/,'')||label;
+ return (count>1||(menu&&getGroup(group.groupId)?.allowQuantity===true)?count+' × ':'')+label;
+}
+// The size and every choice get their own line, so the guest sees at once what was chosen.
 function cartLineDetails(line){
- const rows=[],price=Number(line.unitPrice)||0;
- // The size line shows the base price; paid extras are listed separately.
- const extras=(line.choices||[]).reduce((sum,group)=>sum+(group.options||[]).reduce((n,opt)=>n+(Number(opt.price)||0)*Math.max(1,Number(opt.count)||1),0),0);
- const sizePrice=price-extras;
- const size=line.size?.label||'Standard';
- // One size row per cart line, irrespective of quantity. The Sum row
- // already multiplies the item price by the quantity.
- rows.push('<div class="cart-line-detail"><span><b>Størrelse:</b> '+esc(size)+'</span><strong>'+money(sizePrice)+'</strong></div>');
- for(const group of line.choices||[]){
-  for(const option of group.options||[]){
-   const count=Math.max(1,Number(option.count)||1);
-   const label=(count>1?count+'× ':'')+String(option.label||'');
-   const optionPrice=Number(option.price)||0;
-   const priceText=optionPrice>0?'+ '+money(optionPrice)+(count>1?' / stk':''):optionPrice<0?money(optionPrice):'Inkludert';
-   rows.push('<div class="cart-line-detail"><span><b>'+esc(choiceTitle(group.group))+'</b> '+esc(label)+'</span><small>'+priceText+'</small></div>');
-  }
- }
- if((line.removedIngredients||[]).length)
-  rows.push('<div class="cart-line-detail is-alert"><span><b>Uten:</b> '+esc(line.removedIngredients.join(', '))+'</span></div>');
- if(line.comment){
-  const comment=String(line.comment).split(/\r?\n/).map(note=>note.trim()).filter(Boolean).join(' · ');
-  if(comment)rows.push('<div class="cart-line-detail is-alert"><span><b>Kommentar:</b> '+esc(comment)+'</span></div>');
- }
- return rows.join('');
+ const rows=[],row=(text,cls='')=>rows.push('<li'+(cls?' class="'+cls+'"':'')+'>'+esc(text)+'</li>');
+ const sizes=list(productById(line.id)?.sizes),size=line.size?.label;
+ if(size&&(sizes.length>1||(!sizes.length&&size!=='Standard')))row('Størrelse: '+size);
+ for(const group of line.choices||[])for(const option of group.options||[])row(choiceText(group,option));
+ for(const name of line.removedIngredients||[])row('Uten '+String(name).toLocaleLowerCase('no'),'is-removed');
+ const comment=String(line.comment||'').split(/\r?\n/).map(note=>note.trim()).filter(Boolean).join(' · ');
+ if(comment)row('Kommentar: '+comment);
+ return rows.length?'<ul class="basket-choices">'+rows.join('')+'</ul>':'';
 }
 // FATIH1: recalculate local cart prices from the current menu. Never discard
 // existing selections: removed products/options must be corrected by the guest.
@@ -282,7 +261,6 @@ function sortedCartEntries(){
 function renderCartContents(){
  const review=reconcileCartWithMenu();
  const bonus=cartBonusPlan(),total=calculateCartTotal(cart)-bonus.discount;
- $('cartTotal').textContent=review.issues.length?'Kontroller varer':money(total);
  $('cartFooterAmount').textContent=review.issues.length?'Kontroller':money(total);
  const warning=$('cartPriceNotice');
  warning.hidden=!review.issues.length&&!cartPricesChanged;
@@ -293,19 +271,22 @@ function renderCartContents(){
  $('cartTopCount').textContent=cartTopQuantity;
  $('cartTopCount').hidden=cartTopQuantity===0;
  $('cartClear').hidden=!cart.length;
- $('cartSummary').hidden=!cart.length;
  $('cartItems').innerHTML=cart.length?sortedCartEntries().map(({line,index})=>{
   const issue=cartMenuIssues.find(entry=>entry.index===index);
-  return '<article class="cart-product-card" data-cart-line="'+index+'">'+
-   '<div class="cart-product-heading"><div class="cart-product-copy"><strong class="cart-product-name">'+esc(line.name)+'</strong>'+
-   '<button type="button" class="cart-product-edit" data-edit="'+index+'" aria-label="Endre '+esc(line.name)+'" title="Endre produkt">'+cartEditIcon+'</button></div>'+
-   '<div class="cart-product-stepper"><button data-cart-minus="'+index+'" aria-label="'+(Number(line.qty)>1?'Reduser antall':'Fjern produkt')+'">'+(Number(line.qty)>1?'−':cartTrashIcon)+'</button><b>'+line.qty+'</b><button data-cart-plus="'+index+'" aria-label="Øk antall">+</button></div></div>'+
-   '<div class="cart-product-details">'+cartLineDetails(line)+'</div>'+
+  const several=Number(line.qty)>1;
+  return '<article class="basket-line" data-cart-line="'+index+'"><span class="basket-photo">'+imgEl(productById(line.id)?.imageUrl,'','basket-image')+'</span>'+
+   '<div class="basket-copy"><div class="basket-title"><strong>'+esc(line.name)+'</strong><strong>'+
+   (issue?'Må kontrolleres':money(line.qty*line.unitPrice-(bonus.index===index?bonus.discount:0)))+'</strong></div>'+
+   cartLineDetails(line)+(bonus.index===index?cartBonusNote(bonus):'')+
    (issue?'<p class="cart-line-warning" role="alert">'+esc(issue.reason)+' · Endre eller fjern varen.</p>':'')+
-   '<div class="cart-product-totalrow"><span>Sum</span><strong>'+
-   (issue?'Må kontrolleres':money(line.qty*line.unitPrice-(bonus.index===index?bonus.discount:0)))+
-   '</strong></div>'+(bonus.index===index?cartBonusNote(bonus):'')+'</article>';
+   '<div class="basket-actions"><button type="button" class="pick-button" data-edit="'+index+'" aria-label="Endre '+esc(line.name)+'">'+cartEditIcon+'Endre</button>'+
+   '<span class="pick-quantity"><button type="button" data-cart-minus="'+index+'" aria-label="'+(several?'Reduser antall':'Fjern produkt')+'">'+(several?pickIcon('minus'):cartTrashIcon)+'</button><b>'+line.qty+'</b>'+
+   '<button type="button" data-cart-plus="'+index+'" aria-label="Øk antall">'+pickIcon('plus')+'</button></span></div></div></article>';
  }).join(''):'<div class="cart-empty"><span>🛒</span><strong>Handlekurven er tom</strong><p>Velg noe godt fra menyen.</p></div>';
+ $('cartItems').querySelectorAll('img[data-image]').forEach(img=>{
+  img.addEventListener('error',()=>img.remove(),{once:true});
+  void setCachedImage(img,img.dataset.image);
+ });
  renderCartRecommendations();
  syncCheckoutAvailability();
 }
@@ -318,14 +299,9 @@ function pickupSummary(){
  $('draftPickupItemCount').textContent=count+' '+(count===1?'vare':'varer');
  $('draftPickupOrderItems').innerHTML=sortedCartEntries().map(({line,index})=>{
   const qty=Number(line.qty)||0;
-  return '<article class="cart-product-card draft-pickup-product">'+
-   '<div class="cart-product-heading"><div class="cart-product-copy">'+
-   '<strong class="cart-product-name">'+esc(line.name)+' × '+qty+'</strong>'+
-   '</div></div>'+
-   '<div class="cart-product-details">'+cartLineDetails(line)+'</div>'+
-   '<div class="cart-product-totalrow"><span>Sum'+(qty>1?' ('+qty+' × '+money(line.unitPrice)+')':'')+
-   '</span><strong>'+money(qty*(Number(line.unitPrice)||0)-(bonus.index===index?bonus.discount:0))+'</strong></div>'+(bonus.index===index?cartBonusNote(bonus):'')+
-   '</article>';
+  return '<article class="basket-line"><div class="basket-copy"><div class="basket-title"><strong>'+qty+' × '+esc(line.name)+'</strong><strong>'+
+   money(qty*(Number(line.unitPrice)||0)-(bonus.index===index?bonus.discount:0))+'</strong></div>'+
+   cartLineDetails(line)+(bonus.index===index?cartBonusNote(bonus):'')+'</div></article>';
  }).join('')+
  '<div class="draft-pickup-line is-total"><strong>Totalt</strong><strong>'+money(calculateCartTotal(cart)-bonus.discount)+'</strong></div>';
 }
@@ -359,15 +335,12 @@ function restoreCartLineForEdit(line,index){
   }
  }
  removedIngredients=new Set(line.removedIngredients||[]);
- // Reopen ingredient customization when editing a cart item with removals.
- // Fresh product sheets still start with this section collapsed.
- ingredientEditorExpanded=removedIngredients.size>0;
  const allowed=kitchenNotesFor(current);
  selectedKitchenNotes=new Set((line.quickNotes||[]).filter(n=>allowed.includes(n)));
  const raw=String(line.comment||'');
  $('comment').value=raw.split('\n').filter(x=>!selectedKitchenNotes.has(x)).join('\n');
  renderOptions();
- $('add').firstChild.textContent='Oppdater kurven ';
+ $('addLabel').textContent='Oppdater kurven';
 }
 
 function closeProductSheet(onClosed=null){
@@ -484,7 +457,10 @@ $('cartRecommendationsItems').addEventListener('click',event=>{
  const signature=entry=>JSON.stringify([String(entry.id),String(entry.size?.id),entry.choices||[],entry.removedIngredients||[],entry.comment||'']);
  const existing=cart.find(x=>signature(x)===signature(line));
  if(existing)existing.qty=Math.min(99,existing.qty+1);else cart.push(line);
+ // The new line appears above the list: keep the list still under the finger.
+ const row=$('cartRecommendations'),top=row.getBoundingClientRect().top;
  saveCart();renderCartContents();
+ $('cartScroll').scrollTop+=row.getBoundingClientRect().top-top;
  showFatih1Toast(item.name+' lagt i handlekurven');
 });
 $('cartClear').addEventListener('click',()=>{
