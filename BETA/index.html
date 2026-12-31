@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#103d32">
   <title>Bestilling · Laster meny</title>
-  <link rel="stylesheet" href="./index/style.min.css?v=abc0673bc2027bd7">
+  <link rel="stylesheet" href="./index/style.min.css?v=c5bf1c3ace30c360">
   <script src="./shared/theme.min.js?v=b82d87e5e60d2c10"></script>
   <script>BOTheme.applyCached()</script>
   <script src="./shared/firebase-io.min.js?v=cb0b7ee328faadaa" defer></script>
 <script src="./shared/bonus.min.js?v=8aaf3f3ed5930626" defer></script>
-  <script src="./index/sepet.min.js?v=15157e639ad6fabf" defer></script>
-  <script src="./index/app.min.js?v=2596c3ca97836ebc" defer></script>
+  <script src="./index/sepet.min.js?v=b3e8435a3e9a9536" defer></script>
+  <script src="./index/app.min.js?v=4493323321c99c20" defer></script>
   <script src="./index/profil.min.js?v=9006c9caa1164332" defer></script>
 </head>
 <body>
@@ -21,10 +21,10 @@
       <a class="brand" href="./" aria-label="Til menyen"><span class="brand-icon" aria-hidden="true">🔥</span><span id="brandName">BestillOnline</span></a>
       <nav class="header-actions header-icon-actions" aria-label="Hovedhandlinger"><button id="fatih1ThemeToggle" class="icon-button header-icon-round" type="button" aria-label="Bytt til mørk modus" aria-pressed="false"><span class="fatih1-theme-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#bo-icon-sun"/></svg></span><span class="fatih1-theme-moon" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#bo-icon-moon"/></svg></span></button><button id="btnProfile" class="icon-button header-icon-round" type="button" aria-label="Min profil" aria-expanded="false" aria-controls="fatih1ProfileSheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#bo-icon-profile"/></svg></button><button id="cartOpen" class="icon-button header-icon-round cart-top" type="button" aria-label="Åpne handlekurv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#bo-icon-cart"/></svg><span id="cartCount" class="count" hidden>0</span></button></nav>
     </header>
-    <div class="category-wrap"><div class="category-bar"><button class="search-toggle" id="searchToggle" aria-label="Søk" aria-expanded="false" type="button"><svg viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.5 15.5 5 5"/></svg></button><nav id="categories" aria-label="Meny kategorier"></nav></div><div class="category-track"><button id="catPrev" aria-label="Forrige kategorier" type="button">‹</button><div class="track-window"><span id="catProgress"></span></div><button id="catNext" aria-label="Neste kategorier" type="button">›</button></div></div>
+    <div class="category-wrap"><div class="category-bar"><button class="search-toggle" id="searchToggle" aria-label="Søk" aria-expanded="false" type="button"><svg viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.5 15.5 5 5"/></svg></button><nav id="categories" aria-label="Meny kategorier"></nav></div></div>
     <div class="search-area" id="searchArea" hidden><div class="search-field"><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Søk etter mat eller ingredienser…" aria-label="Søk etter mat" autocomplete="off"><button id="searchClear" type="button" aria-label="Tøm søket" hidden>×</button></div></div>
     <main>
-      <div class="status-banner" id="statusBanner"><div class="status-icon"><svg viewBox="0 0 24 24" width="31" height="31" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 10h18l-2-6H5l-2 6Zm2 0v10h14V10M9 20v-6h6v6M3 10c1 2 3 2 4 0 1 2 3 2 5 0 1 2 3 2 5 0 1 2 3 2 4 0"/></svg></div><div class="status-copy"><strong id="statusTitle">Henter åpningstider…</strong><span id="statusSubtitle">Et øyeblikk</span><span id="hoursPill" class="hours-pill" hidden></span></div><label class="allergen-switch"><span>Vis allergener</span><input type="checkbox" id="showAllergens" checked><i aria-hidden="true"></i></label></div><div class="cache-actions"><button id="menuRefresh" class="menu-refresh" type="button" aria-label="Oppdater menyen fra Firebase">Oppdater meny</button><div id="cacheStatus" class="cache-line" aria-live="polite">Laster…</div></div>
+      <div class="status-banner" id="statusBanner"><i class="status-dot" aria-hidden="true"></i><div class="status-copy"><strong id="statusTitle">Henter åpningstider…</strong><span id="statusSubtitle">Et øyeblikk</span></div><label class="allergen-switch"><span>Allergener</span><input type="checkbox" id="showAllergens" checked><i aria-hidden="true"></i></label></div>
       <div id="notice" role="status" aria-live="polite"></div>
       <div id="draftOrderCarousel" class="draft-order-carousel" hidden aria-label="Mine bestillinger">
         <div class="draft-overview-heading">
@@ -47,6 +47,8 @@
         </div>
       </div>
       <div id="menu"></div>
+      <p class="photo-note">Bildene er illustrasjonsbilder.</p>
+      <div class="cache-actions"><button id="menuRefresh" class="menu-refresh" type="button" aria-label="Oppdater menyen fra Firebase">Oppdater meny</button><div id="cacheStatus" class="cache-line" aria-live="polite">Laster…</div></div>
     </main>
   </div>
   <div class="overlay" id="overlay" hidden></div>

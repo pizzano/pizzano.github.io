@@ -86,9 +86,8 @@ function cleanupRetiredCartStorage(){
   }
  }catch{}
 }
-function cartBadgeMarkup(id){
- const amount=cartQuantityForProduct(id);
- return amount?'<span class="in-cart">🛒 '+amount+' i kurven</span>':'';
+function cartBadgeMarkup(amount){
+ return amount?'<span class="in-cart">'+amount+' i kurven</span>':'';
 }
 function refreshCartRecommendationsIfOpen(){
  if(!$('cartSheet').hidden)renderCartRecommendations();
@@ -323,12 +322,9 @@ function updateCartBadges(){
  for(const line of cart)totals.set(String(line.id),(totals.get(String(line.id))||0)+Number(line.qty||0));
  for(const card of $('menu').querySelectorAll('[data-product-card]')){
   const count=totals.get(String(card.dataset.productCard))||0;
-  const media=card.querySelector('.product-photo');
-  if(!media)continue;
-  let badge=media.querySelector('.in-cart');
-  if(!count){if(badge)badge.remove();continue}
-  if(!badge){badge=document.createElement('span');badge.className='in-cart';media.appendChild(badge)}
-  badge.textContent='🛒 '+count+' i kurven';
+  card.classList.toggle('is-in-cart',count>0);
+  card.querySelector('.in-cart')?.remove();
+  card.querySelector('.product-price')?.insertAdjacentHTML('beforeend',cartBadgeMarkup(count));
  }
 }
 function restoreCartLineForEdit(line,index){
