@@ -1046,6 +1046,8 @@ function hydrateImages(root){
    else void setCachedImage(img,img.dataset.image);
  });
 }
+/* Trophy adapted from Lucide (ISC), https://lucide.dev/ */
+const BESTSELLER_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v7a6 6 0 0 1-12 0z" fill="currentColor"/><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M12 15v6M7 22h10"/></svg>';
 const CARD_HEART='<svg class="card-favorite" viewBox="0 0 24 24" role="img" aria-label="Favoritt"><path d="M12 21s-8.5-5.2-8.5-11.4A4.9 4.9 0 0 1 12 6.4a4.9 4.9 0 0 1 8.5 3.2C20.5 15.8 12 21 12 21z"/></svg>';
 function updateCardFavorite(id){
  for(const card of $('menu').querySelectorAll('[data-product-card]')){
@@ -1070,11 +1072,14 @@ function productCard(i){
  const sizeCount=list(i.sizes).length;
  const allergens=list(i.allergens).map(a=>{const match=menu.allergenCatalog.find(x=>String(x.id)===String(a));return match?.label||a}).join(', ');
  const inCart=cartQuantityForProduct(i.id),popular=!i.soldOut&&(menu.popularItemIds||[]).some(id=>String(id)===String(i.id));
- return '<article class="product-card'+(i.soldOut?' is-soldout':'')+(inCart?' is-in-cart':'')+'" data-product-card="'+esc(i.id)+'" role="button" tabindex="'+(i.soldOut?'-1':'0')+'" aria-label="Velg '+esc(i.name)+'" aria-disabled="'+Boolean(i.soldOut)+'"><div class="product-photo">'+imgEl(i.imageUrl,i.name,'photo')+'</div><div class="product-info">'+
-  (popular?'<span class="product-tag">Mest bestilt</span>':'')+
+ const description=String(i.description||''),allergenText=allergens&&allergensVisible?'Inneholder '+allergens:'';
+ // A name with at most one short line leaves the price corner free, so it can sit in the exact middle.
+ const compact=!popular&&!(description&&allergenText)&&(description+allergenText).length<=34;
+ return '<article class="product-card'+(i.soldOut?' is-soldout':'')+(inCart?' is-in-cart':'')+(compact?' is-compact':'')+'" data-product-card="'+esc(i.id)+'" role="button" tabindex="'+(i.soldOut?'-1':'0')+'" aria-label="Velg '+esc(i.name)+'" aria-disabled="'+Boolean(i.soldOut)+'"><div class="product-photo">'+imgEl(i.imageUrl,i.name,'photo')+'</div><div class="product-info">'+
+  (popular?'<span class="product-tag">'+BESTSELLER_ICON+'Bestselger</span>':'')+
   '<h3>'+esc(i.name)+(isFavorite(i.id)?CARD_HEART:'')+'</h3>'+
-  (i.description?'<p>'+esc(i.description)+'</p>':'')+
-  (allergens&&allergensVisible?'<p class="allergens">Inneholder '+esc(allergens)+'</p>':'')+
+  (description?'<p>'+esc(description)+'</p>':'')+
+  (allergenText?'<p class="allergens">'+esc(allergenText)+'</p>':'')+
   cartBadgeMarkup(inCart)+'</div><button class="add-round" type="button" '+(i.soldOut?'disabled':'')+' aria-label="Velg '+esc(i.name)+'"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>'+
   '<span class="product-price">'+(sizeCount>1?'<small>fra </small>':'')+money(basePrice(i))+'</span></article>';
 }
