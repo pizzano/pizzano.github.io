@@ -204,7 +204,11 @@ $('cartRestaurantName').textContent='Handlekurv';
 
 // ---- Profile ----
 const baseBrand=updateRestaurantBrand;
-updateRestaurantBrand=function(){baseBrand();$('fatih1ProfileRestaurantName').textContent='Min profil'};
+// The orange bar names the open profile page, so the page itself needs no second title.
+const profileTitle=()=>{$('fatih1ProfileRestaurantName').textContent=$('fatih1ProfileDetail').hidden?'Min profil':$('fatih1ProfileDetailTitle').textContent};
+updateRestaurantBrand=function(){baseBrand();profileTitle()};
+const baseProfileTab=fatih1ProfileShowTab;
+fatih1ProfileShowTab=function(tab){baseProfileTab(tab);profileTitle()};
 document.addEventListener('DOMContentLoaded',()=>{
  $('cartClose').onclick=checkoutBack;
 });
