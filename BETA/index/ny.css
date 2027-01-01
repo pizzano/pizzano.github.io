@@ -57,7 +57,7 @@ input[type=checkbox],input[type=radio]{appearance:none;flex:none;width:17px;heig
 .product-card{display:block;position:relative;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;break-inside:avoid}.product-card::after{content:"";display:block;clear:both}
 .product-photo{float:left;width:40px;height:40px;margin:1px 10px 2px 0;overflow:hidden}.product-photo img{display:block;width:100%;height:100%;object-fit:cover}
 .image-fallback{display:grid;place-items:center;width:100%;height:100%;background:var(--bar);color:var(--mut)}.image-fallback small{display:none}
-.product-info h3{padding-right:86px;font-size:14px;line-height:20px}.product-info p{margin-top:2px;padding-right:30px;line-height:18px}
+.product-info h3{padding-right:86px;font-size:14px;line-height:20px}.product-info p{margin-top:2px;line-height:18px}
 .product-info .allergens{clear:left;margin-top:1px;padding:0;font-size:12px;line-height:16px;color:var(--mut)}
 .product-price{position:absolute;top:9px;right:0;font-weight:700}.product-price small{font-size:14px}
 .add-round{display:none}.card-favorite{display:inline-block;width:14px;height:14px;margin-left:6px;vertical-align:-2px;fill:#ef4e4b}
@@ -65,7 +65,7 @@ input[type=checkbox],input[type=radio]{appearance:none;flex:none;width:17px;heig
 .in-cart{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 8px;border:1px solid currentColor;border-radius:9px;font-size:11px;font-weight:700;line-height:16px;text-transform:uppercase}
 .product-tag{display:inline-flex;align-items:center;gap:2px;margin-left:6px;color:var(--best);font-size:10.500px;line-height:16px;white-space:nowrap}.product-tag svg{width:11px;height:11px;stroke:currentColor;stroke-width:2;fill:none}:root{--best:#b04f05}html[data-fatih1-theme="dark"]{--best:#f0a463}
 /* Under the price, in space that is always kept free, so a row never grows when it is in the cart. */
-.in-cart{position:absolute;top:31px;right:0;border-color:var(--dark);background:var(--dark);color:#fff;text-transform:none;white-space:nowrap}.product-info h3+p::before{content:"";float:right;width:54px;height:20px}
+.in-cart{position:absolute;top:31px;right:0;border-color:var(--dark);background:var(--dark);color:#fff;text-transform:none;white-space:nowrap}.product-info h3+p::before{content:"";float:right;width:84px;height:18px}
 .is-soldout{opacity:.55;cursor:default}.is-soldout .product-price{font-size:0}.is-soldout .product-price::after{content:"Utsolgt";font-size:14px}
 #menu>p{padding:20px var(--pad)}.photo-note{padding:20px var(--pad) 0;color:var(--mut);text-align:center}
 .cache-actions{display:grid;justify-items:center;padding:6px 0 calc(28px + env(safe-area-inset-bottom));color:var(--mut);font-size:12px}.menu-refresh{min-height:44px;padding:0 12px;text-decoration:underline;font-size:14px}
