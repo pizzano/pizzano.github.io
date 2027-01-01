@@ -7,15 +7,35 @@ const nyIcon=(body,width=2.2)=>'<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const NY_BACK=nyIcon('<path d="m15 4-7 8 7 8"/>',2.8);
 const nyNode=(tag,id,html='')=>{const node=document.createElement(tag);if(id)node.id=id;node.innerHTML=html;return node};
 
-// ---- Header, opening hours, search row ----
+// ---- Header: opening hours under the name, search beside the categories ----
 const info=nyNode('button','nyInfo',nyIcon('<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.1"/>'));
 info.type='button';info.className='icon-button';info.setAttribute('aria-label','Restaurantinformasjon');
 info.onclick=()=>{fatih1ProfileOpen();fatih1ProfileShowTab('restaurant')};
 $('cartOpen').before(info);
-const tools=nyNode('div','nyTools');
-$('statusBanner').after(tools);
-$('searchArea').hidden=false;$('search').placeholder='Søk etter mat';
-tools.append($('searchArea'),document.querySelector('.allergen-switch'),$('fatih1ThemeToggle'));
+document.querySelector('.category-wrap').append($('searchArea'));
+// The hits start at the top, also when the search was opened further down.
+$('search').addEventListener('input',()=>{$('appViewport').scrollTop=0;window.scrollTo(0,0)});
+const hours=nyNode('small','nyHours');
+$('brandName').after(hours);
+// Open: one quiet line in the header. Closed or preorder: the coloured bar says what the customer must know.
+const nyStatus=()=>{
+ const open=$('statusBanner').classList.contains('is-open');
+ hours.hidden=!open;
+ if(open)hours.textContent='Åpent · '+$('statusSubtitle').textContent.replace(/^Åpningstid i dag:\s*/,'');
+};
+new MutationObserver(nyStatus).observe($('statusBanner'),{attributes:true,childList:true,characterData:true,subtree:true});
+// Seldom changed choices live in the profile.
+const nyRow=(icon,title,note)=>'<span class="fatih1-profile-menu-icon">'+nyIcon(icon,1.8)+'</span><span class="fatih1-profile-menu-copy"><strong>'+title+'</strong><small>'+note+'</small></span>';
+const allergens=document.querySelector('.allergen-switch');
+allergens.className='fatih1-profile-menu-row';
+allergens.querySelector('span').remove();allergens.querySelector('i').remove();
+allergens.insertAdjacentHTML('afterbegin',nyRow('<path d="M12 21V9M12 9c0-3 1.500-5 4-6 0 3-1.500 5-4 6Zm0 0c0-3-1.500-5-4-6 0 3 1.500 5 4 6Zm0 6c0-2.500 2-4 5-4 0 2.500-2 4-5 4Zm0 0c0-2.500-2-4-5-4 0 2.500 2 4 5 4Z"/>','Vis allergener i menyen','Allergenene står under hver rett.'));
+const night=nyNode('button','nyNight',nyRow('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/>','Mørk modus','Mørk bakgrunn på hele siden.')+'<span class="fatih1-switch" aria-hidden="true"></span>');
+night.type='button';night.className='fatih1-profile-menu-row';night.setAttribute('role','switch');
+night.onclick=()=>$('fatih1ThemeToggle').click();
+$('fatih1SmsToggle').after(allergens,night);
+const baseTheme=fatih1ApplyTheme;
+fatih1ApplyTheme=function(...args){baseTheme(...args);night.setAttribute('aria-checked',String(document.documentElement.dataset.fatih1Theme==='dark'))};
 
 // ---- Menu: folding categories with a photo ----
 // Categories start open; only the ones the customer closed are remembered.

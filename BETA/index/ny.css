@@ -20,27 +20,25 @@ html.bo-preparing #appViewport{visibility:hidden}
 
 /* Header */
 .header{position:sticky;top:0;z-index:20;display:flex;height:calc(60px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--head-solid);box-shadow:0 1px 4px #0005}
-.brand{display:flex;align-items:center;flex:1;min-width:0;padding-left:14px;color:inherit;text-decoration:none}.brand-icon{display:none}
-#brandName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;font-weight:700;text-transform:uppercase}
+.brand{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;flex:1;min-width:0;padding-left:14px;color:inherit;text-decoration:none}.brand-icon{display:none}
+#nyHours{color:var(--mut);font-size:12px;line-height:16px;white-space:nowrap}#nyHours::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#3b9a4b}#brandName{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;font-weight:700;text-transform:uppercase}
 .header-actions{display:flex}.header .icon-button{position:relative;display:grid;place-items:center;width:54px;height:60px;border-left:1px solid var(--line);color:var(--dark)}
 html[data-fatih1-theme="dark"] .header .icon-button{color:#c8c8c8}
 .header .icon-button svg{width:27px;height:27px;stroke-width:2.300}
 .count{position:absolute;top:7px;right:7px;min-width:16px;padding:0 4px;border-radius:8px;background:#d9281f;color:#fff;font:700 10px/16px Arial,sans-serif;text-align:center}
-.category-wrap{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:19;background:var(--head-solid);border-bottom:1px solid var(--line)}.search-toggle{display:none}
+.category-wrap{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:19;background:var(--head-solid);border-bottom:1px solid var(--line)}.category-bar{display:flex}.category-bar nav{flex:1;min-width:0}.search-toggle{display:grid;place-items:center;flex:none;width:52px;border-right:1px solid var(--line);font-size:26px}.search-toggle svg{width:24px;height:24px}
 #categories{display:flex;padding:0 24px 0 4px;overflow:auto;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}#categories::-webkit-scrollbar{display:none}
 #categories button{flex:none;height:46px;padding:0 11px;white-space:nowrap;cursor:inherit;touch-action:pan-x}#categories button.active{font-weight:700;background:linear-gradient(var(--act),var(--act)) center bottom/calc(100% - 22px) 3px no-repeat}
 
 /* Opening hours, search */
-.status-banner{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 15px;background:#4c4c4c;color:#fff;text-align:center}
-.status-banner.is-closed{background:#c93835}.status-banner.is-preorder{background:var(--act)}
+.status-banner{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 15px;background:var(--act);color:#fff;text-align:center}
+.status-banner.is-closed{background:#c93835}.status-banner.is-open{display:none}
 .status-dot{display:none}.status-copy strong{margin-right:8px}
-#nyTools{display:flex;align-items:center;min-height:50px;padding-left:var(--pad);background:var(--bar);border-bottom:1px solid var(--line)}
-.search-area{flex:1;min-width:0}.search-field{display:flex;align-items:center;height:50px;gap:8px}
+.search-area{padding-left:var(--pad);border-top:1px solid var(--line);background:var(--field)}.search-field{display:flex;align-items:center;height:50px;gap:8px}
 .search-icon{width:20px;height:20px;background:currentColor;font-size:0;-webkit-mask:var(--i) center/20px;mask:var(--i) center/20px;--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.500' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E")}
 #search{flex:1;min-width:0;height:44px;padding:0;border:0;background:none;font-size:16px;outline-offset:0}#search::placeholder{color:var(--mut);font-size:14px;opacity:1}#search::-webkit-search-cancel-button{display:none}
 #searchClear{width:40px;height:44px;font-size:22px}
-.allergen-switch{display:flex;flex-direction:row-reverse;align-items:center;gap:9px;min-height:44px;cursor:pointer}.allergen-switch i{display:none}
-#fatih1ThemeToggle{display:grid;place-items:center;width:50px;height:50px}#fatih1ThemeToggle svg{width:22px;height:22px;stroke-width:2.200}
+#fatih1ThemeToggle{display:none}
 #notice{padding:0 var(--pad)}#notice:not(:empty){padding-block:10px;color:var(--red)}
 
 /* Every choice is the same square box. */
