@@ -1,4 +1,4 @@
-/* ny.html only. Neutral greys, one orange action colour, Arial. Replaces style.css. */
+/* Look of the customer page: neutral greys, one orange action colour, Arial. Replaces style.css. */
 :root{color-scheme:light;--bg:#fff;--panel:#f7f7f7;--bar:#f0f0f0;--field:#fff;--ink:#4c4c4c;--mut:#6b6b6b;--line:#ccc;--dark:#656565;--act:#bd5902;--act-off:#f0b070;--red:#d33b38;--head:#ffffffee;--head-solid:#fffffff5;--pad:15px}
 html[data-fatih1-theme="dark"]{color-scheme:dark;--bg:#1d1d1d;--panel:#232323;--bar:#2e2e2e;--field:#2a2a2a;--ink:#e4e4e4;--mut:#aaa;--line:#4a4a4a;--dark:#6f6f6f;--act-off:#704018;--red:#ff8a85;--head:#1d1d1dee;--head-solid:#1d1d1df5}
 *{box-sizing:border-box}[hidden]{display:none!important}

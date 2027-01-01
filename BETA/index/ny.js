@@ -1,6 +1,5 @@
-/* ny.html only: the neutral look on top of the shared customer code.
- * It rearranges the existing markup and adds no Firebase reads of its own.
- * ny.html is generated from index.html by tools/build-assets.mjs. */
+/* The customer page's look on top of the shared customer code; loaded last.
+ * It rearranges the existing markup and adds no Firebase reads of its own. */
 'use strict';
 (()=>{
 const nyIcon=(body,width=2.2)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+body+'</svg>';
