@@ -1277,15 +1277,42 @@ function renderDraftPickupChoices(){
   $(id).querySelector('input').checked=mode===value;
  }
  $('draftPickupTimeBox').hidden=!scheduled;
- const slots=draftPickupSlots(),select=$('draftPickupTime');
- select.replaceChildren(...(slots.length?slots.map(slot=>new Option(slot.label,slot.value)):[new Option('Ingen ledige hentetider i dag','')]));
- if(slots.some(x=>x.value===pickupSelection.time))select.value=pickupSelection.time;
- else if(scheduled){
-  pickupSelection.time=slots[0]?.value||'';
-  pickupSelection.label=slots[0]?.label||'';
+ const slots=draftPickupSlots();
+ if(scheduled){
+  const slot=slots.find(x=>x.value===pickupSelection.time)||slots[0];
+  pickupSelection.time=slot?.value||'';
+  pickupSelection.label=slot?.label||'';
  }
- select.disabled=!slots.length;
+ $('draftPickupTimeValue').textContent=slots.length?pickupSelection.label:'Ingen ledige hentetider i dag';
+ $('draftPickupTime').disabled=!slots.length;
  syncPickupButton();
+}
+// The page's own list, because a browser's select popup decides itself whether a tap outside closes it.
+// It has its own history entry, so the phone's Back button closes only the list.
+let pickupTimesReturning=false;
+function openPickupTimes(){
+ if($('draftPickupTimes').open)return;
+ $('draftPickupTimesList').replaceChildren(...draftPickupSlots().map(slot=>{
+  const row=document.createElement('button');
+  row.type='button';row.value=slot.value;row.textContent=slot.label;
+  if(slot.value===pickupSelection.time)row.setAttribute('aria-current','true');
+  return row;
+ }));
+ $('draftPickupTimes').showModal();
+ fatih1HistoryWrite({view:'cart',step:'pickup',tab:'times'});
+ const chosen=$('draftPickupTimesList').querySelector('[aria-current]');
+ if(chosen){chosen.focus({preventScroll:true});chosen.scrollIntoView({block:'center'})}
+}
+function pickupTimesClosed(){
+ if($('cartSheet').hidden||fatih1HistoryState()?.tab!=='times')return;
+ pickupTimesReturning=true;history.back();
+}
+// True when going back only closed the list and the pickup step is still on screen.
+function pickupTimesHandleBack(state){
+ const returning=pickupTimesReturning,open=$('draftPickupTimes').open;
+ pickupTimesReturning=false;
+ if(open)$('draftPickupTimes').close();
+ return (returning||open)&&!$('cartSheet').hidden&&state?.view==='cart'&&state.step==='pickup';
 }
 // The send button looks inactive until a choice is made, but still answers a tap with the warning.
 function syncPickupButton(){
@@ -1398,7 +1425,7 @@ async function submitDraftOrder(){
  // The restaurant may have closed while the menu was checked.
  if(!requirePickupChoice())return;
  const pickup=pickupMode()==='scheduled'?
-  {mode:'scheduled',time:pickupSelection.time,label:$('draftPickupTime').selectedOptions[0]?.textContent||pickupSelection.label}:
+  {mode:'scheduled',time:pickupSelection.time,label:pickupSelection.label}:
   {mode:'asap',time:null,label:'Snarest'};
  if(pickup.mode==='scheduled'&&!draftPickupSlots().some(x=>x.value===pickup.time)){
   showCheckoutError('Velg en gyldig hentetid.','draftPickupTime');return;
@@ -1569,7 +1596,19 @@ $('cartNext').onclick=checkoutNext;
 ['draftFullName','draftPhone','draftEmail'].forEach(id=>$(id).addEventListener('input',()=>{saveDraftContact();updateContactValidation();showCheckoutError('')}));
 $('cartContactStep').addEventListener('submit',event=>{event.preventDefault();checkoutNext()});
 document.querySelectorAll('input[name="draftPickupMode"]').forEach(input=>input.addEventListener('change',event=>{pickupSelection.mode=event.target.value;pickupSelection.day=osloOrderDateKey(Date.now());showCheckoutError('');renderDraftPickupChoices();showFatih1Toast(pickupSelection.mode==='asap'?'Henting: Snarest':'Henting: Velg tid','info')}));
-$('draftPickupTime').addEventListener('change',event=>{pickupSelection.time=event.target.value;pickupSelection.label=event.target.selectedOptions[0]?.textContent||'';showFatih1Toast('Hentetid: '+pickupSelection.label,'info')});
+$('draftPickupTime').onclick=openPickupTimes;
+$('draftPickupTimes').addEventListener('close',pickupTimesClosed);
+$('draftPickupTimes').addEventListener('keydown',event=>{if(event.key==='Escape')event.stopPropagation()});
+$('draftPickupTimes').addEventListener('click',event=>{
+ const row=event.target.closest('#draftPickupTimesList button');
+ if(row){
+  pickupSelection.time=row.value;pickupSelection.label=row.textContent;
+  $('draftPickupTimeValue').textContent=row.textContent;showCheckoutError('');
+  showFatih1Toast('Hentetid: '+row.textContent,'info');
+ }
+ // The dialog itself is the target only when the tap is outside the list.
+ if(row||event.target===event.currentTarget)event.currentTarget.close();
+});
 $('draftRepeatOrder').onclick=repeatExpiredOrder;
 $('draftOverviewToggle').onclick=()=>{
  if(!orderOverviewHistory().some(order=>order.collapsed))return;

@@ -1383,6 +1383,7 @@ window.addEventListener('pageshow',event=>{
 });
 window.addEventListener('popstate',event=>{
  const state=event.state?.fatih1View;
+ if(pickupTimesHandleBack(state))return;
  fatih1HistoryRestoring=true;
  try{
   hideAll();

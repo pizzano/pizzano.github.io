@@ -180,7 +180,7 @@ html,body{min-height:100%;overflow-x:clip}
 .checkout-card{margin:0 0 12px;padding:17px 16px;border:1px solid var(--tone-87);border-radius:19px;background:#fff;box-shadow:0 3px 13px #143c3009}
 .checkout-card h2{margin:0 0 15px;color:var(--tone-30);font-size:var(--text-lg);font-weight:700;line-height:1.25}
 .checkout-field{display:grid;gap:7px;margin:0 0 17px}
-.checkout-field>input,.checkout-phone-input,.checkout-time-select select{
+.checkout-field>input,.checkout-phone-input,.checkout-time-select button{
  display:block;width:100%;min-height:49px;border:1px solid var(--tone-81);border-radius:12px;
  background:#fbfdfc;color:var(--tone-33);font-size:var(--text-md);font-weight:400;
 }
@@ -282,7 +282,23 @@ html[data-fatih1-theme="dark"] #cartSheet .cart-buttons .primary.is-waiting{back
 .checkout-pickup-option small{font-size:var(--text-sm);color:var(--tone-51)}
 .checkout-time-select{display:grid;gap:7px;margin:0 0 13px}
 .checkout-time-select strong{font-size:var(--text-md)}
-.checkout-time-select select{padding:10px 12px;cursor:pointer}
+.checkout-time-select button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;text-align:left;cursor:pointer}
+.checkout-time-select svg{flex:none;width:19px;height:19px}
+/* Pickup times: the margin around the list closes it. */
+.pickup-times{width:min(330px,calc(100% - 80px));max-height:calc(100dvh - 160px);margin:auto;padding:0;overflow:hidden;border:0;border-radius:22px;background:#fff;color:var(--tone-33);box-shadow:0 12px 40px #0005}
+.pickup-times[open]{display:flex}
+.pickup-times::backdrop{background:#0008}
+.pickup-times-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.pickup-times-list button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;padding:12px 18px;border:0;border-bottom:1px solid var(--tone-930);background:transparent;color:inherit;font-size:var(--text-md);text-align:left;cursor:pointer}
+.pickup-times-list button:last-child{border-bottom:0}
+.pickup-times-list button::after{content:"";flex:none;width:20px;height:20px;border:2px solid var(--tone-66);border-radius:50%}
+.pickup-times-list button[aria-current]{background:var(--tone-945);font-weight:700}
+.pickup-times-list button[aria-current]::after{border-color:var(--brand-52);background:radial-gradient(circle,var(--brand-52) 48%,transparent 54%)}
+.pickup-times-list button:focus-visible{outline:2px solid var(--brand-52);outline-offset:-3px}
+html[data-fatih1-theme="dark"] .pickup-times{background:var(--tone-36);color:var(--tone-975)}
+html[data-fatih1-theme="dark"] .pickup-times-list button{border-color:var(--tone-48)}
+html[data-fatih1-theme="dark"] .pickup-times-list button[aria-current]{background:var(--tone-45)}
+html[data-fatih1-theme="dark"] .pickup-times-list button[aria-current]::after{border-color:var(--brand-72);background:radial-gradient(circle,var(--brand-72) 48%,transparent 54%)}
 .checkout-order-preview{overflow:hidden;border:1px solid var(--tone-81);border-radius:15px;background:#fff}
 .checkout-order-preview>summary{display:flex;align-items:center;min-height:55px;padding:12px;list-style:none;cursor:pointer}
 .checkout-order-preview>summary::-webkit-details-marker{display:none}
@@ -378,7 +394,7 @@ html[data-fatih1-theme="dark"] :is(.checkout-pickup-option,.draft-active-message
 html[data-fatih1-theme="dark"] .checkout-pickup-option.is-selected{background:var(--tone-42);color:var(--tone-990);border-color:var(--brand-63)}
 html[data-fatih1-theme="dark"] :is(.sheet-title,.checkout-order-preview strong,.checkout-order-preview small){color:var(--tone-960)}
 html[data-fatih1-theme="dark"] :is(input,textarea,select){color-scheme:dark}
-html[data-fatih1-theme="dark"] :is(.checkout-contact .checkout-field>input,.checkout-contact .checkout-phone-input,.checkout-contact .checkout-phone-input input,.fatih1-profile-panel input,.checkout-time-select select,.search-field input,.checkout-contact input,textarea){background:var(--tone-33);color:var(--tone-990);border-color:var(--tone-54)}
+html[data-fatih1-theme="dark"] :is(.checkout-contact .checkout-field>input,.checkout-contact .checkout-phone-input,.checkout-contact .checkout-phone-input input,.fatih1-profile-panel input,.checkout-time-select button,.search-field input,.checkout-contact input,textarea){background:var(--tone-33);color:var(--tone-990);border-color:var(--tone-54)}
 html[data-fatih1-theme="dark"] :is(input,textarea)::placeholder{color:var(--tone-81);opacity:1}
 html[data-fatih1-theme="dark"] :is(.contact-required,.contact-optional,.checkout-contact .contact-required,.checkout-contact .contact-optional,.fatih1-profile-phone>span,.fatih1-bonus-progress){background:var(--tone-42);color:var(--tone-960)}
 html[data-fatih1-theme="dark"] :is(.cart-outline,.cart-clear-btn,.fatih1-profile-favorite-row,.fatih1-profile-back,.fatih1-profile-detail-back){color:var(--tone-945);border-color:var(--tone-48)}
@@ -547,7 +563,7 @@ html[data-fatih1-theme="dark"] .checkout-contact h2{border-color:var(--tone-51)}
 html[data-fatih1-theme="dark"] .checkout-contact .checkout-field>input,
 html[data-fatih1-theme="dark"] .checkout-contact .checkout-phone-input,
 html[data-fatih1-theme="dark"] .checkout-contact .checkout-phone-input input,
-html[data-fatih1-theme="dark"] .checkout-time-select select,
+html[data-fatih1-theme="dark"] .checkout-time-select button,
 html[data-fatih1-theme="dark"] .fatih1-profile-panel input{
  background:var(--tone-36);color:var(--tone-990);border-color:var(--tone-54);
 }
