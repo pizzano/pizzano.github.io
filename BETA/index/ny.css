@@ -26,9 +26,12 @@ html.bo-preparing #appViewport{visibility:hidden}
 html[data-fatih1-theme="dark"] .header .icon-button{color:#c8c8c8}
 .header .icon-button svg{width:27px;height:27px;stroke-width:2.300}
 .count{position:absolute;top:7px;right:7px;min-width:16px;padding:0 4px;border-radius:8px;background:#d9281f;color:#fff;font:700 10px/16px Arial,sans-serif;text-align:center}
-.category-wrap{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:19;background:var(--head-solid);border-bottom:1px solid var(--line)}.category-bar{display:flex}.category-bar nav{flex:1;min-width:0}.search-toggle{display:grid;place-items:center;flex:none;width:52px;border-right:1px solid var(--line);font-size:26px}.search-toggle svg{width:24px;height:24px}
-#categories{display:flex;padding:0 24px 0 4px;overflow:auto;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}#categories::-webkit-scrollbar{display:none}
-#categories button{flex:none;height:46px;padding:0 11px;white-space:nowrap;cursor:inherit;touch-action:pan-x}#categories button.active{font-weight:700;background:linear-gradient(var(--act),var(--act)) center bottom/calc(100% - 22px) 3px no-repeat}
+.category-wrap{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:19;background:var(--head-solid);border-bottom:1px solid var(--line)}.category-bar{display:flex;align-items:center;height:56px}
+/* Rounded category buttons (Fatih's choice). */
+:root{--chip:#f1f1f1;--chip-on:#fbe6d5;--chip-ink:#a34a00}html[data-fatih1-theme="dark"]{--chip:#333;--chip-on:#57351c;--chip-ink:#ffc093}
+.search-toggle{position:relative;display:grid;place-items:center;flex:none;width:38px;height:38px;margin-left:12px;border-radius:50%;background:var(--chip);font-size:24px}.search-toggle svg{width:19px;height:19px}.search-toggle::after{content:"";position:absolute;inset:-5px}
+#categories{display:flex;flex:1;align-items:center;gap:8px;min-width:0;height:56px;padding:0 24px 0 10px;overflow:auto;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}#categories::-webkit-scrollbar{display:none}
+#categories button{flex:none;height:38px;padding:0 16px;border-radius:99px;background:var(--chip);font-weight:700;white-space:nowrap;cursor:inherit;touch-action:pan-x}#categories button.active{background:var(--chip-on);color:var(--chip-ink)}
 
 /* Opening hours, search */
 .status-banner{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 15px;background:var(--act);color:#fff;text-align:center}
@@ -47,7 +50,7 @@ input[type=checkbox],input[type=radio]{appearance:none;flex:none;width:17px;heig
 :root{--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12 6 6L20 6'/%3E%3C/svg%3E")}
 
 /* Menu */
-.section-title{display:flex;align-items:center;justify-content:space-between;min-height:51px;padding:13px var(--pad);background:var(--bar);font-size:16.8px;line-height:24px;text-transform:uppercase;cursor:pointer;scroll-margin-top:107px;border-bottom:1px solid transparent}
+.section-title{display:flex;align-items:center;justify-content:space-between;min-height:51px;padding:13px var(--pad);background:var(--bar);font-size:16.8px;line-height:24px;text-transform:uppercase;cursor:pointer;scroll-margin-top:117px;border-bottom:1px solid transparent}
 .section-title::after{content:"";border:6px solid transparent;border-top-color:#999;border-bottom:0}
 .is-folded .section-title{border-bottom-color:var(--line)}.is-folded .section-title::after{border:6px solid transparent;border-bottom-color:#999;border-top:0}
 .is-folded>:not(.section-title){display:none}
