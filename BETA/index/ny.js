@@ -58,6 +58,12 @@ function nyFold(section,open){
 function nyMenu(){
  nyNear.disconnect();
  const searching=!!$('search').value.trim();
+ // "Bestselger" shares the line with the name, so it does not make the row taller.
+ for(const tag of $('menu').querySelectorAll('.product-info>.product-tag')){
+  const title=tag.parentNode.querySelector('h3');
+  title.append(tag);
+  title.style.paddingRight=tag.closest('.product-card').querySelector('.product-price').offsetWidth+6+'px';
+ }
  const blocks=new Map(menuBlocks().map(block=>[block.id,block]));
  for(const section of $('menu').querySelectorAll('.menu-section')){
   const id=section.id.slice('category-'.length),title=section.querySelector('.section-title');
