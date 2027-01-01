@@ -9,7 +9,9 @@ const pages={
  'admin.html':['admin/admin.css','shared/theme.js','shared/firebase-io.js','admin/admin.js'],
  'orders.html':['admin/orders.css','shared/firebase-io.js','shared/bonus.js','admin/epson.js','admin/approval-integrations.js','admin/orders.js']
 };
-const sources=[...new Set(Object.values(pages).flat())];
+// ny.html is index.html with its own stylesheet and one extra script, so it follows every index.html change.
+const nyAssets=['index/ny.css','index/ny.js'];
+const sources=[...new Set([...Object.values(pages).flat(),...nyAssets])];
 const inputs=[...sources,...Object.keys(pages),'sw.js'];
 function assert(ok,msg){if(!ok)throw Error(msg)}
 function notice(s){return /@license|copyright|spdx|lucide|\(isc\)|^!/i.test(s.trim())}
@@ -87,6 +89,11 @@ function buildFiles(input){
   }
   output[page]=html;
  }
+ let ny=output['index.html'];
+ ny=one(ny,/<link rel="stylesheet" href="[^"]*">/g,'<meta name="robots" content="noindex">\n  <link rel="stylesheet" href="./'+urls[nyAssets[0]]+'">');
+ ny=one(ny,/[ \t]*<meta name="theme-color"[^>]*>\n/g,'');
+ ny=one(ny,/<\/head>/g,'  <script src="./'+urls[nyAssets[1]]+'" defer></script>\n</head>');
+ output['ny.html']=ny;
  const list=['index.html',...pages['index.html'].map(p=>urls[p])];
  let sw=input['sw.js'];
  sw=one(sw,/const CACHE_NAME='[^']*';/g,"const CACHE_NAME='fatih1-static-opt-"+hash(output['index.html']+list.join('\n')+'|coherent-shell-v2')+"';");
