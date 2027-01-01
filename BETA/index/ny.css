@@ -52,7 +52,7 @@ input[type=checkbox],input[type=radio]{appearance:none;flex:none;width:17px;heig
 .is-folded .section-title{border-bottom-color:var(--line)}.is-folded .section-title::after{border:6px solid transparent;border-bottom-color:#999;border-top:0}
 .is-folded>:not(.section-title){display:none}
 .section-note{margin-top:-9px;padding:0 var(--pad) 13px;background:var(--bar)}
-.ny-photo{height:80px;background:var(--bar) center/cover}
+.ny-photo{height:160px;background:var(--bar) center/cover}
 .menu-box{padding:0 var(--pad)}
 .product-card{display:block;position:relative;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;break-inside:avoid}.product-card::after{content:"";display:block;clear:both}
 .product-photo{float:left;width:40px;height:40px;margin:1px 10px 2px 0;overflow:hidden}.product-photo img{display:block;width:100%;height:100%;object-fit:cover}
