@@ -1867,10 +1867,10 @@ html[data-fatih1-theme="dark"] #cartSheet .basket-bonus{border-color:#3f8a65;bac
 #cartSheet .cart-buttons .cart-footer-total:not([hidden]){grid-column:1/-1;flex-direction:row;justify-content:space-between;min-height:0;padding:0;border:0;border-radius:0;background:transparent}
 #cartSheet .cart-buttons .cart-footer-total span{color:var(--s-ink);font-size:var(--text-lg)}
 #cartSheet .cart-buttons .cart-footer-total strong{color:var(--s-ink)}
-/* Cart step: a narrow way back to the menu beside the main button. */
-#cartSheet .cart-buttons:has(.cart-footer-total:not([hidden])){grid-template-columns:minmax(74px,1fr) minmax(0,4fr)}
-#cartSheet .cart-footer-total:not([hidden])~.cart-outline{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 6px;font-size:var(--text-mid)}
-#cartSheet .cart-footer-total:not([hidden])~.cart-outline::before{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg)}
+/* Cart step: the way back to the menu takes 40%, the main button 60%. */
+#cartSheet .cart-buttons:has(.cart-footer-total:not([hidden])){grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+#cartSheet .cart-footer-total:not([hidden])~.cart-outline{display:flex;align-items:center;justify-content:center;gap:9px;padding:0 10px;font-size:var(--text-lg)}
+#cartSheet .cart-footer-total:not([hidden])~.cart-outline::before{content:"";flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg)}
 #cartSheet .cart-buttons :is(.primary,.cart-outline){min-height:52px;border-radius:99px;font-weight:600}
 #cartSheet .cart-buttons .primary{padding:0 20px;background:var(--brand-52);font-size:var(--text-lg)}
 @media(max-width:380px){
