@@ -24,18 +24,25 @@ bonusCard.type='button';bonusCard.onclick=()=>fatih1ProfileOpen();
 $('menu').before(bonusCard);
 
 // ---- Menu: folding categories with a photo ----
-const nyOpen=new Set();
+// Categories start open; only the ones the customer closed are remembered.
+const nyClosed=new Set();
 const nyPhoto=(node,url)=>{
  if(!node||!url||node.dataset.photo===url)return;
  node.dataset.photo=url;
  resolveImage(url).then(src=>{if(node.dataset.photo===url)node.style.backgroundImage='url("'+src+'")'}).catch(()=>{});
 };
+// Category photos load only when they come near the screen.
+const nyNear=new IntersectionObserver(entries=>{
+ for(const entry of entries)if(entry.isIntersecting){nyNear.unobserve(entry.target);nyPhoto(entry.target,entry.target.closest('.menu-section')?.dataset.nyPhoto)}
+},{rootMargin:'400px'});
 function nyFold(section,open){
  section.classList.toggle('is-folded',!open);
  section.querySelector('.section-title').setAttribute('aria-expanded',String(open));
- if(open)nyPhoto(section.querySelector('.ny-photo'),section.dataset.nyPhoto);
+ const photo=section.querySelector('.ny-photo');
+ if(open&&photo&&!photo.dataset.photo)nyNear.observe(photo);
 }
 function nyMenu(){
+ nyNear.disconnect();
  const searching=!!$('search').value.trim();
  const blocks=new Map(menuBlocks().map(block=>[block.id,block]));
  for(const section of $('menu').querySelectorAll('.menu-section')){
@@ -44,7 +51,7 @@ function nyMenu(){
   section.dataset.nyPhoto=blocks.get(id)?.items.find(item=>item.imageUrl)?.imageUrl||'';
   if(section.dataset.nyPhoto&&!searching)section.querySelector('.menu-box').before(nyNode('div','',''));
   section.querySelector('.menu-box').previousElementSibling.matches('div')&&(section.querySelector('.menu-box').previousElementSibling.className='ny-photo');
-  nyFold(section,searching||nyOpen.has(id));
+  nyFold(section,searching||!nyClosed.has(id));
  }
  const popular=(menu.popularItemIds||[]).map(id=>productById(id)?.imageUrl).filter(Boolean);
  nyPhoto($('nyHeroPhoto'),popular.at(-1));
@@ -54,7 +61,7 @@ function nyMenu(){
 }
 function nyToggle(title){
  const id=title.dataset.nyFold,section=title.closest('.menu-section'),open=section.classList.contains('is-folded');
- if(open)nyOpen.add(id);else nyOpen.delete(id);
+ if(open)nyClosed.delete(id);else nyClosed.add(id);
  nyFold(section,open);
 }
 $('menu').addEventListener('click',event=>{const title=event.target.closest('[data-ny-fold]');if(title)nyToggle(title)});
