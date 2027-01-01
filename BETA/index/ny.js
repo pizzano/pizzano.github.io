@@ -170,9 +170,8 @@ checkoutNavigate=function(step){
  baseNavigate(step);
  $('cartRestaurantName').textContent={cart:'Handlekurv',contact:'Kontakt',pickup:'Hentetid'}[step];
  $('cartFooterTotal').hidden=false;
- // From the cart, the arrow and the title already lead to the menu.
- $('continue').hidden=step==='cart';
- if(step!=='cart')$('continue').textContent='Tilbake';
+ // The arrow at the top already goes one step back.
+ $('continue').hidden=true;
 };
 updateCartRestaurantBrand=function(){};
 $('cartRestaurantName').textContent='Handlekurv';

@@ -4,7 +4,7 @@ html[data-fatih1-theme="dark"]{color-scheme:dark;--bg:#1d1d1d;--panel:#232323;--
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px Arial,Helvetica,sans-serif}
-h1,h2,h3,p{margin:0}button,input,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}b,strong{font-weight:700}/* not bolder: inside bold text Windows would pick Arial Black */button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}button:disabled{cursor:default}
 svg{display:block;flex:none;width:20px;height:20px}
 :is(button,a,input,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
