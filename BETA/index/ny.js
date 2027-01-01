@@ -7,16 +7,13 @@ const nyIcon=(body,width=2.2)=>'<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const NY_BACK=nyIcon('<path d="m15 4-7 8 7 8"/>',2.8);
 const nyNode=(tag,id,html='')=>{const node=document.createElement(tag);if(id)node.id=id;node.innerHTML=html;return node};
 
-// ---- Header, photo with opening hours, search row ----
-const brand=document.querySelector('.brand'),main=document.querySelector('main'),banner=$('statusBanner');
+// ---- Header, opening hours, search row ----
 const info=nyNode('button','nyInfo',nyIcon('<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.1"/>'));
 info.type='button';info.className='icon-button';info.setAttribute('aria-label','Restaurantinformasjon');
 info.onclick=()=>{fatih1ProfileOpen();fatih1ProfileShowTab('restaurant')};
 $('cartOpen').before(info);
-const hero=nyNode('div','nyHero');
-banner.before(hero);hero.append(nyNode('div','nyHeroPhoto'),banner);
 const tools=nyNode('div','nyTools');
-hero.after(tools);
+$('statusBanner').after(tools);
 $('searchArea').hidden=false;$('search').placeholder='Søk etter mat';
 tools.append($('searchArea'),document.querySelector('.allergen-switch'),$('fatih1ThemeToggle'));
 const bonusCard=nyNode('button','nyBonus','<strong></strong><span></span><em></em>');
@@ -53,9 +50,8 @@ function nyMenu(){
   section.querySelector('.menu-box').previousElementSibling.matches('div')&&(section.querySelector('.menu-box').previousElementSibling.className='ny-photo');
   nyFold(section,searching||!nyClosed.has(id));
  }
- const popular=(menu.popularItemIds||[]).map(id=>productById(id)?.imageUrl).filter(Boolean);
- nyPhoto($('nyHeroPhoto'),popular.at(-1));
- nyPhoto(bonusCard,popular[0]);
+ const popular=(menu.popularItemIds||[]).map(id=>productById(id)?.imageUrl).find(Boolean);
+ nyPhoto(bonusCard,popular);
  bonusCard.hidden=searching;
  nyBonus();
 }
@@ -69,6 +65,12 @@ $('menu').addEventListener('keydown',event=>{
  const title=event.target.closest('[data-ny-fold]');
  if(title&&(event.key==='Enter'||event.key===' ')){event.preventDefault();nyToggle(title)}
 });
+// A closed category opens before the shared handler scrolls to it.
+$('categories').addEventListener('click',event=>{
+ const id=event.target.closest('[data-scroll]')?.dataset.scroll;
+ if(draggedCategories||!nyClosed.has(id))return;
+ nyToggle(document.getElementById('category-'+id).querySelector('.section-title'));
+},true);
 const baseRender=render;
 render=function(){baseRender();if(menu)nyMenu()};
 // The card shows the balance this device already knows; the profile page keeps it live.
@@ -83,6 +85,8 @@ hideAll=function(){baseHideAll();nyBonus()};
 
 // ---- Product page ----
 $('sheetClose').innerHTML=NY_BACK;$('sheetClose').setAttribute('aria-label','Tilbake til menyen');
+// The title leads to the menu, like the titles of the cart and the profile.
+$('sheetTitle').onclick=()=>{if(editingCartIndex===null)closeProductSheet();else fatih1HistoryToMenu()};
 const amount=nyNode('section','nyAmount','<div class="pick-head"><strong>Antall</strong></div>');
 amount.append(document.querySelector('.sheet-footer .qty'));
 $('sheetOrderNotice').before(amount);
@@ -132,6 +136,8 @@ checkoutNavigate=function(step){
  $('cartRestaurantName').textContent=last?'Kontakt og hentetid':'Handlekurv';
  $('cartFooterTotal').hidden=false;
  $('cartContactStep').hidden=!last;
+ // From the cart, the arrow and the title already lead to the menu.
+ $('continue').hidden=!last;
  if(!last){$('cartNext').textContent='Gå til bestilling';return}
  $('continue').textContent='Kurv';$('continue').setAttribute('aria-label','Tilbake til handlekurven');
  for(const [id,key] of [['draftFullName','name'],['draftPhone','phone'],['draftEmail','email']])$(id).value=customerContact[key]||'';
