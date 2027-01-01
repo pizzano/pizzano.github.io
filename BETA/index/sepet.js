@@ -1317,8 +1317,8 @@ function checkoutNavigate(step){
   el.classList.toggle('is-done',index<rank[step]);
  });
  $('cartFooterTotal').hidden=step!=='cart';
- $('continue').hidden=step==='cart';
- $('continue').textContent=step==='pickup'?'Tilbake: Kontakt':'Tilbake: Kurv';
+ $('continue').textContent=step==='pickup'?'Tilbake: Kontakt':step==='contact'?'Tilbake: Kurv':'Meny';
+ if(step==='cart')$('continue').setAttribute('aria-label','Tilbake til menyen');else $('continue').removeAttribute('aria-label');
  $('cartNext').textContent=step==='cart'?'Neste: Kontakt':step==='contact'?'Neste: Hentetid':'Send bestilling';
  if(step==='cart'){
   const review=reconcileCartWithMenu();
