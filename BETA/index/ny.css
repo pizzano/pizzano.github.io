@@ -203,3 +203,9 @@ textarea{display:block;min-height:54px;padding:10px;resize:vertical}:is(textarea
 @media(min-width:700px){.menu-box{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.hero.has-image{height:280px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #search:focus-visible{outline:0}
+/* Every page title stands on the action colour (Fatih's choice), in day and night mode. */
+.header,.product-topbar,.cart-topbar,.fatih1-profile-topbar{background:var(--act)}
+:is(.header,.product-topbar,.cart-topbar,.fatih1-profile-topbar) :is(button,h2,strong,.brand,svg),html[data-fatih1-theme] .header .icon-button{color:#fff}
+.header .icon-button,#sheetClose,#cartClose,#fatih1ProfileClose,#sheetFavorite{border-color:#ffffff47!important}
+#nyHours{color:#fff}#nyHours::before{background:#a5eab0}.header .count{background:#fff;color:var(--act)}
+#sheetFavorite.is-favorite svg{fill:#fff;stroke:#fff}:is(.header,.product-topbar,.cart-topbar,.fatih1-profile-topbar) :focus-visible{outline-color:#fff}
